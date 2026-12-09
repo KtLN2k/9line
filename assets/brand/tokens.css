@@ -1,0 +1,18 @@
+/* 9line official brand tokens | Orange edition */
+:root {
+  --brand-accent: #FF7A32;
+  --brand-ink: #141414;
+  --brand-graphite: #333333;
+  --brand-muted: #666666;
+  --brand-cloud: #F5F5F5;
+  --brand-border: #E5E5E5;
+  --brand-white: #FFFFFF;
+  --brand-on-accent: #141414;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --motion-fast: 120ms;
+  --motion-normal: 240ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-normal: 0ms; }
+}
