@@ -7,7 +7,7 @@ Commands (root): `pnpm typecheck`, `pnpm lint`, `pnpm test` (unit + Worker integ
 | Layer | Tool | Where | Runs in CI |
 |---|---|---|---|
 | Unit (pure domain) | Vitest | `packages/shared/test` | ✔ |
-| Worker integration (real workerd + D1 + migrations) | Vitest + `@cloudflare/vitest-pool-workers` | `apps/web/test` | ✔ |
+| Worker integration (real workerd + D1 + migrations) | Vitest + `@cloudflare/vitest-plugin` | `apps/web/test` | ✔ |
 | E2E (desktop + mobile viewports) | Playwright (Chromium) | `apps/web/e2e` | ✔ |
 | Accessibility (automated) | `@axe-core/playwright`, WCAG 2.0/2.1/2.2 A+AA rules | `apps/web/e2e/a11y.spec.ts` | ✔ |
 | Accessibility (manual) | Keyboard-only, VoiceOver iOS, TalkBack, 200% zoom | checklist below | per stage |

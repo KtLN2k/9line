@@ -1,0 +1,53 @@
+// 9line Worker: serves the SPA (static assets) and the Hono API from one deployable (ADR-0001).
+// Local dev uses Miniflare's local D1 — no Cloudflare account needed.
+// preview/production IDs are intentionally placeholders: nothing in this repo deploys anywhere.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "9line-dev",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/b/*"]
+  },
+  "vars": {
+    "APP_ENV": "development",
+    "PUBLIC_ORIGIN": "http://localhost:5173"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "9line-dev-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../migrations"
+    }
+  ],
+  "env": {
+    "preview": {
+      "name": "9line-preview",
+      "vars": { "APP_ENV": "preview", "PUBLIC_ORIGIN": "https://REPLACE-preview-domain" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "9line-preview-db",
+          "database_id": "REPLACE_WITH_PREVIEW_D1_ID",
+          "migrations_dir": "../../migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "9line",
+      "vars": { "APP_ENV": "production", "PUBLIC_ORIGIN": "https://REPLACE-production-domain" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "9line-db",
+          "database_id": "REPLACE_WITH_PRODUCTION_D1_ID",
+          "migrations_dir": "../../migrations"
+        }
+      ]
+    }
+  }
+}

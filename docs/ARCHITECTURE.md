@@ -7,15 +7,15 @@ Decisions are recorded as ADRs in [`docs/adr`](adr). This file is the map.
 |---|---|---|
 | Language | TypeScript (strict) | Shared types between SPA, Worker and domain logic. |
 | Runtime | Cloudflare Workers (`nodejs_compat` off by default) | Edge, cheap at pilot scale, D1/R2/Queues native. Not full Node — every dependency is checked for Workers compatibility. |
-| Build | Vite 8 + `@cloudflare/vite-plugin` | One dev server runs the SPA *and* the real Worker runtime (workerd) with local D1. |
-| API | Hono 4 | Small, Workers-native, typed middleware. |
+| Build | Vite 8 + `@cloudflare/vite-plugin` 1.72 | One dev server runs the SPA *and* the real Worker runtime (workerd) with local D1. Pinned to 1.x: 2.0 (released 2026-12-08) drops `wrangler.jsonc` for `cloudflare.config.ts`; migrate once it settles. |
+| API | Hono 4.13 (5.0 is brand new; upgrade later) | Small, Workers-native, typed middleware. |
 | UI | React 19, React Router 7 (library mode), Tailwind CSS 4, lucide-react | Brief default. |
 | Validation | Zod 4 | Shared request/response contracts in `packages/shared`. |
 | DB | Cloudflare D1 (SQLite) | Numbered SQL migrations in `/migrations`. |
 | Files | R2 (Stage 2) | Logos, covers, gallery; private bucket, served through the Worker with checks. |
 | Async | Queues + Cron Triggers (Stage 5) | Notification outbox delivery, reminders, calendar sync. |
 | Auth | Better Auth (Stage 2, ADR-0003) | Maintained, supports Google OAuth + magic link, D1 via Kysely. |
-| Tests | Vitest 4 (+ `@cloudflare/vitest-pool-workers` for Worker/D1), Playwright, axe-core | Real runtime for integration tests. |
+| Tests | Vitest 5 (+ `@cloudflare/vitest-plugin`, the renamed `vitest-pool-workers`), Playwright 1.63, axe-core | Real runtime for integration tests. |
 | Lint/format | Biome 2 | One fast tool for lint + format. |
 | Fonts | Heebo via `@fontsource` (SIL OFL 1.1), self-hosted | License permits bundling. |
 

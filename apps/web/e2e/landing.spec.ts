@@ -1,0 +1,84 @@
+import { expect, expectNoHorizontalScroll, test } from './fixtures';
+
+test.describe('landing', () => {
+  test('renders Hebrew RTL with the hero and primary CTA', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'he');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page).toHaveTitle(/9line/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('העסק שלך.');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('הזמן שלך.');
+    const cta = page.getByRole('main').getByRole('link', { name: 'פתיחת עסק בחינם' }).first();
+    await expect(cta).toBeVisible();
+    // CTA visible without scrolling
+    const box = await cta.boundingBox();
+    expect(box && box.y + box.height).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test('has at most 5 content sections and no ads', async ({ page }) => {
+    await page.goto('/');
+    expect(await page.locator('main > section').count()).toBeLessThanOrEqual(5);
+    await expect(page.getByText('ממומן', { exact: true })).toHaveCount(0);
+  });
+
+  test('FAQ answers the five required questions', async ({ page }) => {
+    await page.goto('/');
+    for (const q of [
+      'זה באמת חינם?',
+      'אז איך 9line מרוויחה?',
+      'יש מגבלה על מספר התורים?',
+      'צריך להתקין אפליקציה?',
+      'איך מבטלים?',
+    ]) {
+      await expect(page.getByText(q, { exact: true })).toBeVisible();
+    }
+    await page.getByText('זה באמת חינם?').click();
+    await expect(page.getByText('אין מנוי, אין מגבלת תורים')).toBeVisible();
+  });
+
+  test('"see an example" opens the demo business page', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'לראות עמוד לדוגמה' }).click();
+    await expect(page).toHaveURL(/\/b\/demo-barber$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'מספרת הדוגמה' })).toBeVisible();
+  });
+
+  test('register is honest about not being open yet', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('main').getByRole('link', { name: 'פתיחת עסק בחינם' }).first().click();
+    await expect(page).toHaveURL(/\/register$/);
+    await expect(page.getByText('ההרשמה עדיין לא פתוחה')).toBeVisible();
+    // No fake auth providers.
+    await expect(page.getByRole('button', { name: /Google|Apple/ })).toHaveCount(0);
+  });
+
+  test('footer legal pages show the draft notice', async ({ page }) => {
+    await page.goto('/privacy');
+    await expect(page.getByRole('heading', { level: 1, name: 'מדיניות פרטיות' })).toBeVisible();
+    await expect(page.getByRole('note')).toContainText('טיוטה בלבד');
+  });
+
+  test('works at 320px with no horizontal scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/');
+    await expectNoHorizontalScroll(page);
+    await page.goto('/b/demo-barber');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await page.goto('/app');
+    await expectNoHorizontalScroll(page);
+  });
+});
+
+test('mobile menu opens as a dialog and closes with Escape', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'mobile only');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'פתיחת תפריט' }).click();
+  const dialog = page.getByRole('dialog', { name: 'ניווט ראשי' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'התחברות' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'פתיחת תפריט' })).toBeFocused();
+});

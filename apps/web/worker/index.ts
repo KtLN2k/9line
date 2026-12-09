@@ -1,0 +1,41 @@
+import { Hono } from 'hono';
+import { errorResponse } from './lib/errors';
+import { log } from './lib/log';
+import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './lib/security';
+import type { AppEnv } from './lib/types';
+import { api } from './routes/api';
+import { publicPages } from './routes/public-pages';
+
+export const app = new Hono<AppEnv>();
+
+app.use('*', async (c, next) => {
+  const traceId = crypto.randomUUID();
+  c.set('traceId', traceId);
+  const started = Date.now();
+  await next();
+  c.res.headers.set('x-trace-id', traceId);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v);
+  // Vite dev injects inline scripts; CSP is enforced everywhere except local development.
+  if (c.env.APP_ENV !== 'development') c.res.headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  // routePath (pattern), never the raw URL: query strings may carry tokens.
+  log('info', 'request', {
+    traceId,
+    method: c.req.method,
+    route: c.req.routePath,
+    status: c.res.status,
+    ms: Date.now() - started,
+  });
+});
+
+app.onError((err, c) => {
+  log('error', 'unhandled', { traceId: c.get('traceId'), name: err.name, message: err.message });
+  return errorResponse(c, 'INTERNAL');
+});
+
+app.route('/api/v1', api);
+app.all('/api/*', (c) => errorResponse(c, 'NOT_FOUND'));
+app.route('/', publicPages);
+// Anything else routed to the Worker falls through to static assets / SPA.
+app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+
+export default app satisfies ExportedHandler<Env>;

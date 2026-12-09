@@ -1,0 +1,43 @@
+{
+  "name": "@9line/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "wrangler types --check && tsc -b",
+    "cf-typegen": "wrangler types",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off",
+    "screenshots": "SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts --trace off",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:seed": "wrangler d1 execute DB --local --file ../../seed/dev-demo.sql"
+  },
+  "dependencies": {
+    "@9line/shared": "workspace:*",
+    "@fontsource/heebo": "5.3.1",
+    "hono": "4.13.24",
+    "lucide-react": "1.89.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@cloudflare/vite-plugin": "1.72.1",
+    "@cloudflare/vitest-plugin": "1.11.1",
+    "@playwright/test": "1.63.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.172.1"
+  }
+}
