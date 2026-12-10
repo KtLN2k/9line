@@ -1,4 +1,5 @@
 import {
+  formatIsraeliPhone,
   formatPrice,
   getZonedParts,
   minutesToHhmm,
@@ -6,11 +7,23 @@ import {
   type WeeklyHoursEntry,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { AtSign, Clock, Globe, Info, MapPin, Phone } from 'lucide-react';
+import { AtSign, Clock, Globe, Info, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { buttonClass, Container, ErrorState, Logo, Ltr, Skeleton, SkipLink } from '../components/ui';
-import { fetchPublicBusiness, type LoadResult } from '../lib/api';
+import { AdSlot } from '../components/AdSlot';
+import { BookingFlow } from '../components/booking/BookingFlow';
+import {
+  Button,
+  buttonClass,
+  Container,
+  Dialog,
+  ErrorState,
+  Logo,
+  Ltr,
+  Skeleton,
+  SkipLink,
+} from '../components/ui';
+import { fetchPublicBusiness, type LoadResult, mediaUrl } from '../lib/api';
 import { useTitle } from '../lib/useTitle';
 
 const t = he.business;
@@ -71,9 +84,24 @@ export function BusinessPage() {
 
 function BusinessView({ business: b }: { business: PublicBusiness }) {
   const phoneHref = b.phone ? `tel:${b.phone.replace(/[^+\d]/g, '')}` : null;
+  const canBook = b.bookingEnabled && b.services.length > 0;
+  const [booking, setBooking] = useState<{ serviceId: string | null; key: number } | null>(null);
+  const [bookingDone, setBookingDone] = useState(false);
+  const openBooking = (serviceId: string | null = null) => {
+    setBookingDone(false);
+    setBooking({ serviceId, key: Date.now() });
+  };
   return (
     <>
       <div className="fade-in">
+        {b.isPreview && (
+          <div role="note" className="bg-accent text-ink">
+            <Container className="flex items-center gap-2 py-2.5 text-[14px] font-bold">
+              <Info className="size-4 shrink-0" aria-hidden />
+              {t.draftBanner}
+            </Container>
+          </div>
+        )}
         {b.isDemo && (
           <div role="note" className="bg-ink text-white">
             <Container className="flex items-center gap-2 py-2.5 text-[14px] font-medium">
@@ -83,23 +111,45 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
           </div>
         )}
 
-        {/* Cover: original monochrome panel until the business uploads a photo (R2, Phase 2C). */}
-        <div aria-hidden className="grain relative h-40 overflow-hidden bg-surface-dark sm:h-56 lg:h-64">
-          <span className="absolute -bottom-[30%] end-[4%] select-none text-[16rem] leading-none font-black text-white/[0.05] sm:text-[22rem]">
-            {b.name.slice(0, 1)}
-          </span>
-        </div>
+        {/* Cover photo, or an original monochrome panel when the business has not uploaded one. */}
+        {b.cover ? (
+          <div className="relative h-44 overflow-hidden bg-surface-dark sm:h-60 lg:h-72">
+            <img
+              src={mediaUrl(b.cover.id)}
+              alt={b.cover.alt}
+              className="size-full object-cover"
+              fetchPriority="high"
+              decoding="async"
+            />
+          </div>
+        ) : (
+          <div aria-hidden className="grain relative h-40 overflow-hidden bg-surface-dark sm:h-56 lg:h-64">
+            <span className="absolute -bottom-[30%] end-[4%] select-none text-[16rem] leading-none font-black text-white/[0.05] sm:text-[22rem]">
+              {b.name.slice(0, 1)}
+            </span>
+          </div>
+        )}
 
         <Container className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px] lg:items-start lg:gap-10">
           {/* Start side: identity and info */}
           <div className="flex min-w-0 flex-col gap-6">
             <header className="relative -mt-12 rounded-[var(--radius-media)] border border-line bg-white p-5 sm:-mt-16 sm:p-8">
-              <div
-                aria-hidden
-                className="-mt-12 mb-4 flex size-20 items-center justify-center rounded-[18px] border-4 border-white bg-ink text-[2.25rem] font-black text-accent sm:-mt-16 sm:size-24"
-              >
-                {b.name.slice(0, 1)}
-              </div>
+              {b.logo ? (
+                <img
+                  src={mediaUrl(b.logo.id)}
+                  alt={b.logo.alt}
+                  width={96}
+                  height={96}
+                  className="-mt-12 mb-4 size-20 rounded-[18px] border-4 border-white bg-white object-cover sm:-mt-16 sm:size-24"
+                />
+              ) : (
+                <div
+                  aria-hidden
+                  className="-mt-12 mb-4 flex size-20 items-center justify-center rounded-[18px] border-4 border-white bg-ink text-[2.25rem] font-black text-accent sm:-mt-16 sm:size-24"
+                >
+                  {b.name.slice(0, 1)}
+                </div>
+              )}
               <p className="text-[15px] font-medium text-muted">
                 {he.categories[b.category]}
                 {b.city && ` · ${b.city}`}
@@ -109,9 +159,11 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
               </h1>
               {b.description && <p className="mt-3 max-w-prose text-[17px] text-ink/80">{b.description}</p>}
               <div className="mt-5 flex flex-wrap gap-2">
-                <a href="#booking-mobile" className={buttonClass('primary', 'md', 'lg:hidden')}>
-                  {t.bookCta}
-                </a>
+                {canBook && (
+                  <Button className="lg:hidden" onClick={() => openBooking()}>
+                    {t.bookCta}
+                  </Button>
+                )}
                 {phoneHref && (
                   <a href={phoneHref} className={buttonClass('secondary', 'md')}>
                     <Phone className="size-4" aria-hidden />
@@ -125,8 +177,40 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
               aria-labelledby="services-title"
               className="rounded-[var(--radius-media)] border border-line bg-white p-5 sm:p-8 lg:hidden"
             >
-              <ServicesList business={b} titleId="services-title" />
+              <ServicesList
+                business={b}
+                titleId="services-title"
+                onBook={canBook ? openBooking : undefined}
+              />
             </section>
+
+            {b.gallery.length > 0 && (
+              <section
+                aria-labelledby="gallery-title"
+                className="rounded-[var(--radius-media)] border border-line bg-white p-5 sm:p-8"
+              >
+                <h2 id="gallery-title" className="text-xl font-extrabold">
+                  {t.gallery}
+                </h2>
+                <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {b.gallery.map((g) => (
+                    <li key={g.id} className="overflow-hidden rounded-xl bg-paper">
+                      <img
+                        src={mediaUrl(g.id)}
+                        alt={g.alt}
+                        loading="lazy"
+                        decoding="async"
+                        width={g.width ?? undefined}
+                        height={g.height ?? undefined}
+                        className="aspect-square size-full object-cover"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {!b.isDemo && <AdSlot placement="business_after_services" category={b.category} />}
 
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <section
@@ -149,28 +233,69 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
             aria-labelledby="booking-title"
             className="hidden rounded-[var(--radius-media)] border border-line bg-white p-6 lg:sticky lg:top-6 lg:-mt-16 lg:block"
           >
-            <ServicesList business={b} titleId="booking-title" />
-            <BookingNotice />
+            <ServicesList business={b} titleId="booking-title" onBook={canBook ? openBooking : undefined} />
+            {canBook ? (
+              <Button size="lg" className="mt-4 w-full" onClick={() => openBooking()}>
+                {t.bookCta}
+              </Button>
+            ) : (
+              <BookingNotice preview={b.isPreview} />
+            )}
           </aside>
-          <div id="booking-mobile" className="lg:hidden">
-            <BookingNotice />
-          </div>
+          {!canBook && (
+            <div id="booking-mobile" className="lg:hidden">
+              <BookingNotice preview={b.isPreview} />
+            </div>
+          )}
         </Container>
         <div className="h-10 lg:h-16" />
       </div>
 
       {/* Outside .fade-in: an animated transform would become the containing block of position:fixed. */}
-      {/* Mobile bottom CTA with safe-area. Scrolls to the booking notice until online booking ships. */}
+      {/* Mobile bottom CTA with safe-area. */}
       <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 px-4 pt-3 backdrop-blur-sm lg:hidden">
-        <a href="#booking-mobile" className={buttonClass('primary', 'lg', 'w-full')}>
-          {t.bookCta}
-        </a>
+        {canBook ? (
+          <Button size="lg" className="w-full" onClick={() => openBooking()}>
+            {t.bookCta}
+          </Button>
+        ) : (
+          <a href="#booking-mobile" className={buttonClass('primary', 'lg', 'w-full')}>
+            {t.bookCta}
+          </a>
+        )}
       </div>
+
+      <Dialog
+        open={!!booking}
+        onClose={() => setBooking(null)}
+        title={bookingDone ? b.name : `${tb.title} · ${b.name}`}
+        variant="sheet"
+        size="md"
+      >
+        {booking && (
+          <BookingFlow
+            key={booking.key}
+            business={b}
+            initialServiceId={booking.serviceId}
+            onStepChange={(s) => setBookingDone(s === 'success')}
+          />
+        )}
+      </Dialog>
     </>
   );
 }
 
-function ServicesList({ business: b, titleId }: { business: PublicBusiness; titleId: string }) {
+const tb = he.booking;
+
+function ServicesList({
+  business: b,
+  titleId,
+  onBook,
+}: {
+  business: PublicBusiness;
+  titleId: string;
+  onBook?: (serviceId: string) => void;
+}) {
   return (
     <>
       <h2 id={titleId} className="text-xl font-extrabold">
@@ -187,10 +312,22 @@ function ServicesList({ business: b, titleId }: { business: PublicBusiness; titl
                 <p className="text-[14px] text-muted">{he.business.minutes(s.durationMinutes)}</p>
                 {s.description && <p className="mt-1 text-[14px] text-ink/80">{s.description}</p>}
               </div>
-              <p className="shrink-0 font-bold">
-                {s.priceIsFrom && <span className="text-[13px] font-medium text-muted">{t.priceFrom}</span>}
-                {formatPrice(s.priceAgorot)}
-              </p>
+              <div className="flex shrink-0 flex-col items-end gap-2">
+                <p className="font-bold">
+                  {s.priceIsFrom && <span className="text-[13px] font-medium text-muted">{t.priceFrom}</span>}
+                  {formatPrice(s.priceAgorot)}
+                </p>
+                {onBook && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onBook(s.id)}
+                    aria-label={`${t.bookService}: ${s.name}`}
+                  >
+                    {t.bookService}
+                  </Button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -199,11 +336,11 @@ function ServicesList({ business: b, titleId }: { business: PublicBusiness; titl
   );
 }
 
-function BookingNotice() {
+function BookingNotice({ preview = false }: { preview?: boolean }) {
   return (
     <div className="mt-4 rounded-[var(--radius-card)] bg-paper p-4">
-      <p className="font-bold">{t.bookingSoon}</p>
-      <p className="mt-1 text-[14px] text-muted">{t.bookingSoonHint}</p>
+      <p className="font-bold">{preview ? 'קביעת תורים תיפתח אחרי פרסום העמוד.' : t.bookingSoon}</p>
+      {!preview && <p className="mt-1 text-[14px] text-muted">{t.bookingSoonHint}</p>}
     </div>
   );
 }
@@ -250,7 +387,7 @@ function HoursTable({ hours, timezone }: { hours: WeeklyHoursEntry[]; timezone: 
 function ContactCard({ business: b }: { business: PublicBusiness }) {
   const address = [b.address, b.city].filter(Boolean).join(', ');
   const website = b.website?.startsWith('https://') ? b.website : null;
-  const hasAny = address || b.phone || b.instagram || website;
+  const hasAny = address || b.phone || b.whatsapp || b.publicEmail || b.instagram || website;
   if (!hasAny) return null;
   const row = 'flex min-h-11 items-center gap-3 py-1 text-[15px]';
   return (
@@ -284,7 +421,28 @@ function ContactCard({ business: b }: { business: PublicBusiness }) {
           <li className={row}>
             <Phone className="size-5 shrink-0" aria-hidden />
             <a className="underline underline-offset-4" href={`tel:${b.phone.replace(/[^+\d]/g, '')}`}>
-              <Ltr>{b.phone}</Ltr>
+              <Ltr>{formatIsraeliPhone(b.phone)}</Ltr>
+            </a>
+          </li>
+        )}
+        {b.whatsapp && !b.isDemo && (
+          <li className={row}>
+            <MessageCircle className="size-5 shrink-0" aria-hidden />
+            <a
+              className="underline underline-offset-4"
+              href={`https://wa.me/${b.whatsapp.replace(/[^\d]/g, '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              וואטסאפ
+            </a>
+          </li>
+        )}
+        {b.publicEmail && (
+          <li className={row}>
+            <Mail className="size-5 shrink-0" aria-hidden />
+            <a className="underline underline-offset-4" href={`mailto:${b.publicEmail}`}>
+              <Ltr>{b.publicEmail}</Ltr>
             </a>
           </li>
         )}

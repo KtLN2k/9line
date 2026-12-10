@@ -14,9 +14,9 @@
 
 Brand: orange `#FF7A32`, black `#141414`, white and neutral gray. Hebrew RTL, responsive web/PWA, original minimalist editorial design.
 
-This repository currently contains planning and branding assets only; no application, live deployment, or advertising integration is implied. Review the master brief before implementation.
+The app works end to end: an owner registers, sets up the business in 5 steps, publishes `/b/{slug}`, customers book without an account, and the booking shows up in the owner's calendar. Only the house-ad slot exists; no external ad network is active.
 
-## Development (Stage 1 foundation)
+## Development
 
 Requires Node 22 and pnpm 10 (`corepack enable`). No Cloudflare account is needed locally.
 
@@ -32,4 +32,23 @@ pnpm screenshots                  # writes docs/screenshots/*.png
 Layout: `apps/web` (React SPA + Hono Worker, one deployable), `packages/shared` (domain logic, Hebrew strings,
 contracts), `migrations/` (D1 schema), `seed/` (dev-only demo). Plan & decisions: [docs/PRODUCT.md](docs/PRODUCT.md),
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/adr](docs/adr).
-Nothing in this repository deploys anywhere; preview/production need Ben's approval and Cloudflare credentials.
+Nothing in this repository deploys by itself; Cloudflare builds `main` automatically after a reviewed merge.
+
+## Deploying a branch that adds a migration
+Migrations are forward-only SQL files in `migrations/`. Before (or right after) merging, the owner applies the new
+ones to the target D1, for example `wrangler d1 migrations apply 9line-preview-db --env preview --remote`.
+Never edit a migration that has already been applied.
+
+## External configuration (Worker secrets, set by the owner, never committed)
+Everything below is optional: without it the feature is hidden or marked "לא מוגדר" in the UI, never faked.
+
+| Secret / setting | Turns on |
+|---|---|
+| `RESEND_API_KEY`, `EMAIL_FROM` (verified sender domain) | Verification, password reset, booking confirmation and owner emails |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Redirect URI `${PUBLIC_ORIGIN}/api/v1/auth/oauth/google/callback` |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Sign in with Apple. Return URL `${PUBLIC_ORIGIN}/api/v1/auth/oauth/apple/callback` |
+| Cron trigger (e.g. every 15 min) in `wrangler.jsonc` | Appointment reminders and retries of failed emails (immediate emails are sent right after each booking change) |
+| `UPDATE users SET is_super_admin = 1 WHERE email = '…'` | Access to `/admin` |
+
+Not built yet: two-way Google Calendar sync, WhatsApp/SMS messages, external ad networks (AdSense), R2 media
+storage, payments. See [ADR-0003](docs/adr/0003-auth.md) for auth details.

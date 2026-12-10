@@ -27,6 +27,7 @@ import {
 } from '../lib/bookings';
 import { getPublishedBusiness } from '../lib/businesses';
 import { newId, sha256 } from '../lib/crypto';
+import { emailConfigured } from '../lib/email';
 import { ApiError, errorResponse } from '../lib/errors';
 import { body, clientIp, defer } from '../lib/http';
 import { bookingIcs } from '../lib/ics';
@@ -60,9 +61,12 @@ function slotsJson(map: Map<string, { startsAt: number; staffIds: string[] }[]>)
 }
 
 publicApi.get('/businesses/:slug', async (c) => {
-  const business = await getPublishedBusiness(c.env.DB, c.req.param('slug'));
+  const user = c.get('user');
+  const business = await getPublishedBusiness(c.env.DB, c.req.param('slug'), user?.id ?? null);
   if (!business) return errorResponse(c, 'NOT_FOUND');
-  c.header('Cache-Control', 'public, max-age=30');
+  // Responses can differ per viewer (draft preview), so they must not be shared by caches.
+  c.header('Cache-Control', user ? 'private, no-store' : 'public, max-age=30');
+  c.header('Vary', 'Cookie');
   return c.json({ business });
 });
 
@@ -169,6 +173,8 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
       },
       manageToken: created.manageToken,
       replay: created.replay,
+      // True only when a confirmation email will actually be attempted — the UI must not claim otherwise.
+      confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
     },
     created.replay ? 200 : 201,
   );

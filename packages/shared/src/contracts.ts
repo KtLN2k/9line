@@ -74,6 +74,8 @@ export const PublicBusiness = z.object({
   hours: z.array(WeeklyHoursEntry),
   /** Online booking accepted (owner can pause it; demo businesses never accept bookings). */
   bookingEnabled: z.boolean(),
+  /** Draft page shown only to its own members. */
+  isPreview: z.boolean().default(false),
 });
 export type PublicBusiness = z.infer<typeof PublicBusiness>;
 

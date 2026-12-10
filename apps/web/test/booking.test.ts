@@ -310,3 +310,27 @@ describe('tenant isolation', () => {
     expect(aCustomers.customers).toHaveLength(0);
   });
 });
+
+describe('draft preview', () => {
+  it('only members can preview an unpublished page; it cannot be booked', async () => {
+    const { client, businessId, slug } = await setupBusiness('preview-biz');
+    expect((await client.post(`/api/v1/biz/${businessId}/unpublish`)).status).toBe(200);
+    // Anonymous visitors cannot tell a draft exists.
+    expect((await new Client().get(`/api/v1/public/businesses/${slug}`)).status).toBe(404);
+    // Another signed-in user cannot either.
+    const other = new Client();
+    await other.post('/api/v1/auth/register', {
+      name: 'אחר',
+      email: `other-${Date.now()}@example.com`,
+      password: 'correct-horse-battery',
+    });
+    expect((await other.get(`/api/v1/public/businesses/${slug}`)).status).toBe(404);
+    // The owner sees a preview with booking closed, and it is never publicly cached.
+    const res = await client.get(`/api/v1/public/businesses/${slug}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toContain('no-store');
+    const { business } = (await res.json()) as { business: { isPreview: boolean; bookingEnabled: boolean } };
+    expect(business.isPreview).toBe(true);
+    expect(business.bookingEnabled).toBe(false);
+  });
+});

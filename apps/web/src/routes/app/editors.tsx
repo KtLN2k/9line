@@ -1,0 +1,1086 @@
+import {
+  BusinessDetailsInput,
+  fieldErrors,
+  formatPrice,
+  hhmmToMinutes,
+  minutesToHhmm,
+  parseShekelsToAgorot,
+  ServiceInput,
+} from '@9line/shared';
+import { he } from '@9line/shared/i18n';
+import { ArrowDown, ArrowUp, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  Field,
+  FormError,
+  Input,
+  Select,
+  Skeleton,
+  Textarea,
+} from '../../components/ui';
+import { api, mediaUrl } from '../../lib/api';
+import { fmtMinutes } from '../../lib/format';
+import { useToast } from '../../lib/toast';
+import { useLoad } from '../../lib/useLoad';
+import { type BusinessBundle, bizPath, type OwnerMedia } from './BusinessContext';
+import { describeFailure, fieldMessage, shekelsFromAgorot, TimeSelect, Toggle } from './kit';
+
+const tb = he.onboarding.business;
+
+// ───────────── Business details ─────────────
+export function DetailsForm({
+  bundle,
+  onSaved,
+  submitLabel,
+}: {
+  bundle: BusinessBundle;
+  onSaved: () => void;
+  submitLabel?: string;
+}) {
+  const b = bundle.business;
+  const toast = useToast();
+  const [v, setV] = useState({
+    name: b.name,
+    category: b.category,
+    description: b.description ?? '',
+    address: b.address ?? '',
+    city: b.city ?? '',
+    phone: b.phone ? b.phone.replace(/^\+972/, '0') : '',
+    whatsapp: b.whatsapp ? b.whatsapp.replace(/^\+972/, '0') : '',
+    publicEmail: b.publicEmail ?? '',
+    instagram: b.instagram ?? '',
+    website: b.website ?? '',
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) =>
+    setV((s) => ({ ...s, [k]: e.target.value }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    const parsed = BusinessDetailsInput.safeParse(v);
+    if (!parsed.success) {
+      const f = fieldErrors(parsed.error);
+      setErrors(Object.fromEntries(Object.entries(f).map(([k, c]) => [k, fieldMessage(c) ?? ''])));
+      setFormError(he.errors.VALIDATION_FAILED);
+      return;
+    }
+    setErrors({});
+    setBusy(true);
+    try {
+      await api(bizPath(bundle, '/details'), { method: 'PATCH', json: parsed.data });
+      toast(he.onboarding.saved);
+      onSaved();
+    } catch (err) {
+      const d = describeFailure(err);
+      setErrors(d.fields);
+      setFormError(d.form);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const input = (
+    k: keyof typeof v,
+    label: string,
+    props: Record<string, unknown> = {},
+    optional = true,
+    hint?: string,
+  ) => (
+    <Field label={label} error={errors[k]} optional={optional} hint={hint}>
+      {({ id, describedBy, invalid }) => (
+        <Input
+          id={id}
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          value={v[k]}
+          onChange={set(k)}
+          {...props}
+        />
+      )}
+    </Field>
+  );
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <FormError message={formError} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {input('name', tb.name, { autoComplete: 'organization', required: true, maxLength: 80 }, false)}
+        <Field label={tb.category} error={errors.category}>
+          {({ id, describedBy }) => (
+            <Select id={id} aria-describedby={describedBy} value={v.category} onChange={set('category')}>
+              {Object.entries(he.categories).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </div>
+      <Field label={tb.description} error={errors.description} optional hint={tb.descriptionHint}>
+        {({ id, describedBy, invalid }) => (
+          <Textarea
+            id={id}
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+            value={v.description}
+            onChange={set('description')}
+            maxLength={600}
+            rows={3}
+          />
+        )}
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {input('address', tb.address, { autoComplete: 'street-address', maxLength: 160 })}
+        {input('city', tb.city, { autoComplete: 'address-level2', maxLength: 60 })}
+        {input('phone', tb.phone, { type: 'tel', inputMode: 'tel', dir: 'ltr', autoComplete: 'tel' })}
+        {input(
+          'whatsapp',
+          'וואטסאפ',
+          { type: 'tel', inputMode: 'tel', dir: 'ltr' },
+          true,
+          'לכפתור "שליחת הודעה" בעמוד העסק.',
+        )}
+        {input('publicEmail', tb.email, {
+          type: 'email',
+          inputMode: 'email',
+          dir: 'ltr',
+          autoComplete: 'email',
+        })}
+        {input('instagram', tb.instagram, { dir: 'ltr', placeholder: '@' })}
+        {input('website', tb.website, { type: 'url', inputMode: 'url', dir: 'ltr', placeholder: 'https://' })}
+      </div>
+      <div>
+        <Button type="submit" variant="dark" loading={busy}>
+          {submitLabel ?? he.services.save}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// ───────────── Media ─────────────
+const MAX_BYTES = 600 * 1024;
+const MAX_DIM: Record<OwnerMedia['kind'], number> = { logo: 512, cover: 1800, gallery: 1400 };
+
+/** Resize and re-encode in the browser so uploads stay small and carry no EXIF (location) data. */
+async function prepareImage(
+  file: File,
+  kind: OwnerMedia['kind'],
+): Promise<{ blob: Blob; w: number; h: number }> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('type');
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_DIM[kind] / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas');
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  for (const q of [0.86, 0.78, 0.68, 0.56]) {
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/webp', q));
+    if (blob && blob.type === 'image/webp' && blob.size <= MAX_BYTES) return { blob, w, h };
+    if (blob && blob.type !== 'image/webp') {
+      // Browser without WebP encoding: fall back to JPEG.
+      const jpeg = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', q));
+      if (jpeg && jpeg.size <= MAX_BYTES) return { blob: jpeg, w, h };
+    }
+  }
+  throw new Error('too_large');
+}
+
+function UploadButton({
+  bundle,
+  kind,
+  label,
+  onDone,
+  defaultAlt,
+}: {
+  bundle: BusinessBundle;
+  kind: OwnerMedia['kind'];
+  label: string;
+  onDone: () => void;
+  defaultAlt: string;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const { blob, w, h } = await prepareImage(file, kind);
+      const qs = new URLSearchParams({ kind, alt: defaultAlt, w: String(w), h: String(h) });
+      await api(bizPath(bundle, `/media?${qs}`), { method: 'POST', body: blob, contentType: blob.type });
+      toast('התמונה עלתה');
+      onDone();
+    } catch (err) {
+      const code = (err as Error).message;
+      setError(
+        code === 'type' || code === 'too_large' ? (fieldMessage(code) ?? '') : describeFailure(err).form,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <label
+        className={`press inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-control)] border border-ink/15 bg-white px-4 text-[15px] font-bold hover:border-ink/40 has-focus-visible:ring-3 has-focus-visible:ring-accent/60 ${busy ? 'pointer-events-none opacity-60' : ''}`}
+      >
+        <ImagePlus className="size-5" aria-hidden />
+        {busy ? 'מעלים…' : label}
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="sr-only"
+          disabled={busy}
+          onChange={(e) => {
+            void onFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="text-[13px] font-medium text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; onChanged: () => void }) {
+  const toast = useToast();
+  const b = bundle.business;
+  const logo = bundle.media.find((m) => m.id === b.logoMediaId) ?? null;
+  const cover = bundle.media.find((m) => m.id === b.coverMediaId) ?? null;
+  const gallery = bundle.media.filter((m) => m.kind === 'gallery');
+  async function remove(id: string) {
+    try {
+      await api(bizPath(bundle, `/media/${id}`), { method: 'DELETE' });
+      toast('התמונה הוסרה');
+      onChanged();
+    } catch (err) {
+      toast(describeFailure(err).form, 'error');
+    }
+  }
+  const thumb = (m: OwnerMedia, cls: string) => (
+    <div className={`relative overflow-hidden rounded-xl border border-line bg-paper ${cls}`}>
+      <img
+        src={mediaUrl(m.id)}
+        alt={m.alt}
+        loading="lazy"
+        decoding="async"
+        className="size-full object-cover"
+      />
+      <button
+        type="button"
+        onClick={() => void remove(m.id)}
+        aria-label={`הסרת התמונה: ${m.alt}`}
+        className="press absolute top-1.5 end-1.5 flex size-9 items-center justify-center rounded-full bg-white/95 text-ink shadow-sm hover:bg-white"
+      >
+        <X className="size-4" aria-hidden />
+      </button>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-[14px] text-muted">
+        JPG, PNG או WebP. התמונות מוקטנות ונשמרות בפורמט WebP, בלי נתוני מיקום.
+      </p>
+      <div className="grid gap-6 sm:grid-cols-[auto_1fr]">
+        <div className="flex flex-col gap-2">
+          <h3 className="text-[15px] font-bold">לוגו</h3>
+          {logo ? (
+            thumb(logo, 'size-28')
+          ) : (
+            <div className="flex size-28 items-center justify-center rounded-xl border border-dashed border-field/60 bg-paper text-[2rem] font-black text-muted">
+              {b.name.slice(0, 1)}
+            </div>
+          )}
+          <UploadButton
+            bundle={bundle}
+            kind="logo"
+            label={logo ? 'החלפה' : 'העלאת לוגו'}
+            onDone={onChanged}
+            defaultAlt={`הלוגו של ${b.name}`}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-2">
+          <h3 className="text-[15px] font-bold">תמונת שער</h3>
+          {cover ? (
+            thumb(cover, 'aspect-[3/1] w-full')
+          ) : (
+            <div className="flex aspect-[3/1] w-full items-center justify-center rounded-xl border border-dashed border-field/60 bg-paper text-[14px] text-muted">
+              מומלץ 1800×600
+            </div>
+          )}
+          <div>
+            <UploadButton
+              bundle={bundle}
+              kind="cover"
+              label={cover ? 'החלפה' : 'העלאת תמונת שער'}
+              onDone={onChanged}
+              defaultAlt={`תמונת שער של ${b.name}`}
+            />
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <h3 className="text-[15px] font-bold">
+          גלריה <span className="font-normal text-muted">({gallery.length}/12)</span>
+        </h3>
+        {gallery.length > 0 && (
+          <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+            {gallery.map((m) => (
+              <li key={m.id}>{thumb(m, 'aspect-square w-full')}</li>
+            ))}
+          </ul>
+        )}
+        {gallery.length < 12 && (
+          <div>
+            <UploadButton
+              bundle={bundle}
+              kind="gallery"
+              label="הוספת תמונה לגלריה"
+              onDone={onChanged}
+              defaultAlt={`עבודה של ${b.name}`}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ───────────── Services ─────────────
+export interface OwnerService {
+  id: string;
+  name: string;
+  description: string | null;
+  durationMinutes: number;
+  bufferAfterMinutes: number;
+  priceAgorot: number;
+  priceIsFrom: boolean;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+const ts = he.services;
+
+function ServiceDialog({
+  bundle,
+  service,
+  open,
+  onClose,
+  onSaved,
+}: {
+  bundle: BusinessBundle;
+  service: OwnerService | null;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [v, setV] = useState(() => ({
+    name: service?.name ?? '',
+    description: service?.description ?? '',
+    price: service ? shekelsFromAgorot(service.priceAgorot) : '',
+    priceIsFrom: service?.priceIsFrom ?? false,
+    duration: String(service?.durationMinutes ?? 30),
+    buffer: String(service?.bufferAfterMinutes ?? 0),
+    isActive: service?.isActive ?? true,
+  }));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const price = parseShekelsToAgorot(v.price || '0');
+    const parsed = ServiceInput.safeParse({
+      name: v.name,
+      description: v.description,
+      priceAgorot: price ?? -1,
+      priceIsFrom: v.priceIsFrom,
+      durationMinutes: Number(v.duration),
+      bufferAfterMinutes: Number(v.buffer || 0),
+      isActive: v.isActive,
+    });
+    if (!parsed.success) {
+      const f = fieldErrors(parsed.error);
+      setErrors({
+        name: f.name ? ts.errors.name : '',
+        price: f.priceAgorot ? ts.errors.price : '',
+        duration: f.durationMinutes ? ts.errors.duration : '',
+        buffer: f.bufferAfterMinutes ? (fieldMessage(f.bufferAfterMinutes) ?? '') : '',
+      });
+      setFormError(he.errors.VALIDATION_FAILED);
+      return;
+    }
+    setErrors({});
+    setFormError(null);
+    setBusy(true);
+    try {
+      if (service)
+        await api(bizPath(bundle, `/services/${service.id}`), { method: 'PATCH', json: parsed.data });
+      else await api(bizPath(bundle, '/services'), { method: 'POST', json: parsed.data });
+      toast(he.onboarding.saved);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setFormError(describeFailure(err).form);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={service ? ts.edit : ts.add}
+      footer={
+        <>
+          <Button type="submit" form="service-form" variant="dark" loading={busy}>
+            {ts.save}
+          </Button>
+          <Button variant="ghost" onClick={onClose}>
+            {ts.cancel}
+          </Button>
+        </>
+      }
+    >
+      <form id="service-form" onSubmit={submit} noValidate className="flex flex-col gap-4">
+        <FormError message={formError} />
+        <Field label={ts.name} error={errors.name || null}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              value={v.name}
+              maxLength={80}
+              onChange={(e) => setV({ ...v, name: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label={ts.description} optional>
+          {({ id }) => (
+            <Textarea
+              id={id}
+              rows={2}
+              maxLength={300}
+              value={v.description}
+              onChange={(e) => setV({ ...v, description: e.target.value })}
+            />
+          )}
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={ts.price} error={errors.price || null}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                inputMode="decimal"
+                dir="ltr"
+                value={v.price}
+                onChange={(e) => setV({ ...v, price: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label={ts.duration} error={errors.duration || null}>
+            {({ id, describedBy, invalid }) => (
+              <Select
+                id={id}
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                value={v.duration}
+                onChange={(e) => setV({ ...v, duration: e.target.value })}
+              >
+                {[10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90, 105, 120, 150, 180, 240].map((m) => (
+                  <option key={m} value={m}>
+                    {fmtMinutes(m)}
+                  </option>
+                ))}
+                {![10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90, 105, 120, 150, 180, 240].includes(
+                  Number(v.duration),
+                ) && <option value={v.duration}>{fmtMinutes(Number(v.duration))}</option>}
+              </Select>
+            )}
+          </Field>
+        </div>
+        <Field label={ts.bufferAfter} hint={ts.bufferHint} error={errors.buffer || null}>
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={v.buffer}
+              onChange={(e) => setV({ ...v, buffer: e.target.value })}
+            >
+              {[0, 5, 10, 15, 20, 30, 45, 60].map((m) => (
+                <option key={m} value={m}>
+                  {m === 0 ? 'ללא' : fmtMinutes(m)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Toggle
+          checked={v.priceIsFrom}
+          onChange={(x) => setV({ ...v, priceIsFrom: x })}
+          label={ts.priceIsFrom}
+        />
+        <Toggle checked={v.isActive} onChange={(x) => setV({ ...v, isActive: x })} label={ts.active} />
+      </form>
+    </Dialog>
+  );
+}
+
+export function ServicesEditor({
+  bundle,
+  onChanged,
+}: {
+  bundle: BusinessBundle;
+  onChanged?: (count: number) => void;
+}) {
+  const toast = useToast();
+  const { data, error, loading, reload } = useLoad(
+    (signal) =>
+      api<{ services: OwnerService[] }>(bizPath(bundle, '/services'), { signal }).then((r) => {
+        onChanged?.(r.services.filter((s) => s.isActive).length);
+        return r.services;
+      }),
+    [bundle.business.id],
+  );
+  const [editing, setEditing] = useState<OwnerService | 'new' | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState<OwnerService | null>(null);
+
+  async function move(index: number, dir: -1 | 1) {
+    if (!data) return;
+    const ids = data.map((s) => s.id);
+    const j = index + dir;
+    if (j < 0 || j >= ids.length) return;
+    [ids[index], ids[j]] = [ids[j] as string, ids[index] as string];
+    try {
+      await api(bizPath(bundle, '/services/reorder'), { method: 'POST', json: { ids } });
+      reload();
+    } catch (err) {
+      toast(describeFailure(err).form, 'error');
+    }
+  }
+  async function toggle(s: OwnerService) {
+    try {
+      await api(bizPath(bundle, `/services/${s.id}`), {
+        method: 'PATCH',
+        json: {
+          name: s.name,
+          description: s.description,
+          durationMinutes: s.durationMinutes,
+          bufferAfterMinutes: s.bufferAfterMinutes,
+          priceAgorot: s.priceAgorot,
+          priceIsFrom: s.priceIsFrom,
+          isActive: !s.isActive,
+        },
+      });
+      reload();
+    } catch (err) {
+      toast(describeFailure(err).form, 'error');
+    }
+  }
+  async function archive(s: OwnerService) {
+    try {
+      await api(bizPath(bundle, `/services/${s.id}`), { method: 'DELETE' });
+      toast('השירות הוסר');
+      setConfirmArchive(null);
+      reload();
+    } catch (err) {
+      toast(describeFailure(err).form, 'error');
+    }
+  }
+
+  if (loading && !data) return <Skeleton className="h-40 w-full rounded-xl" />;
+  if (error) return <ErrorState message={error.message} onRetry={reload} />;
+  const services = data ?? [];
+  return (
+    <div className="flex flex-col gap-3">
+      {services.length === 0 ? (
+        <EmptyState title={ts.empty} body={ts.emptyBody}>
+          <Button variant="dark" onClick={() => setEditing('new')}>
+            <Plus className="size-5" aria-hidden />
+            {ts.add}
+          </Button>
+        </EmptyState>
+      ) : (
+        <>
+          <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+            {services.map((s, i) => (
+              <li key={s.id} className="flex flex-wrap items-center gap-3 p-3 sm:p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2 text-[16px] font-bold">
+                    {s.name}
+                    {!s.isActive && (
+                      <span className="rounded-full bg-paper px-2 py-0.5 text-[12px] font-bold text-muted">
+                        {ts.inactive}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[14px] text-muted">
+                    {fmtMinutes(s.durationMinutes)} · {s.priceIsFrom ? he.business.priceFrom : ''}
+                    {formatPrice(s.priceAgorot)}
+                    {s.bufferAfterMinutes > 0 && ` · התארגנות ${fmtMinutes(s.bufferAfterMinutes)}`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void toggle(s)}
+                    aria-label={`${s.isActive ? 'השהיה' : 'הפעלה'}: ${s.name}`}
+                  >
+                    {s.isActive ? 'השהיה' : 'הפעלה'}
+                  </Button>
+                  <button
+                    type="button"
+                    className="press flex size-10 items-center justify-center rounded-lg hover:bg-ink/5 disabled:opacity-30"
+                    onClick={() => void move(i, -1)}
+                    disabled={i === 0}
+                    aria-label={`הזזת ${s.name} למעלה`}
+                  >
+                    <ArrowUp className="size-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className="press flex size-10 items-center justify-center rounded-lg hover:bg-ink/5 disabled:opacity-30"
+                    onClick={() => void move(i, 1)}
+                    disabled={i === services.length - 1}
+                    aria-label={`הזזת ${s.name} למטה`}
+                  >
+                    <ArrowDown className="size-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className="press flex size-10 items-center justify-center rounded-lg hover:bg-ink/5"
+                    onClick={() => setEditing(s)}
+                    aria-label={`עריכת ${s.name}`}
+                  >
+                    <Pencil className="size-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className="press flex size-10 items-center justify-center rounded-lg text-danger hover:bg-danger/5"
+                    onClick={() => setConfirmArchive(s)}
+                    aria-label={`הסרת ${s.name}`}
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div>
+            <Button variant="secondary" onClick={() => setEditing('new')}>
+              <Plus className="size-5" aria-hidden />
+              {ts.add}
+            </Button>
+          </div>
+        </>
+      )}
+      {editing && (
+        <ServiceDialog
+          key={editing === 'new' ? 'new' : editing.id}
+          open
+          bundle={bundle}
+          service={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={reload}
+        />
+      )}
+      <Dialog
+        open={!!confirmArchive}
+        onClose={() => setConfirmArchive(null)}
+        title={ts.archive}
+        variant="modal"
+        size="sm"
+        footer={
+          <>
+            <Button variant="danger" onClick={() => confirmArchive && void archive(confirmArchive)}>
+              {ts.archive}
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirmArchive(null)}>
+              {ts.cancel}
+            </Button>
+          </>
+        }
+      >
+        <p>{ts.archiveConfirm}</p>
+      </Dialog>
+    </div>
+  );
+}
+
+// ───────────── Weekly hours ─────────────
+interface Range {
+  start: string;
+  end: string;
+}
+type Week = Range[][];
+const ta = he.availability;
+
+function toWeek(rows: { weekday: number; startMinute: number; endMinute: number }[]): Week {
+  const week: Week = Array.from({ length: 7 }, () => []);
+  for (const r of rows)
+    week[r.weekday]?.push({ start: minutesToHhmm(r.startMinute), end: minutesToHhmm(r.endMinute) });
+  return week;
+}
+
+const DEFAULT_WEEK: Week = [0, 1, 2, 3, 4, 5, 6].map((d) =>
+  d === 6 ? [] : d === 5 ? [{ start: '09:00', end: '14:00' }] : [{ start: '09:00', end: '19:00' }],
+);
+
+export function HoursEditor({
+  bundle,
+  onSaved,
+  submitLabel,
+}: {
+  bundle: BusinessBundle;
+  onSaved?: () => void;
+  submitLabel?: string;
+}) {
+  const toast = useToast();
+  const { data, error, loading, reload } = useLoad(
+    (signal) =>
+      api<{ hours: { weekday: number; startMinute: number; endMinute: number }[] }>(
+        bizPath(bundle, '/hours'),
+        { signal },
+      ),
+    [bundle.business.id],
+  );
+  const [week, setWeek] = useState<Week | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const current = week ?? (data ? (data.hours.length ? toWeek(data.hours) : DEFAULT_WEEK) : null);
+
+  if (loading && !data) return <Skeleton className="h-72 w-full rounded-xl" />;
+  if (error || !current)
+    return <ErrorState message={error?.message ?? he.errors.INTERNAL} onRetry={reload} />;
+
+  const update = (d: number, fn: (ranges: Range[]) => Range[]) =>
+    setWeek(current.map((r, i) => (i === d ? fn(r) : r)));
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!current) return;
+    const hours: { weekday: number; startMinute: number; endMinute: number }[] = [];
+    for (let d = 0; d < 7; d++) {
+      for (const r of current[d] ?? []) {
+        const s = hhmmToMinutes(r.start);
+        const en = r.end === '24:00' ? 1440 : hhmmToMinutes(r.end);
+        if (s == null || en == null || en <= s) {
+          setFormError(`${he.weekdays[d]}: ${ta.invalidRange}`);
+          return;
+        }
+        if (s % 5 || en % 5) {
+          setFormError(`${he.weekdays[d]}: השעות צריכות להיות בכפולות של 5 דקות.`);
+          return;
+        }
+        hours.push({ weekday: d, startMinute: s, endMinute: en });
+      }
+      const day = hours.filter((h) => h.weekday === d).sort((a, b) => a.startMinute - b.startMinute);
+      for (let i = 1; i < day.length; i++) {
+        if ((day[i]?.startMinute ?? 0) < (day[i - 1]?.endMinute ?? 0)) {
+          setFormError(`${he.weekdays[d]}: ${ta.overlap}`);
+          return;
+        }
+      }
+    }
+    setFormError(null);
+    setBusy(true);
+    try {
+      await api(bizPath(bundle, '/hours'), { method: 'PUT', json: { hours } });
+      toast(ta.saved);
+      onSaved?.();
+    } catch (err) {
+      setFormError(describeFailure(err).form);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} noValidate className="flex flex-col gap-4">
+      <FormError message={formError} />
+      <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+        {current.map((ranges, d) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: weekdays are a fixed list
+          <li key={d} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:gap-4 sm:p-4">
+            <div className="flex min-h-11 items-center justify-between gap-3 sm:w-40">
+              <span className="font-bold">{he.weekdays[d]}</span>
+              <Toggle
+                checked={ranges.length > 0}
+                onChange={(on) => update(d, () => (on ? [{ start: '09:00', end: '18:00' }] : []))}
+                label={ranges.length > 0 ? 'פתוח' : ta.closed}
+                srPrefix={he.weekdays[d]}
+              />
+            </div>
+            <div className="flex flex-1 flex-col gap-2">
+              {ranges.map((r, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: ranges have no identity
+                <div key={i} className="flex flex-wrap items-center gap-2">
+                  <label
+                    className="sr-only"
+                    htmlFor={`h-${d}-${i}-s`}
+                  >{`${he.weekdays[d]} ${ta.from}`}</label>
+                  <TimeSelect
+                    id={`h-${d}-${i}-s`}
+                    className="w-28"
+                    value={r.start}
+                    onChange={(val) =>
+                      update(d, (rs) => rs.map((x, j) => (j === i ? { ...x, start: val } : x)))
+                    }
+                  />
+                  <span aria-hidden>–</span>
+                  <label className="sr-only" htmlFor={`h-${d}-${i}-e`}>{`${he.weekdays[d]} ${ta.to}`}</label>
+                  <TimeSelect
+                    id={`h-${d}-${i}-e`}
+                    className="w-28"
+                    allowEndOfDay
+                    value={r.end}
+                    onChange={(val) =>
+                      update(d, (rs) => rs.map((x, j) => (j === i ? { ...x, end: val } : x)))
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="press flex size-10 items-center justify-center rounded-lg hover:bg-ink/5"
+                    aria-label={`${ta.removeRange} (${he.weekdays[d]})`}
+                    onClick={() => update(d, (rs) => rs.filter((_, j) => j !== i))}
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                </div>
+              ))}
+              {ranges.length > 0 && ranges.length < 4 && (
+                <button
+                  type="button"
+                  className="self-start text-[14px] font-bold text-ink underline decoration-accent decoration-2 underline-offset-4 hover:decoration-ink"
+                  onClick={() =>
+                    update(d, (rs) => [...rs, { start: rs.at(-1)?.end ?? '12:00', end: '20:00' }])
+                  }
+                >
+                  + הפסקה / {ta.addRange}
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[13px] text-muted">
+        כדי להגדיר הפסקה, פצלו את היום לשני טווחים (למשל 09:00–13:00 ו־14:00–19:00).
+      </p>
+      <div>
+        <Button type="submit" variant="dark" loading={busy}>
+          {submitLabel ?? ta.save}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// ───────────── Vacations & special days ─────────────
+interface ExceptionRow {
+  id: string;
+  kind: 'closed' | 'open';
+  startsAt: number;
+  endsAt: number;
+  note: string | null;
+}
+
+export function ExceptionsEditor({ bundle }: { bundle: BusinessBundle }) {
+  const toast = useToast();
+  const { data, reload } = useLoad(
+    (signal) => api<{ exceptions: ExceptionRow[] }>(bizPath(bundle, '/hours'), { signal }),
+    [bundle.business.id],
+  );
+  const [v, setV] = useState({
+    fromDate: '',
+    toDate: '',
+    partial: false,
+    start: '10:00',
+    end: '14:00',
+    note: '',
+  });
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fmt = (ms: number) =>
+    new Intl.DateTimeFormat('he-IL', {
+      timeZone: bundle.business.timezone,
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+    }).format(ms);
+  const fmtT = (ms: number) =>
+    new Intl.DateTimeFormat('he-IL', {
+      timeZone: bundle.business.timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(ms);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (!v.fromDate) {
+      setFormError('נא לבחור תאריך.');
+      return;
+    }
+    setBusy(true);
+    setFormError(null);
+    try {
+      await api(bizPath(bundle, '/exceptions'), {
+        method: 'POST',
+        json: {
+          kind: 'closed',
+          fromDate: v.fromDate,
+          toDate: v.partial ? v.fromDate : v.toDate || v.fromDate,
+          startMinute: v.partial ? hhmmToMinutes(v.start) : null,
+          endMinute: v.partial ? hhmmToMinutes(v.end) : null,
+          note: v.note,
+        },
+      });
+      toast(he.onboarding.saved);
+      setV({ ...v, fromDate: '', toDate: '', note: '' });
+      reload();
+    } catch (err) {
+      setFormError(describeFailure(err).form);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(id: string) {
+    try {
+      await api(bizPath(bundle, `/exceptions/${id}`), { method: 'DELETE' });
+      reload();
+    } catch (err) {
+      toast(describeFailure(err).form, 'error');
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {data && data.exceptions.length === 0 && <p className="text-[14px] text-muted">{ta.noExceptions}</p>}
+      {data && data.exceptions.length > 0 && (
+        <ul className="divide-y divide-line rounded-xl border border-line">
+          {data.exceptions.map((x) => {
+            const partial = x.endsAt - x.startsAt < 86_400_000 - 3_600_000;
+            return (
+              <li key={x.id} className="flex items-center gap-3 p-3">
+                <div className="flex-1 text-[15px]">
+                  <span className="font-bold" dir="ltr">
+                    {partial
+                      ? `${fmt(x.startsAt)} ${fmtT(x.startsAt)}–${fmtT(x.endsAt)}`
+                      : fmt(x.startsAt) === fmt(x.endsAt - 1)
+                        ? fmt(x.startsAt)
+                        : `${fmt(x.startsAt)} – ${fmt(x.endsAt - 1)}`}
+                  </span>
+                  {x.note && <span className="text-muted"> · {x.note}</span>}
+                </div>
+                <button
+                  type="button"
+                  className="press flex size-10 items-center justify-center rounded-lg text-danger hover:bg-danger/5"
+                  aria-label="הסרת החופשה"
+                  onClick={() => void remove(x.id)}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <form onSubmit={add} noValidate className="flex flex-col gap-3 rounded-xl bg-paper p-3 sm:p-4">
+        <FormError message={formError} />
+        <Toggle checked={v.partial} onChange={(x) => setV({ ...v, partial: x })} label="חלק מהיום בלבד" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={v.partial ? 'תאריך' : ta.exceptionFrom}>
+            {({ id }) => (
+              <Input
+                id={id}
+                type="date"
+                dir="ltr"
+                value={v.fromDate}
+                onChange={(e) => setV({ ...v, fromDate: e.target.value })}
+              />
+            )}
+          </Field>
+          {v.partial ? (
+            <div className="flex items-end gap-2">
+              <Field label={ta.from} className="flex-1">
+                {({ id }) => (
+                  <TimeSelect
+                    id={id}
+                    className="w-full"
+                    value={v.start}
+                    onChange={(val) => setV({ ...v, start: val })}
+                  />
+                )}
+              </Field>
+              <Field label={ta.to} className="flex-1">
+                {({ id }) => (
+                  <TimeSelect
+                    id={id}
+                    className="w-full"
+                    allowEndOfDay
+                    value={v.end}
+                    onChange={(val) => setV({ ...v, end: val })}
+                  />
+                )}
+              </Field>
+            </div>
+          ) : (
+            <Field label={ta.exceptionTo} optional>
+              {({ id }) => (
+                <Input
+                  id={id}
+                  type="date"
+                  dir="ltr"
+                  value={v.toDate}
+                  min={v.fromDate}
+                  onChange={(e) => setV({ ...v, toDate: e.target.value })}
+                />
+              )}
+            </Field>
+          )}
+        </div>
+        <Field label={ta.exceptionNote} optional>
+          {({ id }) => (
+            <Input
+              id={id}
+              maxLength={120}
+              value={v.note}
+              onChange={(e) => setV({ ...v, note: e.target.value })}
+            />
+          )}
+        </Field>
+        <div>
+          <Button type="submit" variant="secondary" loading={busy}>
+            <Plus className="size-5" aria-hidden />
+            {ta.addException}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}

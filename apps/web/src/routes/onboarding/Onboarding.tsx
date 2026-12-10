@@ -1,0 +1,365 @@
+import { BusinessDetailsInput, fieldErrors } from '@9line/shared';
+import { he } from '@9line/shared/i18n';
+import { Check, MailWarning } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import {
+  Button,
+  ErrorState,
+  Field,
+  FormError,
+  Input,
+  LinkButton,
+  Logo,
+  Select,
+  SkipLink,
+} from '../../components/ui';
+import { api } from '../../lib/api';
+import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
+import { useTitle } from '../../lib/useTitle';
+import { bizPath, useBusinessLoader } from '../app/BusinessContext';
+import { DetailsForm, ExceptionsEditor, HoursEditor, MediaManager, ServicesEditor } from '../app/editors';
+import { describeFailure, fieldMessage } from '../app/kit';
+import { PublishPanel, ShareLink } from '../app/publish';
+import { FullPageSpinner } from '../RequireAuth';
+
+const t = he.onboarding;
+const STEPS = t.steps;
+
+function Stepper({ current, done, onPick }: { current: number; done: number; onPick: (n: number) => void }) {
+  return (
+    <nav aria-label="שלבי ההקמה">
+      <ol className="no-scrollbar flex gap-1 overflow-x-auto sm:gap-2">
+        {STEPS.map((label, i) => {
+          const n = i + 1;
+          const reachable = n <= done + 1;
+          const isCurrent = n === current;
+          const isDone = n <= done;
+          return (
+            <li key={label} className="flex-1">
+              <button
+                type="button"
+                disabled={!reachable}
+                aria-current={isCurrent ? 'step' : undefined}
+                onClick={() => onPick(n)}
+                className={`press flex w-full min-w-24 flex-col gap-1.5 rounded-lg px-1 pt-1 pb-2 text-start transition-colors duration-[var(--duration-fast)] enabled:hover:bg-white disabled:cursor-not-allowed`}
+              >
+                <span
+                  aria-hidden
+                  className={`h-1 w-full rounded-full ${isCurrent ? 'bg-accent' : isDone ? 'bg-ink' : 'bg-line'}`}
+                />
+                <span
+                  className={`flex items-center gap-1 text-[13px] ${isCurrent ? 'font-extrabold text-ink' : isDone ? 'font-bold text-ink' : 'text-muted'}`}
+                >
+                  {isDone && !isCurrent && <Check className="size-3.5 shrink-0" aria-hidden />}
+                  <span className="sr-only">{he.booking.stepOf(n, STEPS.length)}: </span>
+                  {label}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/** Step 1 when there is no business yet: creates it. */
+function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
+  const [v, setV] = useState({ name: '', category: 'barber', city: '', phone: '', whatsapp: '' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const parsed = BusinessDetailsInput.safeParse(v);
+    if (!parsed.success) {
+      const f = fieldErrors(parsed.error);
+      setErrors(Object.fromEntries(Object.entries(f).map(([k, c]) => [k, fieldMessage(c) ?? ''])));
+      setFormError(he.errors.VALIDATION_FAILED);
+      return;
+    }
+    setBusy(true);
+    setFormError(null);
+    setErrors({});
+    try {
+      const r = await api<{ id: string }>('/biz', { method: 'POST', json: parsed.data });
+      onCreated(r.id);
+    } catch (err) {
+      const d = describeFailure(err);
+      setErrors(d.fields);
+      setFormError(d.form);
+      setBusy(false);
+    }
+  }
+  const tb = t.business;
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <FormError message={formError} />
+      <Field label={tb.name} error={errors.name}>
+        {({ id, describedBy, invalid }) => (
+          <Input
+            id={id}
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+            autoComplete="organization"
+            maxLength={80}
+            value={v.name}
+            onChange={(e) => setV({ ...v, name: e.target.value })}
+          />
+        )}
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={tb.category}>
+          {({ id }) => (
+            <Select id={id} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })}>
+              {Object.entries(he.categories).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label={tb.city} optional error={errors.city}>
+          {({ id }) => (
+            <Input
+              id={id}
+              autoComplete="address-level2"
+              value={v.city}
+              onChange={(e) => setV({ ...v, city: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label={tb.phone} optional error={errors.phone}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              autoComplete="tel"
+              value={v.phone}
+              onChange={(e) => setV({ ...v, phone: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="וואטסאפ" optional error={errors.whatsapp}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              value={v.whatsapp}
+              onChange={(e) => setV({ ...v, whatsapp: e.target.value })}
+            />
+          )}
+        </Field>
+      </div>
+      <div>
+        <Button type="submit" size="lg" loading={busy}>
+          {t.saveAndContinue}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function VerifyBanner() {
+  const { user } = useSession();
+  const [sent, setSent] = useState(false);
+  if (!user || user.emailVerified) return null;
+  return (
+    <div
+      role="note"
+      className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3 text-[14px]"
+    >
+      <MailWarning className="size-5 shrink-0 text-accent-hover" aria-hidden />
+      <span className="flex-1">כדאי לאמת את כתובת האימייל כדי שנוכל לשלוח לך התראות על תורים.</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={sent}
+        onClick={() => {
+          setSent(true);
+          void api('/auth/verify/resend', { method: 'POST' }).catch(() => setSent(false));
+        }}
+      >
+        {sent ? 'נשלח' : 'שליחת קישור אימות'}
+      </Button>
+    </div>
+  );
+}
+
+export function OnboardingPage() {
+  useTitle(`${t.title} · 9line`);
+  const navigate = useNavigate();
+  const session = useSession();
+  const current = useCurrentBusiness();
+  const [businessId, setBusinessId] = useState<string | null>(current?.id ?? null);
+  useEffect(() => {
+    if (!businessId && current) setBusinessId(current.id);
+  }, [current, businessId]);
+  const { data: bundle, error, loading, reload } = useBusinessLoader(businessId);
+  const done = bundle?.business.onboardingStep ?? 0;
+  const [step, setStep] = useState<number | null>(null);
+  const active = step ?? Math.min(done + 1, 5);
+
+  async function complete(n: number) {
+    if (!bundle) return;
+    if (n <= 4 && n > done)
+      await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n } }).catch(() => {});
+    setStep(Math.min(n + 1, 5));
+    reload();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  if (session.loading || (businessId && loading && !bundle)) return <FullPageSpinner />;
+
+  const heading =
+    active === 1
+      ? t.business.title
+      : active === 2
+        ? 'איך העמוד שלכם ייראה?'
+        : active === 3
+          ? t.services.title
+          : active === 4
+            ? t.availability.title
+            : t.publish.title;
+  const published = bundle?.business.status === 'published';
+
+  return (
+    <div className="min-h-dvh bg-paper">
+      <SkipLink />
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
+          <Link to="/" aria-label={he.a11y.homeLink}>
+            <Logo className="h-7 w-auto" />
+          </Link>
+          {bundle && (
+            <Link to="/app" className="text-[14px] font-bold text-muted hover:text-ink">
+              {t.later}
+            </Link>
+          )}
+        </div>
+      </header>
+      <main id="main" className="mx-auto max-w-3xl px-4 pt-6 pb-16 sm:px-6">
+        <VerifyBanner />
+        <Stepper current={active} done={businessId ? done : 0} onPick={setStep} />
+        <div className="mt-6 rounded-[var(--radius-card)] border border-line bg-white p-4 sm:p-8">
+          <p className="text-[13px] font-bold text-muted">{he.booking.stepOf(active, 5)}</p>
+          <h1 className="mt-1 mb-5 text-[1.5rem] leading-tight font-extrabold sm:text-[1.75rem]">
+            {heading}
+          </h1>
+          {error && <ErrorState message={error.message} onRetry={reload} />}
+          {!businessId && (
+            <CreateBusiness
+              onCreated={(id) => {
+                setCurrentBusiness(id);
+                setBusinessId(id);
+                setStep(2);
+                void session.refresh();
+              }}
+            />
+          )}
+          {bundle && active === 1 && (
+            <DetailsForm bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(1)} />
+          )}
+          {bundle && active === 2 && (
+            <div className="flex flex-col gap-6">
+              <MediaManager bundle={bundle} onChanged={reload} />
+              <div className="flex flex-wrap gap-2 border-t border-line pt-5">
+                <Button size="lg" onClick={() => void complete(2)}>
+                  {t.saveAndContinue}
+                </Button>
+                <Button variant="ghost" size="lg" onClick={() => void complete(2)}>
+                  דילוג — אוסיף תמונות אחר כך
+                </Button>
+              </div>
+            </div>
+          )}
+          {bundle && active === 3 && <ServicesStep bundle={bundle} onNext={() => void complete(3)} />}
+          {bundle && active === 4 && (
+            <div className="flex flex-col gap-8">
+              <p className="-mt-3 text-[15px] text-muted">{t.availability.body}</p>
+              <HoursEditor bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(4)} />
+              <details className="rounded-xl border border-line p-4">
+                <summary className="cursor-pointer font-bold">{he.availability.exceptions}</summary>
+                <div className="mt-4">
+                  <ExceptionsEditor bundle={bundle} />
+                </div>
+              </details>
+            </div>
+          )}
+          {bundle && active === 5 && (
+            <div className="flex flex-col gap-6">
+              {published ? (
+                <>
+                  <p className="rounded-xl bg-success/10 p-3 font-bold text-success" role="status">
+                    {t.publish.published}
+                  </p>
+                  <ShareLink slug={bundle.business.slug} />
+                  <div>
+                    <LinkButton to="/app" size="lg" variant="dark">
+                      {t.publish.toDashboard}
+                    </LinkButton>
+                  </div>
+                </>
+              ) : (
+                <PublishPanel
+                  bundle={bundle}
+                  onPublished={() => {
+                    reload();
+                    void session.refresh();
+                  }}
+                />
+              )}
+              {published && (
+                <button
+                  type="button"
+                  className="self-start text-[14px] text-muted underline"
+                  onClick={() => navigate('/app/page')}
+                >
+                  לשינוי כתובת העמוד
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function ServicesStep({
+  bundle,
+  onNext,
+}: {
+  bundle: NonNullable<ReturnType<typeof useBusinessLoader>['data']>;
+  onNext: () => void;
+}) {
+  const [active, setActive] = useState(0);
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="-mt-3 text-[15px] text-muted">{t.services.body}</p>
+      <ServicesEditor bundle={bundle} onChanged={setActive} />
+      <div className="flex flex-col gap-2 border-t border-line pt-5">
+        <div>
+          <Button size="lg" disabled={active === 0} onClick={onNext} aria-describedby="services-need">
+            {t.saveAndContinue}
+          </Button>
+        </div>
+        {active === 0 && (
+          <p id="services-need" className="text-[13px] text-muted">
+            צריך לפחות שירות פעיל אחד כדי להמשיך.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

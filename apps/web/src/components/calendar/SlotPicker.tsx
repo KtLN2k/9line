@@ -51,7 +51,6 @@ export function DayStrip({
               key={d.key}
               type="button"
               aria-pressed={isSel}
-              aria-label={d.ariaLabel}
               disabled={!d.available}
               onClick={() => onSelect(d.key)}
               className={`press flex min-h-16 min-w-12 flex-1 flex-col items-center justify-center rounded-[var(--radius-control)] border text-[13px] transition-colors duration-[var(--duration-fast)] ${
@@ -69,6 +68,7 @@ export function DayStrip({
               >
                 {d.date}
               </span>
+              {!d.available && <span className="sr-only"> (אין זמינות)</span>}
             </button>
           );
         })}

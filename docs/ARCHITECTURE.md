@@ -12,9 +12,9 @@ Decisions are recorded as ADRs in [`docs/adr`](adr). This file is the map.
 | UI | React 19, React Router 7 (library mode), Tailwind CSS 4, lucide-react | Brief default. |
 | Validation | Zod 4 | Shared request/response contracts in `packages/shared`. |
 | DB | Cloudflare D1 (SQLite) | Numbered SQL migrations in `/migrations`. |
-| Files | R2 (Stage 2) | Logos, covers, gallery; private bucket, served through the Worker with checks. |
+| Files | D1 blobs now (≤600 KB, resized to WebP in the browser), R2 later | Logos, covers, gallery served by `/api/v1/media/:id`. Moving to R2 needs a bucket the owner creates. |
 | Async | Queues + Cron Triggers (Stage 5) | Notification outbox delivery, reminders, calendar sync. |
-| Auth | Better Auth (Stage 2, ADR-0003) | Maintained, supports Google OAuth + magic link, D1 via Kysely. |
+| Auth | Own module: PBKDF2 passwords, hashed session tokens, Google/Apple OAuth when configured (ADR-0003) | Small surface, our D1 schema, no extra runtime dependency. |
 | Tests | Vitest 5 (+ `@cloudflare/vitest-plugin`, the renamed `vitest-pool-workers`), Playwright 1.63, axe-core | Real runtime for integration tests. |
 | Lint/format | Biome 2 | One fast tool for lint + format. |
 | Fonts | Heebo via `@fontsource` (SIL OFL 1.1), self-hosted | License permits bundling. |

@@ -20,6 +20,7 @@ interface BusinessRow {
   cancellation_policy: string | null;
   logo_media_id: string | null;
   cover_media_id: string | null;
+  status: string;
 }
 
 /** Business id for a published slug (draft/suspended/closed ⇒ null). */
@@ -37,20 +38,26 @@ export async function publishedBusinessId(db: D1Database, rawSlug: string): Prom
  * Load a business for public display. Only `published` businesses are visible;
  * draft, suspended and closed businesses are indistinguishable from "not found".
  */
-export async function getPublishedBusiness(db: D1Database, rawSlug: string): Promise<PublicBusiness | null> {
+export async function getPublishedBusiness(
+  db: D1Database,
+  rawSlug: string,
+  /** A signed-in member of the business may preview its draft page. Nobody else can tell it exists. */
+  previewUserId: string | null = null,
+): Promise<PublicBusiness | null> {
   const parsed = validateSlug(rawSlug);
   if (!parsed.ok) return null;
 
   const b = await db
     .prepare(
-      `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.is_demo, b.booking_enabled, b.cancel_window_minutes,
+      `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.is_demo, b.booking_enabled, b.cancel_window_minutes,
               p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email, p.instagram, p.website,
               p.cancellation_policy, p.logo_media_id, p.cover_media_id
          FROM businesses b
          LEFT JOIN business_profiles p ON p.business_id = b.id
-        WHERE b.slug = ?1 AND b.status = 'published'`,
+        WHERE b.slug = ?1 AND (b.status = 'published' OR (?2 IS NOT NULL AND b.status = 'draft'
+              AND EXISTS (SELECT 1 FROM memberships m WHERE m.business_id = b.id AND m.user_id = ?2)))`,
     )
-    .bind(parsed.slug)
+    .bind(parsed.slug, previewUserId)
     .first<BusinessRow>();
   if (!b) return null;
 
@@ -111,7 +118,8 @@ export async function getPublishedBusiness(db: D1Database, rawSlug: string): Pro
     cancelWindowMinutes: b.cancel_window_minutes,
     isDemo: b.is_demo === 1,
     // Demo businesses are display-only: their calendar must never fill with real people's bookings.
-    bookingEnabled: b.booking_enabled === 1 && b.is_demo === 0,
+    bookingEnabled: b.booking_enabled === 1 && b.is_demo === 0 && b.status === 'published',
+    isPreview: b.status !== 'published',
     logo: pick(b.logo_media_id),
     cover: pick(b.cover_media_id),
     gallery: mediaRows

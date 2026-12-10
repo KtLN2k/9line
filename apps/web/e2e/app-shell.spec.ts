@@ -1,8 +1,14 @@
-import { expect, test } from './fixtures';
+import { createOwner, expect, test } from './fixtures';
 
 test.describe('owner app shell', () => {
+  test('signed-out visitors are sent to login and come back after signing in', async ({ page }) => {
+    await page.goto('/app/calendar');
+    await expect(page).toHaveURL(/\/login\?next=%2Fapp%2Fcalendar$/);
+  });
+
   test('desktop: sidebar navigation on the right', async ({ page, isMobile }) => {
     test.skip(!!isMobile, 'desktop only');
+    await createOwner(page);
     await page.goto('/app');
     const nav = page.getByRole('navigation', { name: 'ניווט במערכת' }).first();
     await expect(nav).toBeVisible();
@@ -13,10 +19,13 @@ test.describe('owner app shell', () => {
     await expect(page).toHaveURL(/\/app\/services$/);
     await expect(page.getByRole('heading', { level: 1, name: 'שירותים' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'שירותים' })).toHaveAttribute('aria-current', 'page');
+    // Real data from the database, not a placeholder.
+    await expect(page.getByText('תספורת', { exact: true })).toBeVisible();
   });
 
   test('mobile: bottom navigation with 5 items and a "more" sheet', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'mobile only');
+    await createOwner(page);
     await page.goto('/app');
     const bottom = page.getByRole('navigation', { name: 'ניווט במערכת' }).locator('visible=true');
     await expect(bottom).toHaveCount(1);
@@ -28,14 +37,26 @@ test.describe('owner app shell', () => {
     await expect(sheet).toBeHidden();
   });
 
-  test('no fake data: overview shows an honest empty state and a labeled disabled action', async ({
-    page,
-  }) => {
+  test('a new business shows an honest empty state and a working "new booking" action', async ({ page }) => {
+    await createOwner(page);
     await page.goto('/app');
-    await expect(page.getByRole('note')).toContainText('תצוגה מקדימה');
     await expect(page.getByRole('heading', { name: 'אין עדיין תורים' })).toBeVisible();
-    const newBooking = page.getByRole('button', { name: 'תור חדש' });
-    await expect(newBooking).toBeDisabled();
-    await expect(newBooking).toHaveAccessibleDescription('יתאפשר אחרי חיבור לחשבון');
+    await page.getByRole('button', { name: 'תור חדש' }).first().click();
+    await expect(page.getByRole('dialog', { name: 'תור חדש' })).toBeVisible();
+  });
+
+  test('a signed-in user without a business is sent to onboarding', async ({ page }) => {
+    const r = await page.context().request.post('/api/v1/auth/register', {
+      headers: { origin: 'http://localhost:4173' },
+      data: {
+        name: 'חדש',
+        email: `new-${Date.now()}${Math.random().toString(36).slice(2, 6)}@example.com`,
+        password: 'e2e-password-123',
+      },
+    });
+    expect(r.status()).toBe(201);
+    await page.goto('/app');
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'ספרו לנו על העסק' })).toBeVisible();
   });
 });

@@ -1,12 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from './fixtures';
+import { createOwner, expect, test } from './fixtures';
 
 const pages = [
   '/',
   '/b/demo-barber',
   '/b/no-such-place',
-  '/app',
-  '/app/calendar',
   '/register',
   '/login',
   '/forgot-password',
@@ -29,6 +27,50 @@ for (const path of pages) {
   });
 }
 
+async function axe(page: import('@playwright/test').Page) {
+  await page.locator('h1').first().waitFor();
+  await page.waitForLoadState('networkidle');
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  return results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+}
+
+test('axe: signed-in owner screens have no WCAG A/AA violations', async ({ page }) => {
+  const { slug } = await createOwner(page);
+  for (const path of [
+    '/app',
+    '/app/calendar',
+    '/app/bookings',
+    '/app/customers',
+    '/app/services',
+    '/app/availability',
+    '/app/page',
+    '/app/settings',
+    '/onboarding',
+    `/b/${slug}`,
+  ]) {
+    await page.goto(path);
+    expect(await axe(page), path).toEqual([]);
+  }
+});
+
+test('axe: booking dialog steps have no WCAG A/AA violations', async ({ page }) => {
+  const { slug } = await createOwner(page);
+  await page.context().clearCookies();
+  await page.goto(`/b/${slug}`);
+  await page.getByRole('button', { name: 'קביעת תור', exact: true }).locator('visible=true').first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /תספורת/ }).click();
+  await dialog
+    .locator('fieldset button[aria-pressed]')
+    .filter({ hasText: /^\d\d:\d\d$/ })
+    .first()
+    .waitFor();
+  expect(await axe(page)).toEqual([]);
+});
+
 test('keyboard: skip link is first and moves focus to main', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'keyboard on desktop');
   await page.goto('/');
@@ -43,6 +85,7 @@ test('keyboard: skip link is first and moves focus to main', async ({ page, isMo
 
 test('touch targets in mobile app nav are at least 44px', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'mobile only');
+  await createOwner(page);
   await page.goto('/app');
   const items = page
     .getByRole('navigation', { name: 'ניווט במערכת' })

@@ -132,9 +132,17 @@ export function WeekGrid({
                       ? 'bg-accent text-ink'
                       : e.status === 'canceled'
                         ? 'bg-white text-muted line-through border border-dashed border-line'
-                        : 'bg-paper text-ink border border-line';
+                        : 'bg-accent-soft text-ink border-s-[3px] border-accent';
+                const compact = ((Math.min(e.end, endHour * 60) - e.start) / 60) * hourHeight < 40;
                 const content = renderEvent ? (
                   renderEvent(e)
+                ) : compact ? (
+                  <span key="compact" className="flex items-center gap-1 truncate text-[12px] leading-tight">
+                    <span dir="ltr" className="font-bold">
+                      {hhmm(e.start)}
+                    </span>
+                    <span className="truncate font-bold">{e.title}</span>
+                  </span>
                 ) : (
                   <>
                     <span dir="ltr" className="block text-[11px] font-bold">

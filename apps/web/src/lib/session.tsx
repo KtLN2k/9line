@@ -1,0 +1,95 @@
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { api } from './api';
+
+export interface SessionUser {
+  id: string;
+  name: string | null;
+  email: string;
+  emailVerified: boolean;
+  isSuperAdmin: boolean;
+}
+
+export interface SessionBusiness {
+  id: string;
+  name: string;
+  slug: string;
+  status: 'draft' | 'published' | 'suspended' | 'closed';
+  role: 'business_owner' | 'staff';
+  onboardingStep: number;
+}
+
+interface SessionState {
+  user: SessionUser | null;
+  businesses: SessionBusiness[];
+  emailConfigured: boolean;
+  loading: boolean;
+  refresh: () => Promise<void>;
+  logout: () => Promise<void>;
+}
+
+const SessionContext = createContext<SessionState | null>(null);
+
+interface MeResponse {
+  user: SessionUser | null;
+  businesses: SessionBusiness[];
+  emailConfigured?: boolean;
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<{
+    user: SessionUser | null;
+    businesses: SessionBusiness[];
+    emailConfigured: boolean;
+    loading: boolean;
+  }>({
+    user: null,
+    businesses: [],
+    emailConfigured: false,
+    loading: true,
+  });
+
+  const refresh = useCallback(async () => {
+    try {
+      const me = await api<MeResponse>('/auth/me');
+      setState({
+        user: me.user,
+        businesses: me.businesses,
+        emailConfigured: Boolean(me.emailConfigured),
+        loading: false,
+      });
+    } catch {
+      setState((s) => ({ ...s, loading: false }));
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    await api('/auth/logout', { method: 'POST' }).catch(() => {});
+    setState({ user: null, businesses: [], emailConfigured: false, loading: false });
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const value = useMemo(() => ({ ...state, refresh, logout }), [state, refresh, logout]);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): SessionState {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error('useSession outside SessionProvider');
+  return ctx;
+}
+
+const CURRENT_KEY = '9line.business';
+
+/** The business the owner is working on (first one unless they switched). */
+export function useCurrentBusiness(): SessionBusiness | null {
+  const { businesses } = useSession();
+  const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(CURRENT_KEY) : null;
+  return businesses.find((b) => b.id === stored) ?? businesses[0] ?? null;
+}
+
+export function setCurrentBusiness(id: string) {
+  localStorage.setItem(CURRENT_KEY, id);
+}
