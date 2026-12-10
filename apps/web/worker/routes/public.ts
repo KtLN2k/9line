@@ -24,6 +24,7 @@ import {
   loadService,
   rescheduleBooking,
   upsertCustomer,
+  withBookingTiming,
 } from '../lib/bookings';
 import { getPublishedBusiness } from '../lib/businesses';
 import { newId, sha256 } from '../lib/crypto';
@@ -279,9 +280,8 @@ publicApi.get('/manage/:token/availability', async (c) => {
     .bind(b.business_id)
     .first<BookingBusiness>();
   if (!biz) throw new ApiError('NOT_FOUND');
-  const service = await loadService(c.env.DB, biz.id, b.service_id, false);
-  // Reschedule keeps the snapshot duration the customer booked.
-  service.duration_minutes = b.duration_minutes;
+  // Reschedule keeps the snapshot timing the customer booked.
+  const service = withBookingTiming(await loadService(c.env.DB, biz.id, b.service_id, false), b);
   const staff = await eligibleStaff(c.env.DB, biz.id, service.id, null);
   const now = Date.now();
   const today = getZonedParts(now, biz.timezone);
@@ -306,8 +306,7 @@ publicApi.post('/manage/:token/reschedule', async (c) => {
     .bind(b.business_id)
     .first<BookingBusiness>();
   if (!biz || !b.service_id) throw new ApiError('NOT_FOUND');
-  const service = await loadService(c.env.DB, biz.id, b.service_id, false);
-  service.duration_minutes = b.duration_minutes;
+  const service = withBookingTiming(await loadService(c.env.DB, biz.id, b.service_id, false), b);
   const staff = await eligibleStaff(c.env.DB, biz.id, service.id, null);
   const date = getZonedParts(input.startsAt, biz.timezone);
   const slots = await computeSlots(

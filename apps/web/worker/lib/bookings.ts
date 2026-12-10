@@ -209,6 +209,27 @@ function isConstraint(err: unknown, needle: string): boolean {
   return msg.includes('UNIQUE constraint failed') && msg.includes(needle);
 }
 
+/**
+ * First statement of a batch that must only run while the booking is still exactly as read
+ * (confirmed, same time and staff). If another request changed it in between, this insert
+ * violates the reservations CHECK and the whole D1 batch rolls back.
+ */
+function unchangedGuard(db: D1Database, booking: BookingRow) {
+  return db
+    .prepare(
+      `INSERT INTO booking_reservations (business_id, resource_id, tick, booking_id, block_id)
+       SELECT ?1, '__stale__', 0, NULL, NULL
+        WHERE NOT EXISTS (
+          SELECT 1 FROM bookings
+           WHERE id = ?2 AND status = 'confirmed' AND starts_at = ?3 AND staff_id = ?4)`,
+    )
+    .bind(booking.business_id, booking.id, booking.starts_at, booking.staff_id);
+}
+
+function isStale(err: unknown): boolean {
+  return String((err as Error)?.message ?? err).includes('CHECK constraint failed');
+}
+
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function confirmationCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
@@ -496,6 +517,19 @@ export interface BookingRow {
   buffer_after_minutes: number;
 }
 
+/**
+ * A reschedule keeps the timing the customer booked (duration and buffers), so availability for
+ * it must use that snapshot rather than the service's current settings.
+ */
+export function withBookingTiming<T extends BookingService>(service: T, booking: BookingRow): T {
+  return {
+    ...service,
+    duration_minutes: booking.duration_minutes,
+    buffer_before_minutes: booking.buffer_before_minutes,
+    buffer_after_minutes: booking.buffer_after_minutes,
+  };
+}
+
 /** Move a booking: release old ticks and claim new ones atomically. */
 export async function rescheduleBooking(
   db: D1Database,
@@ -510,6 +544,7 @@ export async function rescheduleBooking(
   const now = Date.now();
   try {
     await db.batch([
+      unchangedGuard(db, booking),
       db.prepare('DELETE FROM booking_reservations WHERE booking_id = ?1').bind(booking.id),
       ...reservationStmts(db, booking.business_id, staffId, booking.id, ticks),
       db
@@ -527,6 +562,7 @@ export async function rescheduleBooking(
       ...notificationStmts(db, booking.business_id, booking.id, 'booking_rescheduled', startsAt, now),
     ]);
   } catch (err) {
+    if (isStale(err)) throw new ApiError('BUSINESS_RULE');
     if (isConstraint(err, 'booking_reservations')) throw new ApiError('SLOT_TAKEN');
     throw err;
   }
@@ -540,7 +576,8 @@ export async function cancelBooking(
 ) {
   if (booking.status !== 'confirmed') throw new ApiError('BUSINESS_RULE');
   const now = Date.now();
-  await db.batch([
+  const batch = [
+    unchangedGuard(db, booking),
     db
       .prepare(
         `UPDATE bookings SET status = 'canceled', canceled_at = ?2, canceled_by = ?3, updated_at = ?2 WHERE id = ?1 AND status = 'confirmed'`,
@@ -556,7 +593,13 @@ export async function cancelBooking(
       actorUserId,
     ),
     ...notificationStmts(db, booking.business_id, booking.id, 'booking_canceled', booking.starts_at, now),
-  ]);
+  ];
+  try {
+    await db.batch(batch);
+  } catch (err) {
+    if (isStale(err)) throw new ApiError('BUSINESS_RULE');
+    throw err;
+  }
 }
 
 export const BOOKING_ROW_COLUMNS =

@@ -334,3 +334,84 @@ describe('draft preview', () => {
     expect(business.bookingEnabled).toBe(false);
   });
 });
+
+describe('reschedule safety', () => {
+  let biz: Awaited<ReturnType<typeof setupBusiness>>;
+  beforeAll(async () => {
+    biz = await setupBusiness('reschedule-safety');
+  });
+
+  async function book(day: string, index: number) {
+    const slots = await slotsFor(biz.slug, biz.serviceId, day);
+    const startsAt = (slots[index] as { startsAt: number }).startsAt;
+    const res = await new Client().post(
+      `/api/v1/public/businesses/${biz.slug}/bookings`,
+      booking(biz.serviceId, startsAt),
+    );
+    expect(res.status).toBe(201);
+    const { booking: created } = (await res.json()) as { booking: { id: string } };
+    return { bookingId: created.id, startsAt };
+  }
+
+  it('a reschedule that lost the race to a cancel changes nothing and holds no slot', async () => {
+    const { bookingId, startsAt } = await book(localDatePlus(4), 0);
+    const { BOOKING_ROW_COLUMNS, rescheduleBooking } = await import('../worker/lib/bookings');
+    // The reschedule request read the booking while it was still confirmed…
+    const stale = await env.DB.prepare(`SELECT ${BOOKING_ROW_COLUMNS} FROM bookings WHERE id = ?1`)
+      .bind(bookingId)
+      .first();
+    // …then a cancel committed first.
+    const cancel = await biz.client.post(`/api/v1/biz/${biz.businessId}/bookings/${bookingId}/status`, {
+      status: 'canceled',
+    });
+    expect(cancel.status).toBe(200);
+    const target = startsAt + 3 * 3_600_000;
+    await expect(
+      // biome-ignore lint/suspicious/noExplicitAny: row shape is BookingRow
+      rescheduleBooking(env.DB, stale as any, target, (stale as any).staff_id, {
+        type: 'user',
+        userId: null,
+      }),
+    ).rejects.toMatchObject({ code: 'BUSINESS_RULE' });
+    const row = await env.DB.prepare('SELECT status, starts_at AS startsAt FROM bookings WHERE id = ?1')
+      .bind(bookingId)
+      .first();
+    expect(row).toMatchObject({ status: 'canceled', startsAt });
+    const held = await env.DB.prepare('SELECT COUNT(*) AS n FROM booking_reservations WHERE booking_id = ?1')
+      .bind(bookingId)
+      .first<{ n: number }>();
+    expect(held?.n).toBe(0);
+    const stray = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM booking_reservations WHERE resource_id = '__stale__'",
+    ).first<{ n: number }>();
+    expect(stray?.n).toBe(0);
+  });
+
+  it('owner reschedule availability uses the booked duration, not the edited service', async () => {
+    const day = localDatePlus(5);
+    const { bookingId } = await book(day, 0);
+    // The service is shortened from 60 to 30 minutes after the booking was made.
+    const patch = await biz.client.patch(`/api/v1/biz/${biz.businessId}/services/${biz.serviceId}`, {
+      name: 'תספורת',
+      durationMinutes: 30,
+      priceAgorot: 8000,
+    });
+    expect(patch.status).toBe(200);
+    const res = await biz.client.get(
+      `/api/v1/biz/${biz.businessId}/availability?serviceId=${biz.serviceId}&date=${day}&excludeBookingId=${bookingId}`,
+    );
+    expect(res.status).toBe(200);
+    const { slots } = (await res.json()) as { slots: { startsAt: number }[] };
+    const last = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jerusalem',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format((slots.at(-1) as { startsAt: number }).startsAt);
+    expect(last).toBe('16:00'); // 60-minute snapshot must end by 17:00
+    const other = await setupBusiness('reschedule-safety-other');
+    const foreign = await other.client.get(
+      `/api/v1/biz/${other.businessId}/availability?serviceId=${other.serviceId}&date=${day}&excludeBookingId=${bookingId}`,
+    );
+    expect(foreign.status).toBe(404);
+  });
+});

@@ -40,6 +40,7 @@ import {
   loadService,
   rescheduleBooking,
   upsertCustomer,
+  withBookingTiming,
 } from '../lib/bookings';
 import { newId } from '../lib/crypto';
 import { ApiError } from '../lib/errors';
@@ -795,8 +796,21 @@ owner.get('/:businessId/availability', async (c) => {
   const date = q.success ? parseIsoDate(q.data.date) : null;
   if (!q.success || !date) throw new ApiError('VALIDATION_FAILED');
   const biz = await loadBusiness(c);
-  const service = await loadService(c.env.DB, biz.id, q.data.serviceId, false);
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, q.data.staffId ?? null);
+  let service = await loadService(c.env.DB, biz.id, q.data.serviceId, false);
+  let staffFilter = q.data.staffId ?? null;
+  if (q.data.excludeBookingId) {
+    // Rescheduling: offer what the reschedule will actually reserve, i.e. the booking's own
+    // timing snapshot on its assigned staff member (unless another one is asked for).
+    const booking = await c.env.DB.prepare(
+      `SELECT ${BOOKING_ROW_COLUMNS} FROM bookings WHERE id = ?1 AND business_id = ?2`,
+    )
+      .bind(q.data.excludeBookingId, biz.id)
+      .first<BookingRow>();
+    if (!booking) throw new ApiError('NOT_FOUND');
+    service = withBookingTiming(service, booking);
+    staffFilter ??= booking.staff_id;
+  }
+  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, staffFilter);
   const slots = await computeSlots(
     c.env.DB,
     biz,
