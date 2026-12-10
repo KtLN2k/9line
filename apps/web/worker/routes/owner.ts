@@ -159,7 +159,9 @@ owner.get('/:businessId', async (c) => {
          FROM notification_settings WHERE business_id = ?1`,
     ).bind(id),
     c.env.DB.prepare(
-      `SELECT id, display_name AS displayName, is_active AS isActive FROM staff WHERE business_id = ?1 AND archived_at IS NULL ORDER BY sort_order, created_at`,
+      `SELECT s.id, s.display_name AS displayName, s.is_active AS isActive, p.updated_at AS photoVersion
+         FROM staff s LEFT JOIN staff_photos p ON p.staff_id = s.id
+        WHERE s.business_id = ?1 AND s.archived_at IS NULL ORDER BY s.sort_order, s.created_at`,
     ).bind(id),
   ]);
   const b = biz?.results?.[0];
@@ -586,6 +588,176 @@ owner.patch('/:businessId/staff/:staffId', async (c) => {
     .bind(c.req.param('staffId'), bid(c), s.displayName, s.isActive ? 1 : 0, Date.now())
     .run();
   if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// ───────────── Staff schedule, services, time off and photo ─────────────
+async function staffRow(c: Context<AppEnv>) {
+  const s = await c.env.DB.prepare(
+    `SELECT s.id, s.display_name AS displayName, s.is_active AS isActive, p.updated_at AS photoVersion
+       FROM staff s LEFT JOIN staff_photos p ON p.staff_id = s.id
+      WHERE s.id = ?1 AND s.business_id = ?2 AND s.archived_at IS NULL`,
+  )
+    .bind(c.req.param('staffId'), bid(c))
+    .first<{ id: string; displayName: string; isActive: number; photoVersion: number | null }>();
+  if (!s) throw new ApiError('NOT_FOUND');
+  return s;
+}
+
+owner.get('/:businessId/staff/:staffId', async (c) => {
+  const s = await staffRow(c);
+  const [hours, services, timeOff] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT weekday, start_minute AS startMinute, end_minute AS endMinute FROM weekly_hours
+        WHERE business_id = ?1 AND staff_id = ?2 ORDER BY weekday, start_minute`,
+    ).bind(bid(c), s.id),
+    c.env.DB.prepare(
+      `SELECT x.service_id AS id FROM staff_services x JOIN services v ON v.id = x.service_id
+        WHERE x.business_id = ?1 AND x.staff_id = ?2 AND v.archived_at IS NULL`,
+    ).bind(bid(c), s.id),
+    c.env.DB.prepare(
+      `SELECT id, starts_at AS startsAt, ends_at AS endsAt, note FROM availability_exceptions
+        WHERE business_id = ?1 AND staff_id = ?2 AND kind = 'closed' AND ends_at > ?3 ORDER BY starts_at`,
+    ).bind(bid(c), s.id, Date.now()),
+  ]);
+  const h = hours?.results ?? [];
+  return c.json({
+    staff: { ...s, isActive: s.isActive === 1 },
+    // null = works the business opening hours; [] never happens (a day off is just a missing day).
+    hours: h.length ? h : null,
+    // [] = performs every service.
+    serviceIds: (services?.results ?? []).map((r) => r.id),
+    timeOff: timeOff?.results ?? [],
+  });
+});
+
+owner.put('/:businessId/staff/:staffId/hours', async (c) => {
+  requireOwner(c);
+  const s = await staffRow(c);
+  const input = await body(
+    c,
+    z.union([
+      z.object({ useBusinessHours: z.literal(true) }),
+      WeeklyHoursInput.extend({ useBusinessHours: z.literal(false) }),
+    ]),
+  );
+  const custom = input.useBusinessHours ? [] : input.hours;
+  if (!input.useBusinessHours && custom.length === 0)
+    throw new ApiError('VALIDATION_FAILED', undefined, { hours: 'required' });
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM weekly_hours WHERE business_id = ?1 AND staff_id = ?2').bind(bid(c), s.id),
+    ...custom.map((h) =>
+      c.env.DB.prepare(
+        'INSERT INTO weekly_hours (id, business_id, staff_id, weekday, start_minute, end_minute) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
+      ).bind(newId(), bid(c), s.id, h.weekday, h.startMinute, h.endMinute),
+    ),
+  ]);
+  return c.json({ ok: true });
+});
+
+owner.put('/:businessId/staff/:staffId/services', async (c) => {
+  requireOwner(c);
+  const s = await staffRow(c);
+  const { serviceIds } = await body(c, z.object({ serviceIds: z.array(z.string().max(64)).max(200) }));
+  const ids = [...new Set(serviceIds)];
+  if (ids.length) {
+    const placeholders = ids.map((_, i) => `?${i + 2}`).join(',');
+    const known = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM services WHERE business_id = ?1 AND archived_at IS NULL AND id IN (${placeholders})`,
+    )
+      .bind(bid(c), ...ids)
+      .first<{ n: number }>();
+    if ((known?.n ?? 0) !== ids.length)
+      throw new ApiError('VALIDATION_FAILED', undefined, { serviceIds: 'invalid' });
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM staff_services WHERE business_id = ?1 AND staff_id = ?2').bind(
+      bid(c),
+      s.id,
+    ),
+    ...ids.map((id) =>
+      c.env.DB.prepare(
+        'INSERT INTO staff_services (business_id, staff_id, service_id) VALUES (?1, ?2, ?3)',
+      ).bind(bid(c), s.id, id),
+    ),
+  ]);
+  return c.json({ ok: true });
+});
+
+owner.post('/:businessId/staff/:staffId/time-off', async (c) => {
+  requireOwner(c);
+  const s = await staffRow(c);
+  const input = await body(c, ExceptionInput.omit({ kind: true }));
+  const biz = await loadBusiness(c);
+  const from = parseIsoDate(input.fromDate);
+  const to = parseIsoDate(input.toDate);
+  if (!from || !to || toIsoDate(to) < toIsoDate(from))
+    throw new ApiError('VALIDATION_FAILED', undefined, { toDate: 'range' });
+  const partial = input.startMinute != null && input.endMinute != null;
+  if (
+    partial &&
+    (input.fromDate !== input.toDate || (input.endMinute as number) <= (input.startMinute as number))
+  )
+    throw new ApiError('VALIDATION_FAILED', undefined, { endMinute: 'range' });
+  const startsAt = partial
+    ? resolveLocal(from, input.startMinute as number, biz.timezone)
+    : startOfLocalDayUtc(from, biz.timezone);
+  const endsAt = partial
+    ? resolveLocal(from, input.endMinute as number, biz.timezone)
+    : startOfLocalDayUtc(addDays(to, 1), biz.timezone);
+  if (endsAt - startsAt > 366 * 86_400_000)
+    throw new ApiError('VALIDATION_FAILED', undefined, { toDate: 'range' });
+  const id = newId();
+  await c.env.DB.prepare(
+    `INSERT INTO availability_exceptions (id, business_id, staff_id, kind, starts_at, ends_at, note, created_at)
+     VALUES (?1, ?2, ?3, 'closed', ?4, ?5, ?6, ?7)`,
+  )
+    .bind(id, bid(c), s.id, startsAt, endsAt, input.note, Date.now())
+    .run();
+  return c.json({ id }, 201);
+});
+
+owner.delete('/:businessId/staff/:staffId/time-off/:exceptionId', async (c) => {
+  requireOwner(c);
+  const r = await c.env.DB.prepare(
+    'DELETE FROM availability_exceptions WHERE id = ?1 AND business_id = ?2 AND staff_id = ?3',
+  )
+    .bind(c.req.param('exceptionId'), bid(c), c.req.param('staffId'))
+    .run();
+  if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+const MAX_STAFF_PHOTO_BYTES = 300 * 1024;
+owner.put('/:businessId/staff/:staffId/photo', async (c) => {
+  requireOwner(c);
+  const user = requireUser(c);
+  await rateLimit(c, 'media-upload', { limit: 60, windowSeconds: 3600, key: user.id });
+  const s = await staffRow(c);
+  const len = Number(c.req.header('content-length') ?? 0);
+  if (len > MAX_STAFF_PHOTO_BYTES) throw new ApiError('VALIDATION_FAILED', undefined, { file: 'too_large' });
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_STAFF_PHOTO_BYTES)
+    throw new ApiError('VALIDATION_FAILED', undefined, { file: 'too_large' });
+  const mime = sniff(bytes);
+  if (!mime) throw new ApiError('VALIDATION_FAILED', undefined, { file: 'type' });
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `INSERT INTO staff_photos (staff_id, business_id, mime_type, byte_size, bytes, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT (staff_id) DO UPDATE SET mime_type = excluded.mime_type, byte_size = excluded.byte_size,
+       bytes = excluded.bytes, updated_at = excluded.updated_at`,
+  )
+    .bind(s.id, bid(c), mime, bytes.byteLength, bytes, now)
+    .run();
+  return c.json({ photoVersion: now });
+});
+
+owner.delete('/:businessId/staff/:staffId/photo', async (c) => {
+  requireOwner(c);
+  const s = await staffRow(c);
+  await c.env.DB.prepare('DELETE FROM staff_photos WHERE staff_id = ?1 AND business_id = ?2')
+    .bind(s.id, bid(c))
+    .run();
   return c.json({ ok: true });
 });
 

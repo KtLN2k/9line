@@ -619,6 +619,55 @@ describe('calendar feed (Apple Calendar)', () => {
     expect((await new Client().get('/api/v1/feeds/abc.ics')).status).toBe(404);
   });
 
+  it('is private by default; customer details only when the owner turns them on', async () => {
+    const biz = await setupBusiness('ics-privacy');
+    const feed = async () =>
+      new URL(
+        (
+          (await (await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/feed`)).json()) as {
+            url: string;
+          }
+        ).url,
+      ).pathname;
+    let path = await feed();
+    await manualBooking(biz, tenAm(3), 'שירה פרטית');
+    let ics = await (await new Client().get(path)).text();
+    expect(ics).toContain('SUMMARY:תור · ');
+    expect(ics).not.toContain('שירה פרטית');
+    expect(ics).not.toMatch(/\+9725|טלפון/);
+    expect((await status(biz.client, biz.businessId)).feed.includeDetails).toBe(false);
+
+    const on = await biz.client.patch(`/api/v1/biz/${biz.businessId}/integrations/feed`, {
+      includeDetails: true,
+    });
+    expect(on.status).toBe(200);
+    ics = await (await new Client().get(path)).text();
+    expect(ics).toContain('שירה פרטית');
+    // Renewing keeps the owner's choice; the audit log records each change.
+    path = await feed();
+    expect((await status(biz.client, biz.businessId)).feed.includeDetails).toBe(true);
+    expect(await (await new Client().get(path)).text()).toContain('שירה פרטית');
+    const audit = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM audit_logs WHERE business_id = ?1 AND action = 'integration.calendar_feed_privacy'`,
+    )
+      .bind(biz.businessId)
+      .first<{ n: number }>();
+    expect(audit?.n).toBe(1);
+
+    // Another owner cannot flip it.
+    const other = await setupBusiness('ics-privacy-other');
+    expect(
+      (await other.client.patch(`/api/v1/biz/${biz.businessId}/integrations/feed`, { includeDetails: false }))
+        .status,
+    ).toBe(404);
+    // Without an active link there is nothing to change.
+    await biz.client.del(`/api/v1/biz/${biz.businessId}/integrations/feed`);
+    expect(
+      (await biz.client.patch(`/api/v1/biz/${biz.businessId}/integrations/feed`, { includeDetails: false }))
+        .status,
+    ).toBe(404);
+  });
+
   it('keeps wall-clock times across Israel summer time (TZID + VTIMEZONE)', () => {
     // 2027-03-26 is the switch to summer time (Friday 02:00). 10:00 local on each side.
     const winter = Date.UTC(2027, 2, 25, 8, 0); // Thu 10:00 IST (+2)

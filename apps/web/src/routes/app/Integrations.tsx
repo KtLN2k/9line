@@ -10,7 +10,7 @@ import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusiness } from './BusinessContext';
-import { describeFailure, PageHeader } from './kit';
+import { describeFailure, PageHeader, Toggle } from './kit';
 
 type Tone = 'ok' | 'idle' | 'setup' | 'error' | 'busy';
 
@@ -460,6 +460,15 @@ function AppleCard({ status: f, reload }: { status: IntegrationsStatus['feed']; 
       setBusy(null);
     }
   }
+  async function setDetails(includeDetails: boolean) {
+    try {
+      await api(bizPath(bundle, '/integrations/feed'), { method: 'PATCH', json: { includeDetails } });
+      toast(includeDetails ? 'פרטי הלקוחות יופיעו ביומן ברענון הבא.' : 'מעכשיו היומן מציג רק את השירות.');
+      reload();
+    } catch (err) {
+      toast(describeFailure(err).form, 'error');
+    }
+  }
   async function copy() {
     if (!url) return;
     await navigator.clipboard.writeText(url).catch(() => undefined);
@@ -510,8 +519,8 @@ function AppleCard({ status: f, reload }: { status: IntegrationsStatus['feed']; 
             </a>
           </div>
           <p className="text-[13px] font-bold text-warning" role="note">
-            הקישור מוצג פעם אחת בלבד. כל מי שמחזיק בו רואה את התורים, אז אל תשתפו אותו. אם הוא אבד, אפשר ליצור
-            קישור חדש.
+            הקישור סודי ומוצג פעם אחת בלבד. כל מי שמחזיק בו רואה את התורים, אז אל תשתפו אותו. אם הוא אבד או
+            דלף, צרו קישור חדש והישן יפסיק לעבוד מיד.
           </p>
           <ol className="list-decimal space-y-1 ps-5 text-[14px] text-muted">
             <li>
@@ -519,6 +528,21 @@ function AppleCard({ status: f, reload }: { status: IntegrationsStatus['feed']; 
             </li>
             <li>ב-Mac: ביומן, קובץ ← מנוי יומן חדש, והדביקו את הקישור.</li>
           </ol>
+        </div>
+      )}
+
+      {f.active && (
+        <div className="rounded-[14px] border border-line p-3 sm:p-4">
+          <Toggle
+            checked={f.includeDetails}
+            onChange={(on) => void setDetails(on)}
+            label="הצגת שם וטלפון הלקוח ביומן"
+            hint={
+              f.includeDetails
+                ? 'האירועים ביומן כוללים שם, טלפון והערות. מי שמחזיק בקישור רואה אותם.'
+                : 'כבוי: ביומן מופיע רק "תור" ושם השירות. הפרטים נשארים במערכת הניהול.'
+            }
+          />
         </div>
       )}
 

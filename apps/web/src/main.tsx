@@ -11,13 +11,8 @@ import { IntegrationsPage } from './routes/app/Integrations';
 import { BookingsPage, CustomersPage, NotificationsPage } from './routes/app/Lists';
 import { MyBusinessPage } from './routes/app/MyBusiness';
 import { OverviewPage } from './routes/app/Overview';
-import {
-  AvailabilityPage,
-  PageEditorPage,
-  ServicesPage,
-  SettingsPage,
-  TeamPage,
-} from './routes/app/Settings';
+import { AvailabilityPage, PageEditorPage, ServicesPage, SettingsPage } from './routes/app/Settings';
+import { TeamPage } from './routes/app/Team';
 import {
   ForgotPasswordPage,
   LoginPage,

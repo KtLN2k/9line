@@ -836,23 +836,31 @@ const DEFAULT_WEEK: Week = [0, 1, 2, 3, 4, 5, 6].map((d) =>
   d === 6 ? [] : d === 5 ? [{ start: '09:00', end: '14:00' }] : [{ start: '09:00', end: '19:00' }],
 );
 
+export interface HourRow {
+  weekday: number;
+  startMinute: number;
+  endMinute: number;
+}
+
 export function HoursEditor({
   bundle,
   onSaved,
   submitLabel,
+  source,
 }: {
   bundle: BusinessBundle;
   onSaved?: () => void;
   submitLabel?: string;
+  /** Edit another set of hours (e.g. one staff member's) instead of the business opening hours. */
+  source?: { initial: HourRow[]; save: (hours: HourRow[]) => Promise<unknown> };
 }) {
   const toast = useToast();
   const { data, error, loading, reload } = useLoad(
     (signal) =>
-      api<{ hours: { weekday: number; startMinute: number; endMinute: number }[] }>(
-        bizPath(bundle, '/hours'),
-        { signal },
-      ),
-    [bundle.business.id],
+      source
+        ? Promise.resolve({ hours: source.initial })
+        : api<{ hours: HourRow[] }>(bizPath(bundle, '/hours'), { signal }),
+    [bundle.business.id, !!source],
   );
   const [week, setWeek] = useState<Week | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -895,7 +903,8 @@ export function HoursEditor({
     setFormError(null);
     setBusy(true);
     try {
-      await api(bizPath(bundle, '/hours'), { method: 'PUT', json: { hours } });
+      if (source) await source.save(hours);
+      else await api(bizPath(bundle, '/hours'), { method: 'PUT', json: { hours } });
       toast(ta.saved);
       onSaved?.();
     } catch (err) {

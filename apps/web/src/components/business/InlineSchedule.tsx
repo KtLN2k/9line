@@ -67,7 +67,10 @@ export function InlineSchedule({
       {multiStaff && (
         <fieldset className="flex flex-wrap gap-2">
           <legend className="sr-only">{tb.chooseStaff}</legend>
-          {[{ id: null as string | null, name: tb.anyStaff }, ...b.staff].map((s) => (
+          {[
+            { id: null as string | null, name: tb.anyStaff, photo: null as string | null | undefined },
+            ...b.staff,
+          ].map((s) => (
             <button
               key={s.id ?? 'any'}
               type="button"
@@ -77,6 +80,16 @@ export function InlineSchedule({
                 s.id === staffId ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink/40'
               }`}
             >
+              {s.photo && (
+                <img
+                  src={s.photo}
+                  alt=""
+                  width={24}
+                  height={24}
+                  loading="lazy"
+                  className="-ms-2 me-2 inline-block size-6 rounded-full object-cover align-middle"
+                />
+              )}
               {s.name}
             </button>
           ))}

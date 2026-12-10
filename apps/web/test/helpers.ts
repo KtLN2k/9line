@@ -29,7 +29,7 @@ export class Client {
     path: string,
     json?: unknown,
     headers: Record<string, string> = {},
-    rawBody?: string,
+    rawBody?: BodyInit,
   ) {
     const h: Record<string, string> = { origin: 'http://localhost', 'cf-connecting-ip': this.ip, ...headers };
     if (json !== undefined) h['content-type'] = 'application/json';
