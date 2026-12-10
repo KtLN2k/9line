@@ -1,0 +1,70 @@
+import { AlertCircle } from 'lucide-react';
+import { type ComponentProps, type ReactNode, useId } from 'react';
+
+const control =
+  'w-full min-h-12 rounded-[var(--radius-control)] border border-field/70 bg-white px-3.5 text-[16px] text-ink ' +
+  'placeholder:text-muted/70 transition-colors duration-[var(--duration-fast)] hover:border-ink/50 ' +
+  'focus:border-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent/60 focus-visible:shadow-none ' +
+  'aria-invalid:border-danger disabled:bg-paper disabled:text-muted';
+
+interface FieldProps {
+  label: string;
+  hint?: ReactNode;
+  error?: string | null;
+  optional?: boolean;
+  children: (ids: { id: string; describedBy: string | undefined; invalid: boolean }) => ReactNode;
+  className?: string;
+}
+
+/** Label + control + hint + error, wired with aria-describedby / aria-invalid. */
+export function Field({ label, hint, error, optional, children, className = '' }: FieldProps) {
+  const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errId = error ? `${id}-err` : undefined;
+  const describedBy = [hintId, errId].filter(Boolean).join(' ') || undefined;
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      <label htmlFor={id} className="text-[14px] font-bold">
+        {label}
+        {optional && <span className="ms-1 font-normal text-muted">(לא חובה)</span>}
+      </label>
+      {children({ id, describedBy, invalid: !!error })}
+      {hint && !error && (
+        <p id={hintId} className="text-[13px] text-muted">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={errId} className="flex items-center gap-1 text-[13px] font-medium text-danger">
+          <AlertCircle className="size-4 shrink-0" aria-hidden />
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Input({ className = '', ...props }: ComponentProps<'input'>) {
+  return <input className={`${control} ${className}`} {...props} />;
+}
+
+export function Textarea({ className = '', ...props }: ComponentProps<'textarea'>) {
+  return <textarea className={`${control} min-h-24 py-3 ${className}`} {...props} />;
+}
+
+export function Select({ className = '', ...props }: ComponentProps<'select'>) {
+  return <select className={`${control} appearance-auto ${className}`} {...props} />;
+}
+
+export function FormError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-[var(--radius-control)] bg-danger/8 p-3 text-[14px] font-medium text-danger"
+    >
+      <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+      {message}
+    </div>
+  );
+}

@@ -19,13 +19,13 @@ test.describe('public business page', () => {
     // Saturday closed; Sunday split hours.
     await expect(page.getByRole('row', { name: /שבת/ })).toContainText('סגור');
     await expect(page.getByRole('row', { name: /ראשון/ })).toContainText('09:00–13:00');
-    await expect(page.getByText('קביעת תור אונליין תיפתח בקרוב').locator('visible=true')).toBeVisible();
+    await expect(page.getByText('קביעת תור אונליין עדיין לא פתוחה').locator('visible=true')).toBeVisible();
   });
 
   test('mobile bottom CTA is visible and leads to the booking notice', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'mobile only');
     await page.goto('/b/demo-barber');
-    const cta = page.getByRole('link', { name: 'קביעת תור' });
+    const cta = page.getByRole('link', { name: 'קביעת תור', exact: true }).last();
     await expect(cta).toBeInViewport();
     await cta.click();
     await expect(page.locator('#booking-mobile')).toBeInViewport();

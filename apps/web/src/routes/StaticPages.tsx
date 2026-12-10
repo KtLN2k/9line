@@ -1,8 +1,8 @@
 import { he } from '@9line/shared/i18n';
 import { AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router';
-import { SiteFooter, SiteHeader, SkipLink } from '../components/SiteChrome';
-import { Container, LinkButton } from '../components/ui';
+import { SiteFooter, SiteHeader } from '../components/SiteChrome';
+import { Container, SkipLink } from '../components/ui';
 import { useTitle } from '../lib/useTitle';
 
 function Page({ title, children }: { title: string; children: React.ReactNode }) {
@@ -13,8 +13,8 @@ function Page({ title, children }: { title: string; children: React.ReactNode })
       <SiteHeader />
       <main id="main">
         <Container className="max-w-3xl py-12 sm:py-20">
-          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{title}</h1>
-          <div className="mt-8 space-y-4 text-[17px] text-graphite">{children}</div>
+          <h1 className="text-4xl font-black tracking-tight sm:text-6xl">{title}</h1>
+          <div className="mt-8 space-y-4 text-[17px] text-ink/80">{children}</div>
         </Container>
       </main>
       <SiteFooter />
@@ -22,29 +22,11 @@ function Page({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-/** Login / register are not active until Stage 2. No fake sign-in buttons. */
-export function AuthPlaceholder({ mode }: { mode: 'login' | 'register' }) {
-  return (
-    <Page title={mode === 'login' ? he.auth.loginTitle : he.auth.registerTitle}>
-      <div className="rounded-[var(--radius-card)] border-2 border-ink p-6">
-        <h2 className="text-xl font-bold text-ink">{he.auth.notOpenYet}</h2>
-        <p className="mt-2">{he.auth.notOpenYetBody}</p>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <LinkButton to="/b/demo-barber">{he.landing.heroSecondary}</LinkButton>
-          <LinkButton to="/" variant="secondary">
-            {he.auth.backHome}
-          </LinkButton>
-        </div>
-      </div>
-    </Page>
-  );
-}
-
 function DraftNotice() {
   return (
     <p
       role="note"
-      className="flex items-start gap-2 rounded-[var(--radius-card)] bg-cloud p-4 text-[15px] text-ink"
+      className="flex items-start gap-2 rounded-[var(--radius-card)] bg-paper p-4 text-[15px] text-ink"
     >
       <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden />
       {he.legal.draftNotice}

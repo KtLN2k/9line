@@ -28,13 +28,14 @@ test.describe('owner app shell', () => {
     await expect(sheet).toBeHidden();
   });
 
-  test('no fake data: today view shows an honest empty state and a labeled disabled action', async ({
+  test('no fake data: overview shows an honest empty state and a labeled disabled action', async ({
     page,
   }) => {
     await page.goto('/app');
-    await expect(page.getByText('אין עדיין נתונים להצגה')).toBeVisible();
+    await expect(page.getByRole('note')).toContainText('תצוגה מקדימה');
+    await expect(page.getByRole('heading', { name: 'אין עדיין תורים' })).toBeVisible();
     const newBooking = page.getByRole('button', { name: 'תור חדש' });
     await expect(newBooking).toBeDisabled();
-    await expect(newBooking).toHaveAccessibleDescription('יצירת תור ידני תתאפשר בשלב הבא');
+    await expect(newBooking).toHaveAccessibleDescription('יתאפשר אחרי חיבור לחשבון');
   });
 });
