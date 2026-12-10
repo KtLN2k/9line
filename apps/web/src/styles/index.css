@@ -1,9 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource/heebo/400.css";
-@import "@fontsource/heebo/500.css";
-@import "@fontsource/heebo/700.css";
-@import "@fontsource/heebo/800.css";
-@import "@fontsource/heebo/900.css";
+@import "@fontsource/ibm-plex-sans-hebrew/400.css";
+@import "@fontsource/ibm-plex-sans-hebrew/500.css";
+@import "@fontsource/ibm-plex-sans-hebrew/600.css";
+@import "@fontsource/ibm-plex-sans-hebrew/700.css";
 
 /*
  * 9line design tokens — Phase 2B palette (owner spec). Orange is an accent and action colour, never a background.
@@ -30,7 +29,7 @@
   --color-danger: #b42318;
   --color-warning: #8a5a00;
 
-  --font-sans: "Heebo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-sans: "IBM Plex Sans Hebrew", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
 
   --radius-control: 10px;
   --radius-card: 12px;

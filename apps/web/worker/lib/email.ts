@@ -33,7 +33,7 @@ const ORANGE = '#FF701F';
 const MUTED = '#5C5C5C';
 const LINE = '#E5E5E5';
 const PAPER = '#F4F4F4';
-const FONT = "Heebo, 'Segoe UI', Arial, Helvetica, sans-serif";
+const FONT = "'IBM Plex Sans Hebrew', 'Segoe UI', Arial, Helvetica, sans-serif";
 
 /**
  * Hebrew, right-to-left, table layout with inline styles: the subset email clients (Gmail, Outlook,

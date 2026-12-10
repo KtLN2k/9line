@@ -11,6 +11,7 @@
 import { z } from 'zod';
 
 export const FONT_KEYS = [
+  'ibm-plex-sans-hebrew',
   'heebo',
   'rubik',
   'assistant',
@@ -21,6 +22,11 @@ export const FONT_KEYS = [
 export type FontKey = (typeof FONT_KEYS)[number];
 
 export const FONTS: Record<FontKey, { label: string; family: string; style: string }> = {
+  'ibm-plex-sans-hebrew': {
+    label: 'IBM Plex Sans Hebrew',
+    family: '"IBM Plex Sans Hebrew"',
+    style: 'חד ומדויק',
+  },
   heebo: { label: 'Heebo', family: '"Heebo"', style: 'נקי ומודרני' },
   rubik: { label: 'Rubik', family: '"Rubik"', style: 'עגול וידידותי' },
   assistant: { label: 'Assistant', family: '"Assistant"', style: 'קליל ואוורירי' },
@@ -28,6 +34,9 @@ export const FONTS: Record<FontKey, { label: string; family: string; style: stri
   alef: { label: 'Alef', family: '"Alef"', style: 'פשוט וגיאומטרי' },
   'frank-ruhl-libre': { label: 'Frank Ruhl Libre', family: '"Frank Ruhl Libre"', style: 'סריף אלגנטי' },
 };
+
+/** 9line's own typeface: always bundled; a business page without a chosen font uses it. */
+export const DEFAULT_FONT = 'ibm-plex-sans-hebrew' satisfies FontKey;
 
 export const LOGO_STYLES = ['horizontal', 'round', 'text'] as const;
 export type LogoStyle = (typeof LOGO_STYLES)[number];
@@ -37,7 +46,7 @@ export const HEX_COLOR = /^#[0-9a-f]{6}$/;
 export const PageTheme = z.object({
   /** null = 9line orange. */
   accent: z.string().trim().toLowerCase().regex(HEX_COLOR).nullable().default(null),
-  /** null = Heebo, the 9line default. */
+  /** null = the 9line font (DEFAULT_FONT). */
   font: z.enum(FONT_KEYS).nullable().default(null),
   logoStyle: z.enum(LOGO_STYLES).default('horizontal'),
 });
@@ -161,8 +170,9 @@ export function themeCssVars(theme: Pick<PageTheme, 'accent' | 'font'>): Record<
     vars['--color-on-accent'] = t.onAccent;
     vars['--color-accent-ink'] = t.accentInk;
   }
-  if (theme.font && theme.font !== 'heebo') {
-    vars['--font-sans'] = `${FONTS[theme.font].family}, "Heebo", ui-sans-serif, system-ui, sans-serif`;
+  if (theme.font && theme.font !== DEFAULT_FONT) {
+    vars['--font-sans'] =
+      `${FONTS[theme.font].family}, ${FONTS[DEFAULT_FONT].family}, ui-sans-serif, system-ui, sans-serif`;
   }
   return vars;
 }
