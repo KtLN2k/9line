@@ -619,7 +619,8 @@ function DayAgenda({
                 </span>
                 {it.b.id === nextId ? (
                   <span className="rounded-full bg-ink px-2 py-0.5 text-[12px] font-bold text-white">
-                    {he.app.overview.nextUp}
+                    {/* Same words as "today": in the chair now, or next. */}
+                    {now != null && it.b.startsAt <= now ? he.app.overview.now : he.app.overview.nextUp}
                   </span>
                 ) : (
                   it.b.status !== 'confirmed' && <StatusBadge status={it.b.status} />

@@ -49,7 +49,13 @@ test.describe('owner app shell', () => {
     const svc = (await (await req.get(`/api/v1/biz/${businessId}/services`)).json()) as {
       services: { id: string }[];
     };
-    const startsAt = Math.ceil((Date.now() + 30 * 60_000) / 300_000) * 300_000;
+    // In the chair right now (started 5-10 minutes ago): always "today", even late at night.
+    const startsAt = Math.floor((Date.now() - 5 * 60_000) / 300_000) * 300_000;
+    const local = new Date(startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    test.skip(
+      local !== new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }),
+      'just after midnight: no booking can have started "today" yet',
+    );
     const r = await req.post(`/api/v1/biz/${businessId}/bookings`, {
       headers: { origin: 'http://localhost:4173' },
       data: {
@@ -62,7 +68,7 @@ test.describe('owner app shell', () => {
     });
     expect(r.status()).toBe(201);
     await page.goto('/app');
-    const next = page.getByRole('region', { name: /הבא בתור|התור הבא/ });
+    const next = page.getByRole('region', { name: /עכשיו|הבא בתור/ });
     await expect(next.getByText('נועה כהן')).toBeVisible();
     await expect(next.getByRole('link', { name: 'התקשרות' })).toHaveAttribute('href', 'tel:+972521234567');
     await expect(next.getByRole('link', { name: 'וואטסאפ' })).toHaveAttribute(

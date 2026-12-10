@@ -26,10 +26,26 @@ const step = 300_000;
 const soon = (mins: number) => Math.ceil((Date.now() + mins * 60_000) / step) * step;
 /** Same clock time tomorrow (rounded down, so it never slips into the day after). */
 const tomorrow = () => Math.floor((Date.now() + 24 * 3_600_000) / step) * step;
+/** Minutes since midnight in the business time zone. */
+const clockMinutes = () => {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jerusalem',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+    .format(Date.now())
+    .split(':')
+    .map(Number);
+  return ((h as number) % 24) * 60 + (m as number);
+};
+/** These scenarios need "a booking later today" (or "earlier today"), which midnight takes away. */
+const NEAR_MIDNIGHT = 'needs the same calendar day around now; not possible within 45 minutes of midnight';
+const nearMidnight = () => clockMinutes() > 23 * 60 + 15 || clockMinutes() < 45;
 
 test.describe('owner calendar', () => {
   test('desktop: week grid opens at the current time, with a now line', async ({ page, isMobile }) => {
     test.skip(!!isMobile, 'desktop only');
+    test.skip(nearMidnight(), NEAR_MIDNIGHT);
     const { book } = await seed(page);
     await book(soon(30), 'נועה כהן');
     await page.goto('/app/calendar');
@@ -53,11 +69,26 @@ test.describe('owner calendar', () => {
     await expect(page.getByRole('button', { name: /לקוח אחר/ })).toHaveCount(0);
   });
 
+  test('mobile: a booking in progress says "now", the one after it is not marked', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'mobile only');
+    test.skip(nearMidnight(), NEAR_MIDNIGHT);
+    const { book } = await seed(page);
+    // Started ten minutes ago (30 minutes long): in the chair right now.
+    await book(Math.floor((Date.now() - 10 * 60_000) / step) * step, 'בכיסא עכשיו');
+    await page.goto('/app/calendar');
+    await expect(page.getByRole('button', { name: /בכיסא עכשיו/ })).toContainText('עכשיו');
+    await expect(page.getByRole('button', { name: /בכיסא עכשיו/ })).not.toContainText('הבא בתור');
+  });
+
   test('mobile: agenda with a day strip, swipe between days and a details sheet', async ({
     page,
     isMobile,
   }) => {
     test.skip(!isMobile, 'mobile only');
+    test.skip(nearMidnight(), NEAR_MIDNIGHT);
     const { book } = await seed(page);
     await book(soon(30), 'נועה כהן');
     await book(tomorrow(), 'דנה מחר');
