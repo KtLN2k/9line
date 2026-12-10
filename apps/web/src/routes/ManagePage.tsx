@@ -2,7 +2,7 @@ import { addDays, formatPrice, getZonedParts, toIsoDate, weekdayOf } from '@9lin
 import { he } from '@9line/shared/i18n';
 import { CalendarClock, Download, Phone, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { DayStrip, TimeSlots } from '../components/calendar/SlotPicker';
 import {
   type BookingStatus,
@@ -58,6 +58,16 @@ export function ManagePage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // Links from the confirmation email (?action=reschedule|cancel) open the matching step once.
+  // They only open it: nothing changes until the customer confirms, so a mail scanner that
+  // follows the link cannot cancel anything.
+  const [params, setParams] = useSearchParams();
+  const action = params.get('action');
+  useEffect(() => {
+    if (!data || !action) return;
+    if (data.booking.canChange && (action === 'cancel' || action === 'reschedule')) setMode(action);
+    setParams({}, { replace: true });
+  }, [data, action, setParams]);
 
   async function cancel() {
     setBusy(true);

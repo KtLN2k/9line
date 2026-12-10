@@ -12,7 +12,7 @@ import {
 import { he } from '@9line/shared/i18n';
 import { auditStmt } from './audit';
 import { calendarSyncStmt } from './calendar-sync';
-import { newId, randomToken, sha256 } from './crypto';
+import { newId, sha256 } from './crypto';
 import { ApiError } from './errors';
 
 /** Everything the engine needs about a business. */
@@ -278,7 +278,8 @@ export interface CreateBookingArgs {
   note: string | null;
   idempotencyKey: string | null;
   actorUserId: string | null;
-  withManageToken: boolean;
+  /** From issueManageToken: stored as a hash; the token itself goes back to the caller once. */
+  manageToken: { id: string; token: string } | null;
 }
 
 /**
@@ -304,7 +305,7 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
     a.service.buffer_before_minutes,
     a.service.buffer_after_minutes,
   );
-  const manageToken = a.withManageToken ? randomToken() : null;
+  const manageToken = a.manageToken?.token ?? null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = confirmationCode();
@@ -341,13 +342,20 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
       }),
       ...notificationStmts(db, a.business.id, id, 'booking_created', a.startsAt, now),
     ];
-    if (manageToken) {
+    if (a.manageToken) {
       stmts.push(
         db
           .prepare(
             `INSERT INTO booking_tokens (id, business_id, booking_id, token_hash, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
           )
-          .bind(newId(), a.business.id, id, await sha256(manageToken), endsAt + 30 * 86_400_000, now),
+          .bind(
+            a.manageToken.id,
+            a.business.id,
+            id,
+            await sha256(a.manageToken.token),
+            endsAt + 30 * 86_400_000,
+            now,
+          ),
       );
     }
     if (a.actorUserId) {

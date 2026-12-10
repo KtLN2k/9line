@@ -32,6 +32,7 @@ import { emailConfigured } from '../lib/email';
 import { ApiError, errorResponse } from '../lib/errors';
 import { body, clientIp, defer } from '../lib/http';
 import { bookingIcs } from '../lib/ics';
+import { issueManageToken } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import type { AppEnv } from '../lib/types';
@@ -138,6 +139,7 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     phone: input.phone,
     email: input.email,
   });
+  const manageToken = await issueManageToken(c.env);
   // Try each free staff member in order; the reservation constraint arbitrates concurrent requests.
   let created: Awaited<ReturnType<typeof createBooking>> | null = null;
   for (const staffId of slot.staffIds) {
@@ -152,7 +154,7 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
         note: input.note,
         idempotencyKey: input.idempotencyKey,
         actorUserId: null,
-        withManageToken: true,
+        manageToken,
       });
       break;
     } catch (err) {

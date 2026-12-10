@@ -48,6 +48,7 @@ import {
 import { newId } from '../lib/crypto';
 import { ApiError } from '../lib/errors';
 import { body, defer } from '../lib/http';
+import { issueManageToken, manageLinksDerivable } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { authRequired, businessMember, requireOwner, requireUser } from '../lib/session';
@@ -1054,7 +1055,8 @@ owner.post('/:businessId/bookings', async (c) => {
     note: input.note,
     idempotencyKey: null,
     actorUserId: user.id,
-    withManageToken: false,
+    // A customer with an email gets the confirmation with a manage link, when links can be derived.
+    manageToken: manageLinksDerivable(c.env) ? await issueManageToken(c.env) : null,
   });
   defer(c, processOutbox(c.env, 10));
   return c.json({ id: created.id, code: created.code }, 201);

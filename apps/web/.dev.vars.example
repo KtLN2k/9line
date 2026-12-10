@@ -10,7 +10,8 @@
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
 
-# Encrypts calendar OAuth tokens at rest. 32 bytes, base64: openssl rand -base64 32
+# Encrypts calendar OAuth tokens at rest and enables manage links in customer emails.
+# 32 bytes, base64: openssl rand -base64 32
 # TOKEN_ENCRYPTION_KEY=
 
 # Sign in with Apple (HTTPS domain required, so test on preview)

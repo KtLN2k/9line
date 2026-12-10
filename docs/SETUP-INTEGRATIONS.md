@@ -19,7 +19,7 @@ a pull request. For local development, copy `apps/web/.dev.vars.example` to `app
 
 ---
 
-## 1. Token encryption key (needed for Google Calendar)
+## 1. Token encryption key (Google Calendar, and manage links in customer emails)
 
 | Secret | Value |
 |---|---|
@@ -27,7 +27,14 @@ a pull request. For local development, copy `apps/web/.dev.vars.example` to `app
 
 - It encrypts Google Calendar access and refresh tokens at rest (AES-256-GCM). Each token is bound
   to its database row.
-- Use a different key per environment.
+- It also lets customer emails carry the "manage my booking" link (change, cancel, add to calendar).
+  The link's token is derived from this key with HKDF + HMAC and a random per-booking row id; the
+  database stores only its SHA-256, and nothing secret is queued for sending. A retried email
+  re-derives the identical link. Without the key, the link is shown only on the confirmation
+  screen and the emails say so.
+- Use a different key per environment. **Rotating the key** invalidates the email links of existing
+  bookings (the links on confirmation screens keep working); customers can still contact the
+  business.
 - **Do not rotate it casually.** Tokens sealed with the old key can no longer be read, and every
   connected business would have to reconnect its calendar (the screen shows "צריך לחבר מחדש").
 
