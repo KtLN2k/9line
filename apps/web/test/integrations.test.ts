@@ -419,21 +419,22 @@ describe('Google Calendar sync', () => {
         .run();
     // 1,100 past appointments already on the calendar, oldest first in start order …
     const past = Date.now() - 200 * 86_400_000;
-    await clone('H', 1100, past, 1);
+    // Lower-case prefixes: real confirmation codes are upper-case, so the seed never matches.
+    await clone('h-', 1100, past, 1);
     await env.DB.prepare(
       `INSERT INTO calendar_events (id, business_id, connection_id, booking_id, external_event_id, last_synced_at, state, synced_version)
        SELECT lower(hex(randomblob(16))), business_id, ?2, id, 'nl' || id, 1, 'synced', updated_at
-         FROM bookings WHERE business_id = ?1 AND confirmation_code LIKE 'H%'`,
+         FROM bookings WHERE business_id = ?1 AND confirmation_code LIKE 'h-%'`,
     )
       .bind(biz.businessId, conn?.id)
       .run();
     // … three of them edited while the connection was down, and 60 upcoming ones never synced.
     await env.DB.prepare(
-      `UPDATE bookings SET updated_at = 2 WHERE business_id = ?1 AND confirmation_code IN ('H1', 'H500', 'H1100')`,
+      `UPDATE bookings SET updated_at = 2 WHERE business_id = ?1 AND confirmation_code IN ('h-1', 'h-500', 'h-1100')`,
     )
       .bind(biz.businessId)
       .run();
-    await clone('U', 60, tenAm(20), Date.now());
+    await clone('u-', 60, tenAm(20), Date.now());
 
     const res = await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/sync`);
     expect(((await res.json()) as { queued: number }).queued).toBe(63);
