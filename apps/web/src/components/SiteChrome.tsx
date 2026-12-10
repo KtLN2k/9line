@@ -75,6 +75,7 @@ export function SiteHeader() {
         <Container className="flex h-full items-center gap-6">
           <Link to="/" aria-label={he.a11y.homeLink} className="shrink-0">
             <Logo
+              tone={onHome ? 'dark' : 'light'}
               className={`h-7 w-auto origin-right transition-transform duration-[250ms] ease-[var(--ease-out)] sm:h-8 ${scrolled ? 'scale-[0.86]' : ''}`}
             />
           </Link>
@@ -298,7 +299,7 @@ export function SiteFooter() {
   const link = 'inline-block py-1.5 text-[15px] text-white/75 transition-colors hover:text-white';
   const col = (title: string, items: { href: string; label: string }[], label: string) => (
     <nav aria-label={label}>
-      <p className="mb-2 text-[13px] font-bold tracking-wide text-white/45">{title}</p>
+      <p className="mb-2 text-[13px] font-bold tracking-wide text-white/70">{title}</p>
       <ul>
         {items.map((l) => (
           <li key={l.href}>

@@ -128,6 +128,8 @@ test('double booking: the second customer for the same slot is told and keeps th
     await p.goto(`/b/${slug}`);
     // Desktop: date and time are picked in the card beside the services.
     const card = p.locator('#booking');
+    // A full business day still has four slots when the suite runs late at night.
+    await card.locator('[data-demo="day"]').nth(1).click();
     const slot = card
       .locator('fieldset button[aria-pressed]')
       .filter({ hasText: /^\d\d:\d\d$/ })

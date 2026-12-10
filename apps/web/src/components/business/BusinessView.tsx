@@ -252,7 +252,7 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
     <Ctx.Provider value={ctx}>
       <HeadingOffset.Provider value={embedded ? headingOffset : 0}>
         <div
-          className="@container relative bg-white font-sans text-ink"
+          className="public-brand @container relative bg-white font-sans text-ink"
           style={themeCssVars(b.theme) as CSSProperties}
           data-business-page=""
         >
@@ -277,10 +277,29 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
           )}
 
           <MainTag id={ids.main} className={canBook ? 'pb-40 @5xl:pb-0' : ''}>
-            <Wrap className="fade-in pt-2 @5xl:pt-4">
-              <PhotoMosaic business={b} embedded={embedded} />
-              <TitleBlock business={b} contact={contact} />
-
+            <BusinessHero business={b} canBook={canBook} servicesId={ids.services} />
+            <div className="business-intro">
+              <Wrap>
+                <InfoStrip business={b} contact={contact} />
+                {(b.description || b.gallery.length > 0) && (
+                  <div className="business-story">
+                    <div>
+                      <Heading level={2} className="text-2xl font-bold">
+                        על העסק
+                      </Heading>
+                      <p className="mt-3 max-w-prose leading-relaxed">{b.description || b.name}</p>
+                      <ContactButtons business={b} contact={contact} className="mt-4 flex" />
+                    </div>
+                    {b.gallery.length > 0 && (
+                      <div className="min-w-0">
+                        <PhotoMosaic business={b} embedded={embedded} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </Wrap>
+            </div>
+            <Wrap className="pb-12">
               <div className="mt-8 grid grid-cols-1 gap-10 @5xl:mt-10 @5xl:grid-cols-[minmax(0,1fr)_minmax(380px,440px)] @5xl:items-start @5xl:gap-12">
                 <div className="flex min-w-0 flex-col gap-8">
                   <ServicesSection
@@ -312,8 +331,6 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
                   )}
                 </aside>
               </div>
-
-              <InfoStrip business={b} contact={contact} />
             </Wrap>
           </MainTag>
 
@@ -599,44 +616,42 @@ function ContactButtons({
   );
 }
 
-function TitleBlock({ business: b, contact }: { business: PublicBusiness; contact: Contact }) {
+function BusinessHero({
+  business: b,
+  canBook,
+  servicesId,
+}: {
+  business: PublicBusiness;
+  canBook: boolean;
+  servicesId: string;
+}) {
+  const photo = b.cover ?? b.gallery[0];
   return (
-    <div className="mt-6 flex flex-col gap-4 @5xl:mt-8 @5xl:flex-row @5xl:items-end @5xl:justify-between @5xl:gap-10">
-      <div className="min-w-0">
-        <p className="text-[14px] font-bold text-muted">{he.categories[b.category]}</p>
-        <Heading
-          level={1}
-          // A long name steps down a size so it stays a title rather than a block of text.
-          className={`mt-1 leading-[1.08] font-black tracking-tight break-words ${b.name.length > 32 ? 'text-[1.625rem] @min-[40rem]:text-[2.125rem] @5xl:text-[2.5rem]' : 'text-[2rem] @min-[40rem]:text-[2.5rem] @5xl:text-[3rem]'}`}
+    <div
+      className="business-hero"
+      style={
+        photo
+          ? {
+              backgroundImage: `linear-gradient(0deg, rgb(6 24 33 / 88%), rgb(6 24 33 / 55%)), url(${JSON.stringify(imageSrc(photo))})`,
+            }
+          : undefined
+      }
+    >
+      <p className="mb-2 text-sm font-semibold">
+        {[he.categories[b.category], b.city].filter(Boolean).join(' · ')}
+      </p>
+      <Heading level={1} className="business-hero-name">
+        {b.name}
+      </Heading>
+      {canBook && (
+        <button
+          type="button"
+          className="business-hero-action"
+          onClick={() => document.getElementById(servicesId)?.scrollIntoView({ block: 'start' })}
         >
-          {b.name}
-        </Heading>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px]">
-          {contact.place && (
-            <span className="inline-flex items-center gap-1.5 font-bold">
-              <MapPin className="size-[18px] text-accent-ink" aria-hidden />
-              {contact.place}
-            </span>
-          )}
-          {contact.place && b.description && (
-            <span aria-hidden className="hidden h-4 w-px bg-line @5xl:block" />
-          )}
-          {b.description && <span className="hidden text-muted @5xl:inline">{b.description}</span>}
-          {contact.place && (contact.phoneHref || contact.whatsappHref) && (
-            <span aria-hidden className="mx-1 h-5 w-px bg-line @5xl:hidden" />
-          )}
-          <ContactButtons
-            business={b}
-            contact={{ ...contact, mapsHref: null }}
-            className="flex @5xl:hidden"
-          />
-        </div>
-        {b.description && (
-          <p className="mt-4 max-w-prose text-[15px] text-muted @5xl:hidden">{b.description}</p>
-        )}
-      </div>
-      <ContactButtons business={b} contact={contact} className="hidden shrink-0 @5xl:flex" />
-      <hr className="border-line @5xl:hidden" />
+          לבחירת שירות ותור
+        </button>
+      )}
     </div>
   );
 }
@@ -834,7 +849,7 @@ function InfoStrip({ business: b, contact }: { business: PublicBusiness; contact
   return (
     <section
       aria-label="פרטי העסק"
-      className="mt-12 grid grid-cols-1 gap-7 border-t border-line pt-8 pb-10 @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:gap-0 @5xl:mt-14"
+      className="business-info grid grid-cols-1 gap-5 @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:gap-0"
     >
       <InfoColumn icon={<Clock className="size-5 text-accent-ink" aria-hidden />} title={t.hours}>
         <ul className="flex flex-col gap-1 @3xl:flex-row @3xl:flex-wrap @3xl:justify-center @3xl:gap-x-4">

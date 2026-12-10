@@ -6,8 +6,8 @@ export interface HeroPhoto {
   height: number;
 }
 export const HERO_PHOTO: HeroPhoto = {
-  src: '/images/hero/barber.webp',
-  srcSet: '/images/hero/barber.webp 1200w',
-  width: 1200,
-  height: 751,
+  src: '/images/hero/barber-wide.webp',
+  srcSet: '/images/hero/barber-mobile.webp 800w, /images/hero/barber-wide.webp 1536w',
+  width: 1536,
+  height: 1024,
 };
