@@ -3,6 +3,7 @@ import {
   formatPrice,
   type PublicBusiness,
   type PublicService,
+  SAMPLE_SLUG,
   themeCssVars,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
@@ -33,6 +34,7 @@ import {
 import { Link } from 'react-router';
 import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
+import { countPageEvent } from '../../lib/pageStats';
 import { AdSlot } from '../AdSlot';
 import { BookingFlow } from '../booking/BookingFlow';
 import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
@@ -225,6 +227,8 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
   const openBooking = (pick: { startsAt: number; staffId: string | null } | null = null) => {
     setBookingDone(false);
     setSlotsStale(false);
+    // Counted on the real page only, not in the editor preview or the landing demo.
+    if (!embedded && b.slug && b.slug !== SAMPLE_SLUG) countPageEvent(b.slug, 'booking_started');
     setBooking({ key: Date.now(), startsAt: pick?.startsAt ?? null, staffId: pick?.staffId ?? null });
   };
   const closeBooking = () => {

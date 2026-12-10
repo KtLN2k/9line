@@ -1,4 +1,4 @@
--- 9line Phase 3: staff photos and a private-by-default Apple/ICS calendar feed.
+-- 9line Phase 3: staff photos, a private-by-default Apple/ICS calendar feed, inbox indexes and a cron heartbeat.
 -- Additive only: new tables, columns and indexes; no table is rebuilt, dropped or rewritten, no data is changed
 -- other than the new column's default on existing feed rows.
 
@@ -28,3 +28,14 @@ ALTER TABLE calendar_feeds ADD COLUMN include_details INTEGER NOT NULL DEFAULT 0
 -- checks whether each one was already announced. These two indexes keep both lookups narrow.
 CREATE INDEX idx_bookings_status_start ON bookings(status, starts_at);
 CREATE INDEX idx_notifications_booking ON notifications(booking_id, type);
+
+-- ───────────── Scheduled job heartbeat ─────────────
+-- The cron handler records each run here, so the platform admin can see whether scheduled work
+-- (reminders, retries, "starting soon" items) is running and when it last failed. One row per job.
+CREATE TABLE system_heartbeats (
+  name         TEXT PRIMARY KEY,
+  last_run_at  INTEGER NOT NULL,
+  last_ok_at   INTEGER,
+  last_error   TEXT,
+  runs         INTEGER NOT NULL DEFAULT 0
+);

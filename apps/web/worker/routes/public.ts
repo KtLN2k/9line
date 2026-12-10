@@ -12,6 +12,7 @@ import {
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { countStmt, deviceOf } from '../lib/analytics';
 import {
   BOOKING_ROW_COLUMNS,
   type BookingBusiness,
@@ -163,6 +164,17 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     }
   }
   if (!created) throw new ApiError('SLOT_TAKEN');
+  if (!created.replay)
+    defer(
+      c,
+      countStmt(
+        c.env.DB,
+        biz.id,
+        'booking_completed',
+        deviceOf(c.req.header('user-agent')),
+        Date.now(),
+      ).run(),
+    );
   defer(c, processOutbox(c.env, 10));
   return c.json(
     {
@@ -181,6 +193,43 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     },
     created.replay ? 200 : 201,
   );
+});
+
+/**
+ * Anonymous page counters (see lib/analytics.ts). Always answers 204, so a blocked, rate-limited
+ * or unknown request looks the same as a counted one. The owner's own visits are not counted.
+ */
+publicApi.post('/businesses/:slug/events', async (c) => {
+  const parsed = z
+    .object({ event: z.enum(['page_view', 'booking_started']) })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.body(null, 204);
+  try {
+    await rateLimit(c, 'analytics', { limit: 120, windowSeconds: 3600 });
+  } catch {
+    return c.body(null, 204);
+  }
+  const biz = await c.env.DB.prepare(
+    `SELECT id FROM businesses WHERE slug = ?1 AND status = 'published' AND is_demo = 0`,
+  )
+    .bind(c.req.param('slug').toLowerCase())
+    .first<{ id: string }>();
+  const user = c.get('user');
+  const own =
+    biz &&
+    user &&
+    (await c.env.DB.prepare('SELECT 1 FROM memberships WHERE business_id = ?1 AND user_id = ?2')
+      .bind(biz.id, user.id)
+      .first());
+  if (biz && !own)
+    await countStmt(
+      c.env.DB,
+      biz.id,
+      parsed.data.event,
+      deviceOf(c.req.header('user-agent')),
+      Date.now(),
+    ).run();
+  return c.body(null, 204);
 });
 
 publicApi.post('/businesses/:slug/report', async (c) => {

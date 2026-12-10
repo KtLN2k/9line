@@ -93,6 +93,73 @@ function Panel({ title, action, children }: { title: string; action?: ReactNode;
   );
 }
 
+interface Analytics {
+  totals: { page_view: number; booking_started: number; booking_completed: number };
+  byDevice: { mobile: { page_view: number }; desktop: { page_view: number } };
+  conversion: number | null;
+}
+
+/** Anonymous counters for the public page (no visitor data exists to show). */
+function PageStats() {
+  const { bundle } = useBusiness();
+  const ts = he.app.overview.pageStats;
+  const [days, setDays] = useState<7 | 30>(30);
+  const { data } = useLoad(
+    (signal) => api<{ analytics: Analytics }>(bizPath(bundle, `/analytics?days=${days}`), { signal }),
+    [bundle.business.id, days],
+  );
+  const a = data?.analytics;
+  const views = a?.totals.page_view ?? 0;
+  const mobileShare = views ? Math.round(((a?.byDevice.mobile.page_view ?? 0) / views) * 100) : null;
+  return (
+    <Panel
+      title={ts.title}
+      action={
+        <fieldset className="flex gap-1 rounded-full bg-paper p-1">
+          <legend className="sr-only">{ts.range}</legend>
+          {([7, 30] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={days === d}
+              onClick={() => setDays(d)}
+              className={`min-h-8 rounded-full px-3 text-[13px] font-bold ${days === d ? 'bg-ink text-white' : 'text-ink'}`}
+            >
+              {ts.days(d)}
+            </button>
+          ))}
+        </fieldset>
+      }
+    >
+      {!a ? (
+        <div className="h-24 animate-pulse rounded-lg bg-paper" />
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+            {(
+              [
+                [ts.views, views],
+                [ts.started, a.totals.booking_started],
+                [ts.completed, a.totals.booking_completed],
+                [ts.conversion, a.conversion === null ? '—' : `${Math.round(a.conversion * 1000) / 10}%`],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="flex flex-col">
+                <dt className="text-[13px] text-muted">{label}</dt>
+                <dd className="text-[1.25rem] font-extrabold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-3 text-[12px] leading-snug text-muted">
+            {mobileShare !== null && `${ts.mobileShare(mobileShare)} `}
+            {ts.privacy}
+          </p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 type QuickAction = { label: string; Icon: LucideIcon } & ({ onClick: () => void } | { to: string });
 
 /** Big, thumb-sized shortcuts: a row of five on every width, no horizontal scroll. */
@@ -349,6 +416,7 @@ export function OverviewPage() {
                 </ul>
               )}
             </Panel>
+            {published && <PageStats />}
             {!published && (
               <Panel title={he.app.pageEditor.link}>
                 <div className="flex flex-col items-start gap-3">

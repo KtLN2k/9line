@@ -29,6 +29,7 @@ import {
 } from '@9line/shared';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { summarize } from '../lib/analytics';
 import { auditStmt } from '../lib/audit';
 import {
   BOOKING_ROW_COLUMNS,
@@ -994,6 +995,12 @@ owner.post('/:businessId/page-design/publish', async (c) => {
 });
 
 // ───────────── Overview ─────────────
+/** Page performance: anonymous daily counters only (see lib/analytics.ts). */
+owner.get('/:businessId/analytics', async (c) => {
+  const days = Number(c.req.query('days')) === 7 ? 7 : Number(c.req.query('days')) === 90 ? 90 : 30;
+  return c.json({ analytics: await summarize(c.env.DB, bid(c), days, Date.now()) });
+});
+
 owner.get('/:businessId/overview', async (c) => {
   const biz = await loadBusiness(c);
   const now = Date.now();
