@@ -12,7 +12,7 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { CalendarPlus, Check, ChevronLeft, Copy, Download, Info, Link2 } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
@@ -86,7 +86,10 @@ export function BookingFlow({
   const service = b.services.find((s) => s.id === serviceId) ?? null;
   const staffName = staffId ? b.staff.find((s) => s.id === staffId)?.name : null;
 
+  const forwardRef = useRef(true);
   const setStep = (s: Step) => {
+    const all: Step[] = ['service', 'staff', 'time', 'details', 'confirm', 'success'];
+    forwardRef.current = all.indexOf(s) >= all.indexOf(step);
     setStepState(s);
     onStepChange?.(s);
   };
@@ -192,229 +195,239 @@ export function BookingFlow({
           )}
           <div className="flex flex-1 gap-1" aria-hidden>
             {order.map((s, i) => (
-              <span key={s} className={`h-1 flex-1 rounded-full ${i <= index ? 'bg-accent' : 'bg-line'}`} />
+              <span
+                key={s}
+                className={`h-1 flex-1 rounded-full transition-colors duration-[var(--duration-normal)] ${i <= index ? 'bg-accent' : 'bg-line'}`}
+              />
             ))}
           </div>
           <span className="text-[13px] font-bold text-muted">{tb.stepOf(index + 1, order.length)}</span>
         </div>
       )}
-      <Heading
-        level={2}
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-[1.25rem] font-extrabold shadow-none outline-none"
+      {/* Each step slides in from the side it comes from: forward moves leftward in RTL. */}
+      <div
+        key={step}
+        className="step-in flex flex-col gap-4"
+        style={{ '--step-from': forwardRef.current ? '-14px' : '14px' } as CSSProperties}
       >
-        {heading}
-      </Heading>
-      {formError && step !== 'details' && <FormError message={formError} />}
+        <Heading
+          level={2}
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-[1.25rem] font-extrabold shadow-none outline-none"
+        >
+          {heading}
+        </Heading>
+        {formError && step !== 'details' && <FormError message={formError} />}
 
-      {step === 'service' && (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="sr-only">{tb.chooseService}</legend>
-          {b.services.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-pressed={s.id === serviceId}
-              onClick={() => {
-                setServiceId(s.id);
-                setStartsAt(null);
-                setStep(multiStaff ? 'staff' : 'time');
-              }}
-              className={`press flex items-start justify-between gap-3 rounded-xl border p-3.5 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${s.id === serviceId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
-            >
-              <span className="min-w-0">
-                <span className="block font-bold">{s.name}</span>
-                <span className="block text-[14px] text-muted">{fmtMinutes(s.durationMinutes)}</span>
-              </span>
-              <span className="shrink-0 font-bold">
-                {s.priceIsFrom && (
-                  <span className="text-[13px] font-medium text-muted">{he.business.priceFrom}</span>
-                )}
-                {formatPrice(s.priceAgorot)}
-              </span>
-            </button>
-          ))}
-        </fieldset>
-      )}
-
-      {step === 'staff' && (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="sr-only">{tb.chooseStaff}</legend>
-          {[{ id: null as string | null, name: tb.anyStaff }, ...b.staff].map((s) => (
-            <button
-              key={s.id ?? 'any'}
-              type="button"
-              aria-pressed={s.id === staffId}
-              onClick={() => {
-                setStaffId(s.id);
-                setStartsAt(null);
-                setStep('time');
-              }}
-              className={`press flex min-h-14 items-center gap-3 rounded-xl border p-3 text-start hover:border-ink/40 ${s.id === staffId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
-            >
-              <span
-                aria-hidden
-                className="flex size-9 items-center justify-center rounded-full bg-paper font-extrabold"
+        {step === 'service' && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">{tb.chooseService}</legend>
+            {b.services.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={s.id === serviceId}
+                onClick={() => {
+                  setServiceId(s.id);
+                  setStartsAt(null);
+                  setStep(multiStaff ? 'staff' : 'time');
+                }}
+                className={`press flex items-start justify-between gap-3 rounded-xl border p-3.5 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${s.id === serviceId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
               >
-                {s.id ? s.name.slice(0, 1) : '★'}
-              </span>
-              <span>
-                <span className="block font-bold">{s.name}</span>
-                {!s.id && <span className="block text-[13px] text-muted">{tb.anyStaffHint}</span>}
-              </span>
-            </button>
-          ))}
-        </fieldset>
-      )}
+                <span className="min-w-0">
+                  <span className="block font-bold">{s.name}</span>
+                  <span className="block text-[14px] text-muted">{fmtMinutes(s.durationMinutes)}</span>
+                </span>
+                <span className="shrink-0 font-bold">
+                  {s.priceIsFrom && (
+                    <span className="text-[13px] font-medium text-muted">{he.business.priceFrom}</span>
+                  )}
+                  {formatPrice(s.priceAgorot)}
+                </span>
+              </button>
+            ))}
+          </fieldset>
+        )}
 
-      {step === 'time' && service && (
-        <TimeStep
-          business={b}
-          serviceId={service.id}
-          staffId={staffId}
-          value={startsAt}
-          onChange={(ms) => {
-            setStartsAt(ms);
-            setFormError(null);
-            idem.current = newKey();
-          }}
-          onNext={() => setStep('details')}
-        />
-      )}
+        {step === 'staff' && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">{tb.chooseStaff}</legend>
+            {[{ id: null as string | null, name: tb.anyStaff }, ...b.staff].map((s) => (
+              <button
+                key={s.id ?? 'any'}
+                type="button"
+                aria-pressed={s.id === staffId}
+                onClick={() => {
+                  setStaffId(s.id);
+                  setStartsAt(null);
+                  setStep('time');
+                }}
+                className={`press flex min-h-14 items-center gap-3 rounded-xl border p-3 text-start hover:border-ink/40 ${s.id === staffId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
+              >
+                <span
+                  aria-hidden
+                  className="flex size-9 items-center justify-center rounded-full bg-paper font-extrabold"
+                >
+                  {s.id ? s.name.slice(0, 1) : '★'}
+                </span>
+                <span>
+                  <span className="block font-bold">{s.name}</span>
+                  {!s.id && <span className="block text-[13px] text-muted">{tb.anyStaffHint}</span>}
+                </span>
+              </button>
+            ))}
+          </fieldset>
+        )}
 
-      {step === 'details' && (
-        <form onSubmit={validateDetails} noValidate className="flex flex-col gap-4">
-          <FormError message={formError} />
-          <Field label={tb.name} error={errors.name}>
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid}
-                autoComplete="name"
-                maxLength={80}
-                value={details.name}
-                onChange={(e) => setDetails({ ...details, name: e.target.value })}
-              />
-            )}
-          </Field>
-          <Field label={tb.phone} hint={tb.phoneHint} error={errors.phone}>
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid}
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                dir="ltr"
-                maxLength={20}
-                value={details.phone}
-                onChange={(e) => setDetails({ ...details, phone: e.target.value })}
-              />
-            )}
-          </Field>
-          <Field label={tb.email} optional hint={tb.emailHint} error={errors.email}>
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid}
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                dir="ltr"
-                value={details.email}
-                onChange={(e) => setDetails({ ...details, email: e.target.value })}
-              />
-            )}
-          </Field>
-          <Field label={tb.note} optional>
-            {({ id }) => (
-              <Textarea
-                id={id}
-                rows={2}
-                maxLength={300}
-                value={details.note}
-                onChange={(e) => setDetails({ ...details, note: e.target.value })}
-              />
-            )}
-          </Field>
-          <div className="flex flex-col gap-1">
-            <label className="flex cursor-pointer items-start gap-3 text-[14px]">
-              <input
-                type="checkbox"
-                className="mt-1 size-5 shrink-0 accent-ink"
-                checked={details.consent}
-                aria-invalid={!!errors.consent}
-                aria-describedby={errors.consent ? 'consent-err' : undefined}
-                onChange={(e) => setDetails({ ...details, consent: e.target.checked })}
-              />
-              <span>
-                {tb.consent(fmtWindow(b.cancelWindowMinutes))}{' '}
-                <Link to="/privacy" target="_blank" className="font-bold underline underline-offset-2">
-                  {tb.privacyLink}
-                </Link>
-              </span>
-            </label>
-            {errors.consent && (
-              <p id="consent-err" className="text-[13px] font-medium text-danger">
-                {errors.consent}
-              </p>
-            )}
+        {step === 'time' && service && (
+          <TimeStep
+            business={b}
+            serviceId={service.id}
+            staffId={staffId}
+            value={startsAt}
+            onChange={(ms) => {
+              setStartsAt(ms);
+              setFormError(null);
+              idem.current = newKey();
+            }}
+            onNext={() => setStep('details')}
+          />
+        )}
+
+        {step === 'details' && (
+          <form onSubmit={validateDetails} noValidate className="flex flex-col gap-4">
+            <FormError message={formError} />
+            <Field label={tb.name} error={errors.name}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  autoComplete="name"
+                  maxLength={80}
+                  value={details.name}
+                  onChange={(e) => setDetails({ ...details, name: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={tb.phone} hint={tb.phoneHint} error={errors.phone}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  dir="ltr"
+                  maxLength={20}
+                  value={details.phone}
+                  onChange={(e) => setDetails({ ...details, phone: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={tb.email} optional hint={tb.emailHint} error={errors.email}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  dir="ltr"
+                  value={details.email}
+                  onChange={(e) => setDetails({ ...details, email: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={tb.note} optional>
+              {({ id }) => (
+                <Textarea
+                  id={id}
+                  rows={2}
+                  maxLength={300}
+                  value={details.note}
+                  onChange={(e) => setDetails({ ...details, note: e.target.value })}
+                />
+              )}
+            </Field>
+            <div className="flex flex-col gap-1">
+              <label className="flex cursor-pointer items-start gap-3 text-[14px]">
+                <input
+                  type="checkbox"
+                  className="mt-1 size-5 shrink-0 accent-ink"
+                  checked={details.consent}
+                  aria-invalid={!!errors.consent}
+                  aria-describedby={errors.consent ? 'consent-err' : undefined}
+                  onChange={(e) => setDetails({ ...details, consent: e.target.checked })}
+                />
+                <span>
+                  {tb.consent(fmtWindow(b.cancelWindowMinutes))}{' '}
+                  <Link to="/privacy" target="_blank" className="font-bold underline underline-offset-2">
+                    {tb.privacyLink}
+                  </Link>
+                </span>
+              </label>
+              {errors.consent && (
+                <p id="consent-err" className="text-[13px] font-medium text-danger">
+                  {errors.consent}
+                </p>
+              )}
+            </div>
+            <Button type="submit" size="lg" className="w-full" data-demo="details-next">
+              {tb.next}
+            </Button>
+          </form>
+        )}
+
+        {step === 'confirm' && service && startsAt && (
+          <div className="flex flex-col gap-4">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-paper p-4 text-[15px]">
+              <dt className="text-muted">{tb.summaryService}</dt>
+              <dd className="font-bold">{service.name}</dd>
+              {staffName && (
+                <>
+                  <dt className="text-muted">{tb.summaryStaff}</dt>
+                  <dd className="font-bold">{staffName}</dd>
+                </>
+              )}
+              <dt className="text-muted">{tb.summaryWhen}</dt>
+              <dd className="font-bold">
+                {fmtLongDate(startsAt, b.timezone)} · <Ltr>{fmtTime(startsAt, b.timezone)}</Ltr>
+              </dd>
+              <dt className="text-muted">{tb.summaryPrice}</dt>
+              <dd className="font-bold">
+                {service.priceIsFrom && he.business.priceFrom}
+                {formatPrice(service.priceAgorot)}
+              </dd>
+              {(b.address || b.city) && (
+                <>
+                  <dt className="text-muted">{tb.summaryWhere}</dt>
+                  <dd>{[b.address, b.city].filter(Boolean).join(', ')}</dd>
+                </>
+              )}
+              <dt className="text-muted">{tb.name}</dt>
+              <dd>
+                {details.name} · <Ltr>{details.phone}</Ltr>
+              </dd>
+            </dl>
+            <p className="text-[13px] text-muted">{tb.payAtBusiness}</p>
+            <Button
+              size="xl"
+              className="w-full"
+              loading={busy}
+              onClick={() => void submit()}
+              data-demo="confirm"
+            >
+              {busy ? tb.confirming : tb.confirm}
+            </Button>
           </div>
-          <Button type="submit" size="lg" className="w-full" data-demo="details-next">
-            {tb.next}
-          </Button>
-        </form>
-      )}
+        )}
 
-      {step === 'confirm' && service && startsAt && (
-        <div className="flex flex-col gap-4">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-paper p-4 text-[15px]">
-            <dt className="text-muted">{tb.summaryService}</dt>
-            <dd className="font-bold">{service.name}</dd>
-            {staffName && (
-              <>
-                <dt className="text-muted">{tb.summaryStaff}</dt>
-                <dd className="font-bold">{staffName}</dd>
-              </>
-            )}
-            <dt className="text-muted">{tb.summaryWhen}</dt>
-            <dd className="font-bold">
-              {fmtLongDate(startsAt, b.timezone)} · <Ltr>{fmtTime(startsAt, b.timezone)}</Ltr>
-            </dd>
-            <dt className="text-muted">{tb.summaryPrice}</dt>
-            <dd className="font-bold">
-              {service.priceIsFrom && he.business.priceFrom}
-              {formatPrice(service.priceAgorot)}
-            </dd>
-            {(b.address || b.city) && (
-              <>
-                <dt className="text-muted">{tb.summaryWhere}</dt>
-                <dd>{[b.address, b.city].filter(Boolean).join(', ')}</dd>
-              </>
-            )}
-            <dt className="text-muted">{tb.name}</dt>
-            <dd>
-              {details.name} · <Ltr>{details.phone}</Ltr>
-            </dd>
-          </dl>
-          <p className="text-[13px] text-muted">{tb.payAtBusiness}</p>
-          <Button
-            size="xl"
-            className="w-full"
-            loading={busy}
-            onClick={() => void submit()}
-            data-demo="confirm"
-          >
-            {busy ? tb.confirming : tb.confirm}
-          </Button>
-        </div>
-      )}
-
-      {step === 'success' && created && <Success business={b} created={created} />}
+        {step === 'success' && created && <Success business={b} created={created} />}
+      </div>
     </div>
   );
 }

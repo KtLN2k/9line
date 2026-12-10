@@ -206,6 +206,20 @@
 .toast-in {
   animation: toast-in var(--duration-normal) var(--ease-out) both;
 }
+/* Booking steps: a short slide from the side the step comes from (set by --step-from). */
+.step-in {
+  animation: step-in 220ms var(--ease-out) both;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--step-from, -14px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

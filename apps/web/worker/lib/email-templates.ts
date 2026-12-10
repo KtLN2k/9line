@@ -3,6 +3,11 @@ import type { EmailContent } from './email';
 
 /** Hebrew copy for every email 9line sends. Layout lives in email.ts. */
 
+/** "ב" + name; a maqaf joins the prefix to a name that starts with Latin letters or digits ("ב־MILA"). */
+function inBiz(name: string): string {
+  return /^[A-Za-z0-9]/.test(name) ? `ב־${name}` : `ב${name}`;
+}
+
 export function welcomeEmail(o: { name: string | null; origin: string }): EmailContent {
   return {
     subject: 'ברוכים הבאים ל־9line',
@@ -71,7 +76,7 @@ function slotRows(b: BookingEmailData, withPrice = true) {
 }
 
 const CUSTOMER_FOOTER = (b: BookingEmailData) =>
-  `קיבלת את ההודעה כי נקבע תור ב${b.businessName} דרך 9line. לשאלות אפשר להשיב למייל הזה או לפנות לעסק.`;
+  `קיבלת את ההודעה כי נקבע תור ${inBiz(b.businessName)} דרך 9line. לשאלות אפשר להשיב למייל הזה או לפנות לעסק.`;
 const MANAGE_NOTE = 'לשינוי או ביטול: השתמשו בקישור שקיבלתם במסך האישור, או צרו קשר עם העסק.';
 
 export function bookingConfirmedEmail(b: BookingEmailData): EmailContent {
@@ -79,7 +84,7 @@ export function bookingConfirmedEmail(b: BookingEmailData): EmailContent {
     subject: `התור נקבע · ${b.businessName}`,
     preheader: `${formatLongDate(b.startsAt, b.timeZone)} בשעה ${formatTime(b.startsAt, b.timeZone)}`,
     heading: 'התור נקבע',
-    paragraphs: [`שלום ${b.customerName}, התור שלך ב${b.businessName} אושר.`],
+    paragraphs: [`שלום ${b.customerName}, התור שלך ${inBiz(b.businessName)} אושר.`],
     details: slotRows(b),
     action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
     notes: [MANAGE_NOTE],
@@ -92,7 +97,7 @@ export function bookingReminderEmail(b: BookingEmailData): EmailContent {
     subject: `תזכורת לתור · ${b.businessName}`,
     preheader: `${b.serviceName}, ${formatLongDate(b.startsAt, b.timeZone)} בשעה ${formatTime(b.startsAt, b.timeZone)}`,
     heading: 'תזכורת לתור',
-    paragraphs: [`שלום ${b.customerName}, מזכירים שיש לך תור ב${b.businessName}.`],
+    paragraphs: [`שלום ${b.customerName}, מזכירים שיש לך תור ${inBiz(b.businessName)}.`],
     details: slotRows(b),
     action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
     notes: ['לא מסתדר? עדיף לבטל או לשנות מראש, כדי שמישהו אחר יוכל לקבל את השעה.', MANAGE_NOTE],
@@ -113,7 +118,7 @@ export function bookingRescheduledEmail(b: BookingEmailData): EmailContent {
     subject: `מועד התור עודכן · ${b.businessName}`,
     preheader: `המועד החדש: ${formatLongDate(b.startsAt, b.timeZone)} בשעה ${formatTime(b.startsAt, b.timeZone)}`,
     heading: 'מועד התור עודכן',
-    paragraphs: [`שלום ${b.customerName}, התור שלך ב${b.businessName} עבר למועד חדש.`],
+    paragraphs: [`שלום ${b.customerName}, התור שלך ${inBiz(b.businessName)} עבר למועד חדש.`],
     details: [...slotRows(b, false), ...was],
     action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
     notes: [MANAGE_NOTE],
@@ -126,7 +131,7 @@ export function bookingCanceledEmail(b: BookingEmailData): EmailContent {
     subject: `התור בוטל · ${b.businessName}`,
     preheader: `${b.serviceName}, ${formatLongDate(b.startsAt, b.timeZone)}`,
     heading: 'התור בוטל',
-    paragraphs: [`שלום ${b.customerName}, התור הזה ב${b.businessName} בוטל.`],
+    paragraphs: [`שלום ${b.customerName}, התור הזה ${inBiz(b.businessName)} בוטל.`],
     details: slotRows(b, false),
     action: { label: 'קביעת תור חדש', url: `${b.origin}/b/${b.slug}` },
     footer: CUSTOMER_FOOTER(b),
