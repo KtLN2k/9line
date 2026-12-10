@@ -401,7 +401,7 @@ function FrameSheet({
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     return () => prev?.focus?.({ preventScroll: true });
   }, [open]);
   if (!open) return null;
@@ -697,7 +697,7 @@ function ServicesSection({
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  const { ids } = usePage();
+  const { ids, embedded } = usePage();
   const showThumbs = b.services.some((s) => s.image);
   const heading = (
     <Heading
@@ -757,7 +757,7 @@ function ServicesSection({
           >
             <input
               type="radio"
-              name="service"
+              name={embedded ? `${ids.services}-pick` : 'service'}
               value={s.id}
               checked={selected === s.id}
               onChange={() => onSelect(s.id)}

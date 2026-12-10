@@ -93,7 +93,7 @@ export function BookingFlow({
   // Move focus to the step heading so screen-reader and keyboard users land on the new content.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run on step change only
   useEffect(() => {
-    headingRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: true });
   }, [step]);
 
   const order: Step[] = multiStaff
@@ -202,7 +202,7 @@ export function BookingFlow({
         level={2}
         ref={headingRef}
         tabIndex={-1}
-        className="text-[1.25rem] font-extrabold outline-none"
+        className="text-[1.25rem] font-extrabold shadow-none outline-none"
       >
         {heading}
       </Heading>

@@ -48,11 +48,11 @@ test.describe('landing', () => {
     await expect(page.getByText('אין מנוי, אין מגבלת תורים')).toBeVisible();
   });
 
-  test('"see an example" opens the demo business page', async ({ page }) => {
+  test('"see an example" opens the MILA sample page', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'לצפייה בעמוד לדוגמה' }).click();
-    await expect(page).toHaveURL(/\/b\/demo-barber$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'מספרת הדוגמה' })).toBeVisible();
+    await expect(page).toHaveURL(/\/b\/demo-mila$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'MILA סטודיו לציפורניים' })).toBeVisible();
   });
 
   test('register opens a working form and shows no unconfigured auth providers', async ({ page }) => {

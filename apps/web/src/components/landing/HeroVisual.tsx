@@ -1,6 +1,6 @@
 import { he } from '@9line/shared/i18n';
 import { HERO_PHOTO } from '../../content/hero';
-import { BookingCardPreview, PhonePreview } from './Previews';
+import { LiveDemo } from './LiveDemo';
 
 export function HeroVisual() {
   return (
@@ -15,8 +15,9 @@ export function HeroVisual() {
         fetchPriority="high"
         className="landing-hero-photo"
       />
-      <PhonePreview className="landing-hero-phone" />
-      <BookingCardPreview className="landing-hero-booking" />
+      <div className="landing-hero-phone">
+        <LiveDemo width="var(--hero-phone-w)" label="הדגמה חיה: קביעת תור בעמוד העסק לדוגמה MILA" />
+      </div>
     </div>
   );
 }
