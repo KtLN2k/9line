@@ -3,9 +3,9 @@ import { he } from '@9line/shared/i18n';
 import { ArrowRight, CalendarDays } from 'lucide-react';
 import { useState } from 'react';
 import { fmtTime } from '../../lib/format';
-import { useWeekSlots } from '../booking/BookingFlow';
+import { SlotsNotice, useWeekSlots } from '../booking/BookingFlow';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
-import { Button, FormError, Skeleton } from '../ui';
+import { Button, Skeleton } from '../ui';
 import { Heading } from './heading';
 
 const tb = he.booking;
@@ -99,7 +99,7 @@ export function InlineSchedule({
         <Heading level={3} className="mb-3 text-[15px] font-bold">
           {tb.chooseTime}
         </Heading>
-        {w.error && <FormError message={w.error} />}
+        <SlotsNotice w={w} />
         {!w.days && !w.error && (
           <div className="grid grid-cols-3 gap-2" role="status" aria-label={tb.loadingSlots}>
             {Array.from({ length: 6 }, (_, i) => (
@@ -108,7 +108,6 @@ export function InlineSchedule({
             ))}
           </div>
         )}
-        {w.days && !w.anyThisWeek && <p className="text-[15px] text-muted">{tb.noSlotsDay}</p>}
         {w.days && w.slots.length > 0 && (
           <div className="-m-1 max-h-[15.5rem] overflow-y-auto p-1">
             <TimeSlots

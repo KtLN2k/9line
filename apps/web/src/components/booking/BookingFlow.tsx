@@ -446,6 +446,7 @@ export function useWeekSlots(
   const [error, setError] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const autoAdvanced = useRef(false);
+  const [attempt, setAttempt] = useState(0);
   const start = addDays(today, page * 7);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refetch per page / service / staff / refresh
@@ -470,12 +471,12 @@ export function useWeekSlots(
           }
         },
         (err) => {
-          if ((err as Error).name !== 'AbortError')
-            setError(err instanceof ApiFailure ? err.message : tb.genericError);
+          if ((err as Error).name === 'AbortError') return;
+          setError(err instanceof ApiFailure && err.code === 'OFFLINE' ? tb.slotsOffline : tb.slotsError);
         },
       );
     return () => ctrl.abort();
-  }, [page, serviceId, staffId, b.slug, refreshKey]);
+  }, [page, serviceId, staffId, b.slug, refreshKey, attempt]);
 
   const dayOptions = Array.from({ length: 7 }, (_, i) => {
     const d: LocalDate = addDays(start, i);
@@ -504,7 +505,38 @@ export function useWeekSlots(
     dayOptions,
     slots: days?.find((d) => d.date === selectedDay)?.slots ?? [],
     anyThisWeek: !!days?.some((d) => d.slots.length > 0),
+    retry: () => setAttempt((n) => n + 1),
   };
+}
+
+const MAX_WEEK_PAGE = 26;
+
+/** Loading failed (with a retry), or nothing free this week (with a way to the next one). */
+export function SlotsNotice({ w }: { w: ReturnType<typeof useWeekSlots> }) {
+  if (w.error)
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-white p-3 text-[15px]"
+      >
+        <span className="font-medium">{w.error}</span>
+        <Button variant="secondary" size="sm" onClick={w.retry}>
+          {tb.retry}
+        </Button>
+      </div>
+    );
+  if (w.days && !w.anyThisWeek)
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-paper p-4 text-[15px] text-muted">
+        <span>{w.page < MAX_WEEK_PAGE ? tb.noSlotsWeek : tb.noSlotsRange}</span>
+        {w.page < MAX_WEEK_PAGE && (
+          <Button variant="secondary" size="sm" onClick={() => w.setPage((p) => p + 1)}>
+            {tb.nextWeek}
+          </Button>
+        )}
+      </div>
+    );
+  return null;
 }
 
 function TimeStep({
@@ -522,8 +554,8 @@ function TimeStep({
   onChange: (ms: number) => void;
   onNext: () => void;
 }) {
-  const { page, setPage, days, error, selectedDay, setSelectedDay, dayOptions, slots, anyThisWeek } =
-    useWeekSlots(b, serviceId, staffId);
+  const w = useWeekSlots(b, serviceId, staffId);
+  const { page, setPage, days, error, selectedDay, setSelectedDay, dayOptions, slots, anyThisWeek } = w;
   const sel = selectedDay ? parseIsoDate(selectedDay) : null;
 
   return (
@@ -535,10 +567,10 @@ function TimeStep({
         onPrev={() => setPage((p) => Math.max(0, p - 1))}
         onNext={() => setPage((p) => p + 1)}
         canPrev={page > 0}
-        canNext={page < 26}
+        canNext={page < MAX_WEEK_PAGE}
         label={tb.chooseDate}
       />
-      {error && <FormError message={error} />}
+      <SlotsNotice w={w} />
       {!days && !error && (
         <div className="grid grid-cols-3 gap-2" role="status" aria-label={tb.loadingSlots}>
           {Array.from({ length: 9 }, (_, i) => (
@@ -546,9 +578,6 @@ function TimeStep({
             <Skeleton key={i} className="h-11 rounded-[var(--radius-control)]" />
           ))}
         </div>
-      )}
-      {days && !anyThisWeek && (
-        <p className="rounded-xl bg-paper p-4 text-[15px] text-muted">{tb.noSlotsDay}</p>
       )}
       {days && anyThisWeek && slots.length > 0 && (
         <>
