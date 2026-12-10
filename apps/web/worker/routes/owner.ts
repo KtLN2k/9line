@@ -362,6 +362,18 @@ owner.get('/:businessId/services', async (c) => {
   return c.json({ services: results.map(mapService) });
 });
 
+/** A service photo must be one of this business's own live images. */
+async function serviceImage(c: Context<AppEnv>, id: string | null | undefined): Promise<string | null> {
+  if (!id) return null;
+  const m = await c.env.DB.prepare(
+    `SELECT id FROM media WHERE id = ?1 AND business_id = ?2 AND deleted_at IS NULL AND kind IN ('gallery', 'cover')`,
+  )
+    .bind(id, bid(c))
+    .first<{ id: string }>();
+  if (!m) throw new ApiError('VALIDATION_FAILED', undefined, { imageMediaId: 'invalid' });
+  return m.id;
+}
+
 owner.post('/:businessId/services', async (c) => {
   requireOwner(c);
   const s = await body(c, ServiceInput);
@@ -371,11 +383,12 @@ owner.post('/:businessId/services', async (c) => {
     .bind(bid(c))
     .first<{ n: number; m: number }>();
   if ((count?.n ?? 0) >= 100) throw new ApiError('BUSINESS_RULE');
+  const image = await serviceImage(c, s.imageMediaId);
   const id = newId();
   const now = Date.now();
   await c.env.DB.prepare(
-    `INSERT INTO services (id, business_id, name, description, duration_minutes, buffer_after_minutes, price_agorot, price_is_from, is_active, sort_order, created_at, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)`,
+    `INSERT INTO services (id, business_id, name, description, duration_minutes, buffer_after_minutes, price_agorot, price_is_from, is_active, sort_order, created_at, updated_at, image_media_id)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12)`,
   )
     .bind(
       id,
@@ -389,6 +402,7 @@ owner.post('/:businessId/services', async (c) => {
       s.isActive ? 1 : 0,
       (count?.m ?? 0) + 1,
       now,
+      image,
     )
     .run();
   return c.json({ id }, 201);
@@ -397,9 +411,12 @@ owner.post('/:businessId/services', async (c) => {
 owner.patch('/:businessId/services/:serviceId', async (c) => {
   requireOwner(c);
   const s = await body(c, ServiceInput);
+  const keepImage = s.imageMediaId === undefined;
+  const image = keepImage ? null : await serviceImage(c, s.imageMediaId);
   const r = await c.env.DB.prepare(
     `UPDATE services SET name = ?3, description = ?4, duration_minutes = ?5, buffer_after_minutes = ?6, price_agorot = ?7, price_is_from = ?8,
-            is_active = ?9, updated_at = ?10 WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL`,
+            is_active = ?9, updated_at = ?10, image_media_id = CASE WHEN ?11 = 1 THEN image_media_id ELSE ?12 END
+      WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL`,
   )
     .bind(
       c.req.param('serviceId'),
@@ -412,6 +429,8 @@ owner.patch('/:businessId/services/:serviceId', async (c) => {
       s.priceIsFrom ? 1 : 0,
       s.isActive ? 1 : 0,
       Date.now(),
+      keepImage ? 1 : 0,
+      image,
     )
     .run();
   if (!r.meta.changes) throw new ApiError('NOT_FOUND');

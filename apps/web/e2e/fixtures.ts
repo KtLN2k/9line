@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test as base, expect, type Page } from '@playwright/test';
 
 /**
@@ -93,4 +94,78 @@ export function uniquePhone(prefix = '052') {
 export function uniqueIp() {
   const n = () => Math.floor(Math.random() * 254) + 1;
   return `10.${n()}.${n()}.${n()}`;
+}
+
+/**
+ * A published nail studio with photos and service images, shaped like the design reference.
+ * The photos in e2e/assets are cropped from the owner-provided reference mockup and are used
+ * only to seed test and screenshot data; they are not part of the app.
+ */
+export async function createStudio(page: Page) {
+  const req = page.context().request;
+  const headers = { origin: ORIGIN };
+  const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const ok = async (r: Awaited<ReturnType<typeof req.post>>): Promise<Record<string, unknown>> => {
+    expect(r.ok(), `${r.url()} → ${r.status()} ${await r.text()}`).toBeTruthy();
+    return (await r.json()) as Record<string, unknown>;
+  };
+  await ok(
+    await req.post('/api/v1/auth/register', {
+      headers,
+      data: { name: 'בעלת סטודיו', email: `studio-${tag}@example.com`, password: 'e2e-password-123' },
+    }),
+  );
+  const { id } = await ok(
+    await req.post('/api/v1/biz', {
+      headers,
+      data: {
+        name: 'MILA סטודיו לציפורניים',
+        category: 'nails',
+        city: 'תל אביב',
+        address: 'דיזנגוף 100',
+        description: 'סטודיו בוטיק לציפורניים בתל אביב, עם דגש על תוצאה מדויקת, בריאה ומוקפדת.',
+        phone: '03-7635290',
+        whatsapp: '050-7635290',
+      },
+    }),
+  );
+  const assets = new URL('./assets/', import.meta.url);
+  const upload = async (file: string, kind: 'cover' | 'gallery', alt: string, w: number, h: number) => {
+    const body = readFileSync(new URL(file, assets));
+    const qs = new URLSearchParams({ kind, alt, w: String(w), h: String(h) });
+    const r = await ok(
+      await req.post(`/api/v1/biz/${id}/media?${qs}`, {
+        headers: { ...headers, 'content-type': 'image/webp' },
+        data: body,
+      }),
+    );
+    return r.id as string;
+  };
+  await upload('studio.webp', 'cover', 'הסטודיו: שולחנות עבודה ומדף לקים', 900, 290);
+  await upload('hands.webp', 'gallery', 'טיפול מניקור', 388, 146);
+  await upload('polish.webp', 'gallery', 'בקבוקי לק בגוונים חמים', 388, 128);
+  const services = [
+    { name: 'לק ג׳ל', durationMinutes: 45, priceAgorot: 12000, file: 'svc-gel.webp' },
+    { name: 'מניקור', durationMinutes: 30, priceAgorot: 8000, file: 'svc-manicure.webp' },
+    { name: 'מבנה אנטומי', durationMinutes: 75, priceAgorot: 16000, file: 'svc-builder.webp' },
+  ];
+  for (const s of services) {
+    const imageMediaId = await upload(s.file, 'gallery', s.name, 202, 138);
+    await ok(
+      await req.post(`/api/v1/biz/${id}/services`, {
+        headers,
+        data: { name: s.name, durationMinutes: s.durationMinutes, priceAgorot: s.priceAgorot, imageMediaId },
+      }),
+    );
+  }
+  const hours = [
+    ...[0, 1, 2, 3, 4].map((weekday) => ({ weekday, startMinute: 600, endMinute: 1200 })),
+    { weekday: 5, startMinute: 600, endMinute: 960 },
+  ];
+  await ok(await req.put(`/api/v1/biz/${id}/hours`, { headers, data: { hours } }));
+  for (const step of [1, 2, 3, 4])
+    await ok(await req.post(`/api/v1/biz/${id}/onboarding-step`, { headers, data: { step } }));
+  const slug = `mila-${tag}`;
+  await ok(await req.post(`/api/v1/biz/${id}/publish`, { headers, data: { slug } }));
+  return { businessId: id as string, slug };
 }

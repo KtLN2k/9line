@@ -32,6 +32,8 @@ export const PublicService = z.object({
   priceAgorot: z.number().int().min(0),
   /** True when price is "starting from". */
   priceIsFrom: z.boolean(),
+  /** Optional photo, one of the business's own uploaded images. */
+  image: z.object({ id: z.string(), alt: z.string() }).nullable().default(null),
 });
 export type PublicService = z.infer<typeof PublicService>;
 

@@ -11,3 +11,9 @@ Every image, font and icon set shipped by 9line, with its source and licence.
 
 ## Hero photo
 Original AI-generated editorial barber photograph, created for 9line on 2026-12-10. No third-party stock source. Optimized WebP (1200×751, 56 KB), `apps/web/public/images/hero/barber.webp`. Configured in `apps/web/src/content/hero.ts`.
+
+## Test and screenshot photos (not shipped)
+`apps/web/e2e/assets/*.webp` are crops of the owner-provided design reference for the public business page
+(the "MILA" nail-studio mockup). They are used only by the e2e fixture `createStudio` to seed a local test business
+for automated tests and `docs/screenshots/business-studio-*`. They are not part of the app bundle and are never
+served to real users. Real businesses show only photos their owners upload.

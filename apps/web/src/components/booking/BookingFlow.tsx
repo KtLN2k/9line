@@ -11,7 +11,7 @@ import {
   weekdayOf,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarPlus, Check, ChevronRight, Copy, Download, Link2 } from 'lucide-react';
+import { CalendarPlus, Check, ChevronLeft, Copy, Download, Link2 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiFailure, api } from '../../lib/api';
@@ -65,17 +65,30 @@ export function calendarLinks(b: PublicBusiness, c: Created['booking'], manageUr
 export function BookingFlow({
   business: b,
   initialServiceId,
+  initialStaffId = null,
+  initialStartsAt = null,
   onStepChange,
 }: {
   business: PublicBusiness;
   initialServiceId?: string | null;
+  /** Set together with initialStartsAt when the time was already chosen on the page. */
+  initialStaffId?: string | null;
+  initialStartsAt?: number | null;
   onStepChange?: (s: Step) => void;
 }) {
   const multiStaff = b.staff.length > 1;
-  const [step, setStepState] = useState<Step>(initialServiceId ? (multiStaff ? 'staff' : 'time') : 'service');
+  const [step, setStepState] = useState<Step>(
+    initialServiceId && initialStartsAt
+      ? 'details'
+      : initialServiceId
+        ? multiStaff
+          ? 'staff'
+          : 'time'
+        : 'service',
+  );
   const [serviceId, setServiceId] = useState<string | null>(initialServiceId ?? null);
-  const [staffId, setStaffId] = useState<string | null>(null);
-  const [startsAt, setStartsAt] = useState<number | null>(null);
+  const [staffId, setStaffId] = useState<string | null>(initialStaffId);
+  const [startsAt, setStartsAt] = useState<number | null>(initialStartsAt);
   const [details, setDetails] = useState({ name: '', phone: '', email: '', note: '', consent: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -191,7 +204,7 @@ export function BookingFlow({
               className="press -ms-2 flex size-10 items-center justify-center rounded-full hover:bg-ink/5"
               aria-label={tb.back}
             >
-              <ChevronRight className="icon-dir size-5" aria-hidden />
+              <ChevronLeft className="icon-dir size-5" aria-hidden />
             </button>
           )}
           <div className="flex flex-1 gap-1" aria-hidden>
@@ -412,21 +425,13 @@ export function BookingFlow({
   );
 }
 
-function TimeStep({
-  business: b,
-  serviceId,
-  staffId,
-  value,
-  onChange,
-  onNext,
-}: {
-  business: PublicBusiness;
-  serviceId: string;
-  staffId: string | null;
-  value: number | null;
-  onChange: (ms: number) => void;
-  onNext: () => void;
-}) {
+/** One week of availability at a time, with the selected day kept across pages and refreshes. */
+export function useWeekSlots(
+  b: PublicBusiness,
+  serviceId: string | null,
+  staffId: string | null,
+  refreshKey = 0,
+) {
   const today = getZonedParts(Date.now(), b.timezone);
   const todayIso = toIsoDate(today);
   const [page, setPage] = useState(0);
@@ -436,8 +441,9 @@ function TimeStep({
   const autoAdvanced = useRef(false);
   const start = addDays(today, page * 7);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch per page / service / staff
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch per page / service / staff / refresh
   useEffect(() => {
+    if (!serviceId) return;
     const ctrl = new AbortController();
     setDays(null);
     setError(null);
@@ -468,7 +474,7 @@ function TimeStep({
       },
     );
     return () => ctrl.abort();
-  }, [page, serviceId, staffId, b.slug]);
+  }, [page, serviceId, staffId, b.slug, refreshKey]);
 
   const dayOptions = Array.from({ length: 7 }, (_, i) => {
     const d: LocalDate = addDays(start, i);
@@ -480,13 +486,43 @@ function TimeStep({
       key: iso,
       weekday: iso === todayIso ? tb.today : wd,
       date: `${d.day}.${d.month}`,
+      day: d.day,
       available,
       isToday: iso === todayIso,
       ariaLabel: `${he.weekdays[weekdayOf(d)]} ${d.day}.${d.month}${available ? '' : ` — ${tb.dayUnavailable}`}`,
     };
   });
-  const slots = days?.find((d) => d.date === selectedDay)?.slots ?? [];
-  const anyThisWeek = days?.some((d) => d.slots.length > 0);
+  return {
+    page,
+    setPage,
+    start,
+    days,
+    error,
+    selectedDay,
+    setSelectedDay,
+    dayOptions,
+    slots: days?.find((d) => d.date === selectedDay)?.slots ?? [],
+    anyThisWeek: !!days?.some((d) => d.slots.length > 0),
+  };
+}
+
+function TimeStep({
+  business: b,
+  serviceId,
+  staffId,
+  value,
+  onChange,
+  onNext,
+}: {
+  business: PublicBusiness;
+  serviceId: string;
+  staffId: string | null;
+  value: number | null;
+  onChange: (ms: number) => void;
+  onNext: () => void;
+}) {
+  const { page, setPage, days, error, selectedDay, setSelectedDay, dayOptions, slots, anyThisWeek } =
+    useWeekSlots(b, serviceId, staffId);
   const sel = selectedDay ? parseIsoDate(selectedDay) : null;
 
   return (

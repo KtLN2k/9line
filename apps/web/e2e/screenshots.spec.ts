@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { addDays, getZonedParts, toIsoDate } from '@9line/shared';
 import { expect, type Page, test } from '@playwright/test';
-import { createOwner, ORIGIN, uniquePhone } from './fixtures';
+import { createOwner, createStudio, ORIGIN, uniquePhone } from './fixtures';
 
 /**
  * Visual record for PR review (run with `pnpm screenshots`). Skipped in normal test runs.
@@ -124,32 +124,66 @@ for (const { w, h, mobile } of widths.filter((x) => [390, 1440].includes(x.w))) 
       await settle(page);
       await page.screenshot({ path: `${OUT}${p.name}-${w}.png`, fullPage: p.name !== 'app-calendar' });
     }
-    // Public page of the new business + the booking flow, as a signed-out customer.
-    const guest = await context(browser, w, h, mobile);
-    const g = await guest.newPage();
-    await g.goto(`/b/${slug}`);
-    await settle(g);
-    await g.screenshot({ path: `${OUT}business-live-${w}.png`, fullPage: true });
-    await g.getByRole('button', { name: 'קביעת תור', exact: true }).locator('visible=true').first().click();
-    const d = g.getByRole('dialog');
-    await d.getByRole('button', { name: /תספורת/ }).click();
-    const slot = d
-      .locator('fieldset button[aria-pressed]')
-      .filter({ hasText: /^\d\d:\d\d$/ })
-      .nth(2);
-    await slot.waitFor();
-    await slot.click();
-    await g.screenshot({ path: `${OUT}booking-time-${w}.png` });
-    await d.getByRole('button', { name: /^המשך ·/ }).click();
-    await d.getByLabel('שם מלא').fill('לקוח לדוגמה');
+    await ctx.close();
+  });
+}
+
+/** A business page with photos and service images, shaped like the design reference. */
+for (const { w, h, mobile } of widths) {
+  test(`business-studio @ ${w}`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one project is enough');
+    mkdirSync(OUT, { recursive: true });
+    const ctx = await context(browser, w, h, mobile);
+    const page = await ctx.newPage();
+    const { slug } = await createStudio(page);
+    await ctx.clearCookies();
+    await page.goto(`/b/${slug}`);
+    await settle(page);
+    // Phones: the first screen, as in the reference (the booking bar is fixed to the viewport).
+    await page.screenshot({ path: `${OUT}business-studio-${w}.png`, fullPage: w >= 1024 });
+    if (w < 1024) await page.screenshot({ path: `${OUT}business-studio-${w}-full.png`, fullPage: true });
+    await ctx.close();
+  });
+}
+
+/** The customer booking flow on the studio page, signed out. */
+for (const { w, h, mobile } of widths.filter((x) => [390, 1440].includes(x.w))) {
+  test(`booking flow @ ${w}`, async ({ browser }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one project is enough');
+    mkdirSync(OUT, { recursive: true });
+    const ctx = await context(browser, w, h, mobile);
+    const page = await ctx.newPage();
+    const { slug } = await createStudio(page);
+    await ctx.clearCookies();
+    await page.goto(`/b/${slug}`);
+    await settle(page);
+    const d = page.getByRole('dialog');
+    const slotIn = (scope: import('@playwright/test').Locator) =>
+      scope
+        .locator('fieldset button[aria-pressed]')
+        .filter({ hasText: /^\d\d:\d\d$/ })
+        .nth(2);
+    if (mobile) {
+      await page.getByRole('button', { name: 'בחירת מועד' }).click();
+      await slotIn(d).click();
+      await page.screenshot({ path: `${OUT}booking-time-${w}.png` });
+      await d.getByRole('button', { name: /^המשך ·/ }).click();
+    } else {
+      const card = page.locator('#booking');
+      await slotIn(card).click();
+      await card.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${OUT}booking-time-${w}.png` });
+      await card.getByRole('button', { name: 'המשך לפרטים' }).click();
+    }
+    await d.getByLabel('שם מלא').fill('לקוחה לדוגמה');
     await d.getByLabel('טלפון נייד').fill(uniquePhone('053').input);
     await d.getByRole('checkbox').check();
+    await page.screenshot({ path: `${OUT}booking-details-${w}.png` });
     await d.getByRole('button', { name: 'המשך' }).click();
-    await g.screenshot({ path: `${OUT}booking-summary-${w}.png` });
+    await page.screenshot({ path: `${OUT}booking-summary-${w}.png` });
     await d.getByRole('button', { name: 'אישור וקביעת התור' }).click();
     await d.getByText('מספר אישור').waitFor();
-    await g.screenshot({ path: `${OUT}booking-success-${w}.png` });
-    await guest.close();
+    await page.screenshot({ path: `${OUT}booking-success-${w}.png` });
     await ctx.close();
   });
 }

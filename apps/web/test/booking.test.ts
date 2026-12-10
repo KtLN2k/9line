@@ -415,3 +415,43 @@ describe('reschedule safety', () => {
     expect(foreign.status).toBe(404);
   });
 });
+
+describe('service photos', () => {
+  it('uses only the business’s own live photos and shows them on the public page', async () => {
+    const a = await setupBusiness('photos-a');
+    const b = await setupBusiness('photos-b');
+    const insert = (id: string, businessId: string) =>
+      env.DB.prepare(
+        `INSERT INTO media (id, business_id, kind, r2_key, mime_type, byte_size, alt_he, created_at)
+         VALUES (?1, ?2, 'gallery', ?3, 'image/webp', 10, 'תמונה', ?4)`,
+      )
+        .bind(id, businessId, `d1:${id}`, Date.now())
+        .run();
+    await insert('media-own-a', a.businessId);
+    await insert('media-of-b', b.businessId);
+    const svc = (imageMediaId: string | null | undefined) =>
+      a.client.patch(`/api/v1/biz/${a.businessId}/services/${a.serviceId}`, {
+        name: 'תספורת',
+        durationMinutes: 60,
+        priceAgorot: 8000,
+        ...(imageMediaId === undefined ? {} : { imageMediaId }),
+      });
+    expect((await svc('media-of-b')).status).toBe(400);
+    expect((await svc('media-own-a')).status).toBe(200);
+    // Omitting the field keeps the photo (e.g. pausing a service).
+    expect((await svc(undefined)).status).toBe(200);
+    const page = async () =>
+      (
+        (await (await new Client().get(`/api/v1/public/businesses/${a.slug}`)).json()) as {
+          business: { services: { image: { id: string } | null }[] };
+        }
+      ).business.services[0]?.image;
+    expect(await page()).toMatchObject({ id: 'media-own-a' });
+    // A deleted photo disappears from the service.
+    await env.DB.prepare('UPDATE media SET deleted_at = ?2 WHERE id = ?1')
+      .bind('media-own-a', Date.now())
+      .run();
+    expect(await page()).toBeNull();
+    expect((await svc(null)).status).toBe(200);
+  });
+});

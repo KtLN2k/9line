@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { createOwner, expect, test } from './fixtures';
+import type { Locator } from '@playwright/test';
+import { createOwner, createStudio, expect, test } from './fixtures';
 
 const pages = [
   '/',
@@ -56,18 +57,24 @@ test('axe: signed-in owner screens have no WCAG A/AA violations', async ({ page 
   }
 });
 
-test('axe: booking dialog steps have no WCAG A/AA violations', async ({ page }) => {
-  const { slug } = await createOwner(page);
+test('axe: business page with photos and the booking dialog have no WCAG A/AA violations', async ({
+  page,
+  isMobile,
+}) => {
+  const { slug } = await createStudio(page);
   await page.context().clearCookies();
   await page.goto(`/b/${slug}`);
-  await page.getByRole('button', { name: 'קביעת תור', exact: true }).locator('visible=true').first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: /תספורת/ }).click();
-  await dialog
-    .locator('fieldset button[aria-pressed]')
-    .filter({ hasText: /^\d\d:\d\d$/ })
-    .first()
-    .waitFor();
+  const slots = (scope: Locator) =>
+    scope.locator('fieldset button[aria-pressed]').filter({ hasText: /^\d\d:\d\d$/ });
+  if (isMobile) {
+    await page.getByRole('button', { name: 'בחירת מועד' }).click();
+    await slots(page.getByRole('dialog')).first().waitFor();
+  } else {
+    await slots(page.locator('#booking')).first().click();
+    expect(await axe(page)).toEqual([]);
+    await page.getByRole('button', { name: 'המשך לפרטים' }).click();
+    await page.getByRole('dialog').getByLabel('שם מלא').waitFor();
+  }
   expect(await axe(page)).toEqual([]);
 });
 

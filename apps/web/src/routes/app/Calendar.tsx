@@ -229,7 +229,7 @@ export function CalendarPage() {
             onClick={() => step(-1)}
             className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5"
           >
-            <ChevronRight className="icon-dir size-5" aria-hidden />
+            <ChevronLeft className="icon-dir size-5" aria-hidden />
           </button>
           <button
             type="button"
@@ -237,7 +237,7 @@ export function CalendarPage() {
             onClick={() => step(1)}
             className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5"
           >
-            <ChevronLeft className="icon-dir size-5" aria-hidden />
+            <ChevronRight className="icon-dir size-5" aria-hidden />
           </button>
           <Button variant="secondary" size="sm" onClick={() => go({ date: today })}>
             {he.app.goToday}

@@ -99,6 +99,8 @@ export const ServiceInput = z.object({
   priceAgorot: z.number().int().min(0).max(10_000_000),
   priceIsFrom: z.boolean().default(false),
   isActive: z.boolean().default(true),
+  /** A photo the business already uploaded (gallery or cover). Omit to keep, null to remove. */
+  imageMediaId: z.string().max(64).nullable().optional(),
 });
 export type ServiceInput = z.infer<typeof ServiceInput>;
 

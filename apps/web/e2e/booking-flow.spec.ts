@@ -69,9 +69,11 @@ test.describe('end-to-end: owner sets up, customer books, owner sees it', () => 
     const c = await customer.newPage();
     await c.goto(`/b/${slug}`);
     await expect(c.getByRole('heading', { level: 1, name: 'המספרה של דנה' })).toBeVisible();
-    await c.getByRole('button', { name: 'קביעת תור', exact: true }).last().click();
+    // Mobile: pick the service on the page, then the sticky bar opens date & time.
+    await c.locator('label').filter({ hasText: 'תספורת גברים' }).click();
+    await expect(c.getByText(/תספורת גברים\s*·/)).toBeVisible();
+    await c.getByRole('button', { name: 'בחירת מועד' }).click();
     const flow = c.getByRole('dialog');
-    await flow.getByRole('button', { name: /תספורת גברים/ }).click();
     const slot = flow
       .locator('fieldset button[aria-pressed]')
       .filter({ hasText: /^\d\d:\d\d$/ })
@@ -124,15 +126,15 @@ test('double booking: the second customer for the same slot is told and keeps th
     });
     const p = await ctx.newPage();
     await p.goto(`/b/${slug}`);
-    await p.getByRole('button', { name: 'קביעת תור', exact: true }).locator('visible=true').first().click();
-    const d = p.getByRole('dialog');
-    await d.getByRole('button', { name: /תספורת/ }).click();
-    const slot = d
+    // Desktop: date and time are picked in the card beside the services.
+    const card = p.locator('#booking');
+    const slot = card
       .locator('fieldset button[aria-pressed]')
       .filter({ hasText: /^\d\d:\d\d$/ })
       .nth(3);
     await slot.click();
-    await d.getByRole('button', { name: /^המשך ·/ }).click();
+    await card.getByRole('button', { name: 'המשך לפרטים' }).click();
+    const d = p.getByRole('dialog');
     await d.getByLabel('שם מלא').fill(`לקוח ${ip}`);
     await d.getByLabel('טלפון נייד').fill(uniquePhone().input);
     await d.getByRole('checkbox').check();

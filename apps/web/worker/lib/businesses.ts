@@ -64,7 +64,7 @@ export async function getPublishedBusiness(
   const [services, hours, media, staff] = await db.batch<Record<string, string | number | null>>([
     db
       .prepare(
-        `SELECT id, name, description, duration_minutes, price_agorot, price_is_from
+        `SELECT id, name, description, duration_minutes, price_agorot, price_is_from, image_media_id
            FROM services
           WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL
           ORDER BY sort_order, name`,
@@ -137,6 +137,7 @@ export async function getPublishedBusiness(
         duration_minutes: number;
         price_agorot: number;
         price_is_from: number;
+        image_media_id: string | null;
       }[]
     ).map((s) => ({
       id: s.id,
@@ -145,6 +146,7 @@ export async function getPublishedBusiness(
       durationMinutes: s.duration_minutes,
       priceAgorot: s.price_agorot,
       priceIsFrom: s.price_is_from === 1,
+      image: pick(s.image_media_id),
     })),
     hours: ((hours?.results ?? []) as { weekday: number; start_minute: number; end_minute: number }[]).map(
       (h) => ({

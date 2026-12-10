@@ -316,3 +316,18 @@
     transform: scale(1);
   }
 }
+
+/* Selecting a day or time: a short, quiet confirmation. */
+@keyframes pick {
+  from {
+    transform: scale(0.96);
+  }
+  to {
+    transform: none;
+  }
+}
+@layer components {
+  .pick-in {
+    animation: pick var(--duration-fast) var(--ease-out);
+  }
+}

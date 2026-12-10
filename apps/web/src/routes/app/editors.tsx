@@ -8,7 +8,7 @@ import {
   ServiceInput,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { ArrowDown, ArrowUp, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import {
   Button,
@@ -209,7 +209,7 @@ function UploadButton({
   bundle: BusinessBundle;
   kind: OwnerMedia['kind'];
   label: string;
-  onDone: () => void;
+  onDone: (id: string) => void;
   defaultAlt: string;
 }) {
   const toast = useToast();
@@ -222,9 +222,13 @@ function UploadButton({
     try {
       const { blob, w, h } = await prepareImage(file, kind);
       const qs = new URLSearchParams({ kind, alt: defaultAlt, w: String(w), h: String(h) });
-      await api(bizPath(bundle, `/media?${qs}`), { method: 'POST', body: blob, contentType: blob.type });
+      const r = await api<{ id: string }>(bizPath(bundle, `/media?${qs}`), {
+        method: 'POST',
+        body: blob,
+        contentType: blob.type,
+      });
       toast('התמונה עלתה');
-      onDone();
+      onDone(r.id);
     } catch (err) {
       const code = (err as Error).message;
       setError(
@@ -376,9 +380,78 @@ export interface OwnerService {
   priceIsFrom: boolean;
   isActive: boolean;
   sortOrder: number;
+  imageMediaId: string | null;
 }
 
 const ts = he.services;
+
+/** Pick a service photo from the business's own photos, or upload a new one to the gallery. */
+function ServiceImagePicker({
+  bundle,
+  value,
+  onChange,
+  serviceName,
+}: {
+  bundle: BusinessBundle;
+  value: string | null;
+  onChange: (id: string | null) => void;
+  serviceName: string;
+}) {
+  const [uploaded, setUploaded] = useState<string[]>([]);
+  const photos = [
+    ...bundle.media.filter((m) => m.kind === 'cover' || m.kind === 'gallery').map((m) => m.id),
+    ...uploaded,
+  ].filter((id, i, all) => all.indexOf(id) === i);
+  const option = (selected: boolean) =>
+    `press relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 transition-colors duration-[var(--duration-fast)] ${
+      selected ? 'border-accent' : 'border-line hover:border-ink/40'
+    }`;
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-[15px] font-bold">
+        תמונת השירות <span className="font-normal text-muted">(רשות)</span>
+      </legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={value === null}
+          onClick={() => onChange(null)}
+          className={`${option(value === null)} bg-paper text-[12px] font-bold text-muted`}
+        >
+          ללא
+        </button>
+        {photos.map((id, i) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={value === id}
+            aria-label={`תמונה ${i + 1}`}
+            onClick={() => onChange(id)}
+            className={option(value === id)}
+          >
+            <img src={mediaUrl(id)} alt="" className="size-full object-cover" loading="lazy" />
+            {value === id && (
+              <span className="absolute end-1 top-1 flex size-5 items-center justify-center rounded-full bg-accent">
+                <Check className="size-3.5 text-ink" strokeWidth={3} aria-hidden />
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      <UploadButton
+        bundle={bundle}
+        kind="gallery"
+        label="העלאת תמונה חדשה"
+        defaultAlt={serviceName || 'תמונת שירות'}
+        onDone={(id) => {
+          setUploaded((u) => [...u, id]);
+          onChange(id);
+        }}
+      />
+      <p className="text-[13px] text-muted">תמונה חדשה נשמרת גם בגלריה של העסק.</p>
+    </fieldset>
+  );
+}
 
 function ServiceDialog({
   bundle,
@@ -402,6 +475,7 @@ function ServiceDialog({
     duration: String(service?.durationMinutes ?? 30),
     buffer: String(service?.bufferAfterMinutes ?? 0),
     isActive: service?.isActive ?? true,
+    imageMediaId: service?.imageMediaId ?? null,
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -418,6 +492,7 @@ function ServiceDialog({
       durationMinutes: Number(v.duration),
       bufferAfterMinutes: Number(v.buffer || 0),
       isActive: v.isActive,
+      imageMediaId: v.imageMediaId,
     });
     if (!parsed.success) {
       const f = fieldErrors(parsed.error);
@@ -539,6 +614,12 @@ function ServiceDialog({
             </Select>
           )}
         </Field>
+        <ServiceImagePicker
+          bundle={bundle}
+          value={v.imageMediaId}
+          onChange={(imageMediaId) => setV({ ...v, imageMediaId })}
+          serviceName={v.name}
+        />
         <Toggle
           checked={v.priceIsFrom}
           onChange={(x) => setV({ ...v, priceIsFrom: x })}

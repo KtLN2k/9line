@@ -1,0 +1,157 @@
+import { addDays, formatPrice, type PublicBusiness, type PublicService } from '@9line/shared';
+import { he } from '@9line/shared/i18n';
+import { ArrowRight, CalendarDays } from 'lucide-react';
+import { useState } from 'react';
+import { fmtTime } from '../../lib/format';
+import { useWeekSlots } from '../booking/BookingFlow';
+import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
+import { Button, FormError, Skeleton } from '../ui';
+
+const tb = he.booking;
+
+function monthCaption(start: { year: number; month: number; day: number }) {
+  const end = addDays(start, 6);
+  const fmt = (d: { year: number; month: number }, withYear: boolean) =>
+    new Intl.DateTimeFormat('he-IL', {
+      month: 'long',
+      ...(withYear ? { year: 'numeric' } : {}),
+      timeZone: 'UTC',
+    }).format(Date.UTC(d.year, d.month - 1, 1));
+  if (end.month === start.month) return fmt(start, true);
+  return start.year === end.year
+    ? `${fmt(start, false)}–${fmt(end, true)}`
+    : `${fmt(start, true)} – ${fmt(end, true)}`;
+}
+
+/**
+ * Desktop booking card next to the services: date and time are chosen right on the page;
+ * the details and confirmation steps then open in the booking dialog.
+ */
+export function InlineSchedule({
+  business: b,
+  service,
+  refreshKey,
+  onContinue,
+}: {
+  business: PublicBusiness;
+  service: PublicService;
+  refreshKey: number;
+  onContinue: (pick: { startsAt: number; staffId: string | null }) => void;
+}) {
+  const multiStaff = b.staff.length > 1;
+  const [staffId, setStaffId] = useState<string | null>(null);
+  const [value, setValue] = useState<number | null>(null);
+  const w = useWeekSlots(b, service.id, staffId, refreshKey);
+  // A new service or staff choice invalidates the chosen time.
+  const [forKey, setForKey] = useState(`${service.id}:${staffId}:${refreshKey}`);
+  const key = `${service.id}:${staffId}:${refreshKey}`;
+  if (key !== forKey) {
+    setForKey(key);
+    setValue(null);
+  }
+
+  return (
+    <section
+      id="booking"
+      aria-labelledby="schedule-title"
+      className="flex flex-col gap-4 rounded-[20px] bg-paper p-6"
+    >
+      <h2 id="schedule-title" className="flex items-center gap-2.5 text-[1.375rem] font-extrabold">
+        <CalendarDays className="size-6 text-accent" aria-hidden />
+        בחירת מועד
+      </h2>
+
+      {multiStaff && (
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="sr-only">{tb.chooseStaff}</legend>
+          {[{ id: null as string | null, name: tb.anyStaff }, ...b.staff].map((s) => (
+            <button
+              key={s.id ?? 'any'}
+              type="button"
+              aria-pressed={s.id === staffId}
+              onClick={() => setStaffId(s.id)}
+              className={`press min-h-10 rounded-full border px-4 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${
+                s.id === staffId ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink/40'
+              }`}
+            >
+              {s.name}
+            </button>
+          ))}
+        </fieldset>
+      )}
+
+      <DayStrip
+        caption={monthCaption(w.start)}
+        days={w.dayOptions}
+        selected={w.selectedDay}
+        onSelect={w.setSelectedDay}
+        onPrev={() => w.setPage((p) => Math.max(0, p - 1))}
+        onNext={() => w.setPage((p) => p + 1)}
+        canPrev={w.page > 0}
+        canNext={w.page < 26}
+        label={tb.chooseDate}
+      />
+
+      <div className="border-t border-line pt-4">
+        <h3 className="mb-3 text-[15px] font-bold">{tb.chooseTime}</h3>
+        {w.error && <FormError message={w.error} />}
+        {!w.days && !w.error && (
+          <div className="grid grid-cols-3 gap-2" role="status" aria-label={tb.loadingSlots}>
+            {Array.from({ length: 6 }, (_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: placeholders
+              <Skeleton key={i} className="h-11 rounded-[var(--radius-control)]" />
+            ))}
+          </div>
+        )}
+        {w.days && !w.anyThisWeek && <p className="text-[15px] text-muted">{tb.noSlotsDay}</p>}
+        {w.days && w.slots.length > 0 && (
+          <div className="-m-1 max-h-[15.5rem] overflow-y-auto p-1">
+            <TimeSlots
+              label={tb.chooseTime}
+              slots={w.slots.map((s) => ({
+                key: String(s.startsAt),
+                label: fmtTime(s.startsAt, b.timezone),
+              }))}
+              selected={value ? String(value) : null}
+              onSelect={(k) => setValue(Number(k))}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <p className="flex items-baseline justify-between gap-3 text-[16px] font-extrabold">
+          <span className="min-w-0 truncate">
+            {service.name}
+            {value && (
+              <span className="font-medium text-muted">
+                {' · '}
+                <bdi dir="ltr">{fmtTime(value, b.timezone)}</bdi>
+              </span>
+            )}
+          </span>
+          <span className="shrink-0">
+            {service.priceIsFrom && (
+              <span className="text-[13px] font-medium text-muted">{he.business.priceFrom}</span>
+            )}
+            {formatPrice(service.priceAgorot)}
+          </span>
+        </p>
+        <Button
+          variant="dark"
+          size="lg"
+          className="w-full"
+          disabled={!value}
+          onClick={() => {
+            if (!value) return;
+            // With "any staff", the server assigns whoever is free at that time.
+            onContinue({ startsAt: value, staffId });
+          }}
+        >
+          {value ? 'המשך לפרטים' : tb.chooseTime}
+          <ArrowRight className="icon-dir size-5 text-accent" aria-hidden />
+        </Button>
+      </div>
+    </section>
+  );
+}
