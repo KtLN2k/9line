@@ -1,6 +1,6 @@
 import { formatPrice } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Bell, CalendarPlus, Mail, MessageCircle, Phone, Search, Users } from 'lucide-react';
+import { Bell, CalendarPlus, Mail, Search, Users } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
@@ -22,10 +22,11 @@ import { api } from '../../lib/api';
 import { fmtLongDate, fmtPhone, fmtShortDate, fmtTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
+import { useIsNarrow } from '../../lib/useNarrow';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusiness } from './BusinessContext';
 import { BookingDetailDialog, NewBookingDialog } from './bookingDialogs';
-import { describeFailure, PageHeader } from './kit';
+import { ContactButtons, describeFailure, PageHeader } from './kit';
 
 function useDebounced<T>(value: T, ms = 300): T {
   const [v, setV] = useState(value);
@@ -238,7 +239,10 @@ interface CustomerRow {
   email: string | null;
   visits: number;
   lastVisit: number | null;
+  nextVisit: number | null;
 }
+
+type CustomerFilter = 'all' | 'upcoming' | 'recent' | 'inactive';
 
 export function CustomersPage() {
   const { bundle } = useBusiness();
@@ -247,13 +251,15 @@ export function CustomersPage() {
   const tz = bundle.business.timezone;
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<CustomerFilter>('all');
   const dq = useDebounced(q);
   const { data, error, loading, reload } = useLoad(
     (signal) =>
-      api<{ customers: CustomerRow[] }>(bizPath(bundle, `/customers?q=${encodeURIComponent(dq)}`), {
-        signal,
-      }),
-    [dq],
+      api<{ customers: CustomerRow[] }>(
+        bizPath(bundle, `/customers?q=${encodeURIComponent(dq)}&f=${filter}`),
+        { signal },
+      ),
+    [dq, filter],
   );
   const openId = params.get('c');
   const setOpen = (id: string | null) => {
@@ -265,15 +271,33 @@ export function CustomersPage() {
   return (
     <>
       <PageHeader title={tc.title} />
-      <div className="mb-4 flex">
+      <div className="mb-4 flex flex-col gap-3">
         <SearchBox value={q} onChange={setQ} label="חיפוש לפי שם, טלפון או אימייל" />
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="sr-only">{tc.filterLabel}</legend>
+          {(Object.keys(tc.filters) as CustomerFilter[]).map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              className={`press min-h-10 rounded-full border px-4 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${
+                filter === f
+                  ? 'border-ink bg-ink text-white'
+                  : 'border-line bg-white text-ink/80 hover:border-ink/40'
+              }`}
+            >
+              {tc.filters[f]}
+            </button>
+          ))}
+        </fieldset>
       </div>
       {error && <ErrorState message={error.message} onRetry={reload} />}
       {loading && !data && <Skeleton className="h-64 w-full rounded-[var(--radius-card)]" />}
       {data && data.customers.length === 0 && (
         <EmptyState
-          title={dq ? 'לא נמצאו לקוחות' : tc.empty}
-          body={dq ? undefined : tc.emptyBody}
+          title={dq || filter !== 'all' ? 'לא נמצאו לקוחות' : tc.empty}
+          body={dq || filter !== 'all' ? undefined : tc.emptyBody}
           icon={<Users className="size-6" aria-hidden />}
         />
       )}
@@ -296,15 +320,23 @@ export function CustomersPage() {
                   <span className="block truncate font-bold">{c.name}</span>
                   {c.phone && <Ltr className="block text-[13px] text-muted">{fmtPhone(c.phone)}</Ltr>}
                 </span>
-                <span className="text-[13px] text-muted">
-                  {tc.visits(c.visits)}
-                  {c.lastVisit && ` · ${tc.lastVisit} ${fmtShortDate(c.lastVisit, tz)}`}
+                <span className="flex flex-col items-end gap-0.5 text-[13px] text-muted max-sm:w-full max-sm:flex-row max-sm:flex-wrap max-sm:gap-x-2 max-sm:ps-14">
+                  {c.nextVisit && (
+                    <span className="font-bold text-ink">
+                      {tc.nextVisit}: {fmtShortDate(c.nextVisit, tz)} <Ltr>{fmtTime(c.nextVisit, tz)}</Ltr>
+                    </span>
+                  )}
+                  <span>
+                    {tc.visits(c.visits)}
+                    {c.lastVisit && ` · ${tc.lastVisit} ${fmtShortDate(c.lastVisit, tz)}`}
+                  </span>
                 </span>
               </button>
             </li>
           ))}
         </ul>
       )}
+      {data && data.customers.length > 0 && <p className="mt-3 text-[13px] text-muted">{tc.dedupe}</p>}
       <CustomerDrawer customerId={openId} onClose={() => setOpen(null)} />
     </>
   );
@@ -328,6 +360,7 @@ function CustomerDrawer({ customerId, onClose }: { customerId: string | null; on
             bookings: {
               id: string;
               startsAt: number;
+              endsAt: number;
               status: BookingStatus;
               serviceName: string;
               priceAgorot: number;
@@ -360,44 +393,77 @@ function CustomerDrawer({ customerId, onClose }: { customerId: string | null; on
       setBusy(false);
     }
   }
-  const wa = c?.phone ? `https://wa.me/${c.phone.replace(/^\+/, '')}` : null;
+  const tc = he.app.customers;
+  const narrow = useIsNarrow();
+  const now = Date.now();
+  const list = data?.bookings ?? [];
+  const next = [...list].reverse().find((b) => b.status === 'confirmed' && b.startsAt >= now);
+  const past = list.filter((b) => b.startsAt < now && (b.status === 'confirmed' || b.status === 'completed'));
+  const last = past[0];
+  const missed = list.filter((b) => b.status === 'canceled' || b.status === 'no_show').length;
   return (
-    <Dialog open={!!customerId} onClose={onClose} title={c?.name ?? he.app.customers.title} variant="drawer">
+    <Dialog
+      open={!!customerId}
+      onClose={onClose}
+      title={c?.name ?? tc.title}
+      variant={narrow ? 'sheet' : 'drawer'}
+    >
       {loading && !c && <Skeleton className="h-48 w-full rounded-xl" />}
       {error && <ErrorState message={error.message} onRetry={reload} />}
       {c && (
         <div className="flex flex-col gap-5">
           <div className="flex flex-wrap gap-2">
-            {c.phone && (
-              <a href={`tel:${c.phone}`} className={buttonClass('secondary', 'sm')}>
-                <Phone className="size-4" aria-hidden />
-                <Ltr>{fmtPhone(c.phone)}</Ltr>
-              </a>
-            )}
-            {wa && (
-              <a
-                href={wa}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonClass('secondary', 'sm')}
-              >
-                <MessageCircle className="size-4" aria-hidden />
-                וואטסאפ
-              </a>
-            )}
+            <ContactButtons phone={c.phone} />
             {c.email && (
-              <a href={`mailto:${c.email}`} className={buttonClass('secondary', 'sm')}>
+              <a href={`mailto:${c.email}`} className={buttonClass('secondary')}>
                 <Mail className="size-4" aria-hidden />
                 אימייל
               </a>
             )}
-            <Button size="sm" variant="dark" onClick={() => setBooking(true)}>
+            <Button variant="dark" onClick={() => setBooking(true)}>
               <CalendarPlus className="size-4" aria-hidden />
               {he.app.newBooking}
             </Button>
           </div>
+          <dl className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-paper p-3">
+              <dt className="text-[13px] text-muted">{tc.nextVisit}</dt>
+              <dd className="font-bold">
+                {next ? (
+                  <button
+                    type="button"
+                    onClick={() => setOpenBooking(next.id)}
+                    className="text-start underline decoration-accent decoration-2 underline-offset-4"
+                  >
+                    {fmtShortDate(next.startsAt, tz)} <Ltr>{fmtTime(next.startsAt, tz)}</Ltr>
+                  </button>
+                ) : (
+                  tc.none
+                )}
+              </dd>
+            </div>
+            <div className="rounded-xl bg-paper p-3">
+              <dt className="text-[13px] text-muted">{tc.lastVisit}</dt>
+              <dd className="font-bold">{last ? fmtShortDate(last.startsAt, tz) : tc.noneYet}</dd>
+            </div>
+            <div className="rounded-xl bg-paper p-3">
+              <dt className="text-[13px] text-muted">{tc.visitsLabel}</dt>
+              <dd className="font-bold tabular-nums">{past.length}</dd>
+            </div>
+            <div className="rounded-xl bg-paper p-3">
+              <dt className="text-[13px] text-muted">{tc.missed}</dt>
+              <dd className="font-bold tabular-nums">{missed}</dd>
+            </div>
+          </dl>
+          {(c.phone || c.email) && (
+            <p className="text-[14px] text-muted">
+              {c.phone && <Ltr>{fmtPhone(c.phone)}</Ltr>}
+              {c.phone && c.email && ' · '}
+              {c.email && <Ltr className="break-all">{c.email}</Ltr>}
+            </p>
+          )}
           <form onSubmit={saveNotes} className="flex flex-col gap-2">
-            <Field label="הערות פנימיות" hint="רק את/ה והצוות רואים את ההערות.">
+            <Field label={tc.notes} hint={tc.notesHint}>
               {({ id, describedBy }) => (
                 <Textarea
                   id={id}
@@ -432,6 +498,7 @@ function CustomerDrawer({ customerId, onClose }: { customerId: string | null; on
                         <span className="block font-bold">{b.serviceName}</span>
                         <span className="block text-[13px] text-muted">
                           {fmtLongDate(b.startsAt, tz)} · <Ltr>{fmtTime(b.startsAt, tz)}</Ltr>
+                          {b.priceAgorot > 0 && ` · ${formatPrice(b.priceAgorot)}`}
                         </span>
                       </span>
                       <StatusBadge status={b.status} />

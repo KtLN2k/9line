@@ -1187,16 +1187,31 @@ owner.get('/:businessId/customers', async (c) => {
   const search = q ? `%${q.replace(/[%_]/g, '')}%` : null;
   const digits = q.replace(/\D/g, '');
   const phoneLike = digits.length >= 3 ? `%${digits.replace(/^0/, '')}%` : null;
+  const filter = z.enum(['all', 'upcoming', 'recent', 'inactive']).catch('all').parse(c.req.query('f'));
+  const now = Date.now();
+  const DAY = 86_400_000;
+  // upcoming: has a confirmed booking ahead · recent: visited in the last 60 days ·
+  // inactive: visited before, but not in 90 days and nothing booked.
   const { results } = await c.env.DB.prepare(
-    `SELECT c.id, c.name, c.phone_e164 AS phone, c.email,
-            (SELECT COUNT(*) FROM bookings b WHERE b.customer_id = c.id AND b.status != 'canceled') AS visits,
-            (SELECT MAX(starts_at) FROM bookings b WHERE b.customer_id = c.id AND b.status != 'canceled' AND b.starts_at < ?4) AS lastVisit
-       FROM customers c
-      WHERE c.business_id = ?1 AND c.deleted_at IS NULL
-        AND (?2 IS NULL OR c.name LIKE ?2 OR (?3 IS NOT NULL AND c.phone_e164 LIKE ?3) OR c.email LIKE ?2)
-      ORDER BY c.name LIMIT 200`,
+    `SELECT * FROM (
+       SELECT c.id, c.name, c.phone_e164 AS phone, c.email,
+              (SELECT COUNT(*) FROM bookings b WHERE b.customer_id = c.id AND b.business_id = c.business_id
+                 AND b.status IN ('confirmed','completed') AND b.starts_at < ?4) AS visits,
+              (SELECT MAX(starts_at) FROM bookings b WHERE b.customer_id = c.id AND b.business_id = c.business_id
+                 AND b.status IN ('confirmed','completed') AND b.starts_at < ?4) AS lastVisit,
+              (SELECT MIN(starts_at) FROM bookings b WHERE b.customer_id = c.id AND b.business_id = c.business_id
+                 AND b.status = 'confirmed' AND b.starts_at >= ?4) AS nextVisit
+         FROM customers c
+        WHERE c.business_id = ?1 AND c.deleted_at IS NULL
+          AND (?2 IS NULL OR c.name LIKE ?2 OR (?3 IS NOT NULL AND c.phone_e164 LIKE ?3) OR c.email LIKE ?2))
+      WHERE ?5 = 'all'
+         OR (?5 = 'upcoming' AND nextVisit IS NOT NULL)
+         OR (?5 = 'recent' AND lastVisit >= ?6)
+         OR (?5 = 'inactive' AND nextVisit IS NULL AND lastVisit IS NOT NULL AND lastVisit < ?7)
+      ORDER BY CASE WHEN ?5 = 'upcoming' THEN nextVisit END, CASE WHEN ?5 IN ('recent','inactive') THEN -lastVisit END, name
+      LIMIT 200`,
   )
-    .bind(bid(c), search, phoneLike, Date.now())
+    .bind(bid(c), search, phoneLike, now, filter, now - 60 * DAY, now - 90 * DAY)
     .all();
   return c.json({ customers: results });
 });
@@ -1207,7 +1222,7 @@ owner.get('/:businessId/customers/:customerId', async (c) => {
       `SELECT id, name, phone_e164 AS phone, email, notes, created_at AS createdAt FROM customers WHERE id = ?1 AND business_id = ?2 AND deleted_at IS NULL`,
     ).bind(c.req.param('customerId'), bid(c)),
     c.env.DB.prepare(
-      `SELECT id, starts_at AS startsAt, status, service_name AS serviceName, price_agorot AS priceAgorot FROM bookings
+      `SELECT id, starts_at AS startsAt, ends_at AS endsAt, status, service_name AS serviceName, price_agorot AS priceAgorot FROM bookings
         WHERE customer_id = ?1 AND business_id = ?2 ORDER BY starts_at DESC LIMIT 100`,
     ).bind(c.req.param('customerId'), bid(c)),
   ]);
