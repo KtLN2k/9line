@@ -14,6 +14,9 @@
   --color-accent: #ff701f;
   --color-accent-hover: #e8600f;
   --color-accent-soft: #ffefe5;
+  /* Text and icons on an accent fill, and accent used as text/icon on white (≥ 3:1). Business pages override these with their own accent. */
+  --color-on-accent: #111111;
+  --color-accent-ink: #b8541b;
   --color-ink: #111111;
   --color-surface-dark: #1a1a1a;
   --color-graphite: #2b2b2b;
@@ -203,6 +206,20 @@
 .toast-in {
   animation: toast-in var(--duration-normal) var(--ease-out) both;
 }
+/* Booking steps: a short slide from the side the step comes from (set by --step-from). */
+.step-in {
+  animation: step-in 220ms var(--ease-out) both;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--step-from, -14px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -233,34 +250,27 @@
   line-height: 1.02;
 }
 .landing-hero-visual {
+  --hero-phone-w: min(76vw, 300px);
   position: relative;
   min-width: 0;
-  height: clamp(300px, 85vw, 450px);
+  display: flex;
+  justify-content: center;
+  padding: 2rem 1rem 2.25rem;
   isolation: isolate;
 }
 .landing-hero-photo {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: -1;
   display: block;
   width: 100%;
-  height: 100%;
+  height: 58%;
   object-fit: cover;
   object-position: center;
 }
 .landing-hero-phone {
-  position: absolute;
-  left: 4%;
-  top: 12%;
-  transform: scale(0.65);
-  transform-origin: top left;
+  position: relative;
   z-index: 2;
-}
-.landing-hero-booking {
-  display: none;
-  position: absolute;
-  left: 35%;
-  bottom: 5%;
-  transform: scale(0.8);
-  transform-origin: bottom left;
-  z-index: 1;
 }
 .landing-benefits {
   position: relative;
@@ -269,12 +279,6 @@
 @media (min-width: 640px) {
   .landing-hero-copy {
     padding-inline: 2.5rem;
-  }
-  .landing-hero-phone {
-    transform: scale(0.82);
-  }
-  .landing-hero-booking {
-    display: block;
   }
 }
 @media (min-width: 1024px) {
@@ -292,28 +296,17 @@
     font-size: clamp(3.4rem, 5.7vw, 6.5rem);
   }
   .landing-hero-visual {
-    height: clamp(430px, 34vw, 560px);
+    --hero-phone-w: clamp(230px, 18.5vw, 300px);
+    justify-content: flex-end;
+    align-items: center;
+    min-height: clamp(600px, 46vw, 760px);
+    padding: 2.5rem 0 2.5rem 7%;
   }
-  .landing-hero-phone {
-    left: 6%;
-    top: 13%;
-    transform: scale(0.93);
-  }
-  .landing-hero-booking {
-    left: 36%;
-    bottom: 7%;
-    transform: scale(0.9);
+  .landing-hero-photo {
+    height: 100%;
   }
   .landing-benefits {
     padding-left: 12%;
-  }
-}
-@media (min-width: 1440px) {
-  .landing-hero-phone {
-    transform: scale(1);
-  }
-  .landing-hero-booking {
-    transform: scale(1);
   }
 }
 
@@ -330,4 +323,95 @@
   .pick-in {
     animation: pick var(--duration-fast) var(--ease-out);
   }
+}
+
+/* ───────────── iPhone mockup (landing page, page editor) ─────────────
+ * Graphite titanium band, thin black bezel, Dynamic Island. Sized by --w; the screen content is
+ * laid out at a real phone width (393px) and scaled to fit. */
+.iphone {
+  --band: calc(var(--w) * 0.013);
+  --bezel: calc(var(--w) * 0.03);
+  position: relative;
+  width: var(--w);
+  padding: var(--band);
+  border-radius: calc(var(--w) * 0.175);
+  background: linear-gradient(145deg, #5a5a5e 0%, #2c2c2f 22%, #3d3d41 50%, #1f1f22 78%, #4a4a4e 100%);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.55),
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 50px 90px -40px rgb(0 0 0 / 0.55),
+    0 24px 40px -24px rgb(0 0 0 / 0.35);
+}
+.iphone-bezel {
+  padding: var(--bezel);
+  border-radius: calc(var(--w) * 0.162);
+  background: #0a0a0a;
+}
+.iphone-screen {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 393 / 852;
+  border-radius: calc(var(--w) * 0.132);
+  background: #fff;
+  /* Keeps the page's fixed booking bar and sheet inside the phone. */
+  transform: translateZ(0);
+}
+.iphone-btn {
+  position: absolute;
+  width: calc(var(--band) + 2px);
+  border-radius: 2px;
+  background: linear-gradient(90deg, #1f1f22, #4a4a4e);
+}
+.iphone-tap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 9999px;
+  background: rgb(17 17 17 / 0.22);
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 0.9),
+    0 6px 16px rgb(0 0 0 / 0.25);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    transform 650ms var(--ease-out),
+    opacity 250ms ease;
+}
+.iphone-tap[data-down] {
+  scale: 0.8;
+  background: rgb(17 17 17 / 0.35);
+}
+
+/* In-frame booking sheet (embedded business page). */
+@keyframes frame-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes frame-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.frame-sheet {
+  animation: frame-sheet-in 320ms var(--ease-out);
+}
+.frame-backdrop {
+  animation: frame-fade-in 240ms ease;
+}
+
+/* Thick orange slash closing a section heading (same mark as business-page headings). */
+.heading-slash {
+  display: inline-block;
+  width: 0.17em;
+  height: 0.78em;
+  margin-inline-start: 0.32em;
+  border-radius: 0.03em;
+  background: var(--color-accent);
+  transform: skewX(-18deg);
+  vertical-align: -0.04em;
 }

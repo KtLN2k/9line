@@ -11,34 +11,21 @@ import {
   weekdayOf,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarPlus, Check, ChevronLeft, Copy, Download, Link2 } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { CalendarPlus, Check, ChevronLeft, Copy, Download, Info, Link2 } from 'lucide-react';
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ApiFailure, api } from '../../lib/api';
+import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
 import { AdSlot } from '../AdSlot';
+import { Heading } from '../business/heading';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
 import { Button, buttonClass, Field, FormError, Input, Ltr, Skeleton, Textarea } from '../ui';
+import { bookingBackend, type CreatedBooking, type DaySlots } from './backend';
 
 const tb = he.booking;
 type Step = 'service' | 'staff' | 'time' | 'details' | 'confirm' | 'success';
 
-interface DaySlots {
-  date: string;
-  slots: { startsAt: number; staffIds: string[] }[];
-}
-interface Created {
-  booking: {
-    id?: string;
-    code: string;
-    startsAt: number;
-    endsAt: number;
-    serviceName: string;
-    priceAgorot: number;
-  };
-  manageToken: string | null;
-  confirmationEmail?: boolean;
-}
+type Created = CreatedBooking;
 
 function newKey(): string {
   return typeof crypto.randomUUID === 'function'
@@ -99,14 +86,17 @@ export function BookingFlow({
   const service = b.services.find((s) => s.id === serviceId) ?? null;
   const staffName = staffId ? b.staff.find((s) => s.id === staffId)?.name : null;
 
+  const forwardRef = useRef(true);
   const setStep = (s: Step) => {
+    const all: Step[] = ['service', 'staff', 'time', 'details', 'confirm', 'success'];
+    forwardRef.current = all.indexOf(s) >= all.indexOf(step);
     setStepState(s);
     onStepChange?.(s);
   };
   // Move focus to the step heading so screen-reader and keyboard users land on the new content.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run on step change only
   useEffect(() => {
-    headingRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: true });
   }, [step]);
 
   const order: Step[] = multiStaff
@@ -124,19 +114,15 @@ export function BookingFlow({
     setBusy(true);
     setFormError(null);
     try {
-      const r = await api<Created>(`/public/businesses/${encodeURIComponent(b.slug)}/bookings`, {
-        method: 'POST',
-        json: {
-          serviceId: service.id,
-          staffId,
-          startsAt,
-          name: details.name,
-          phone: details.phone,
-          email: details.email || null,
-          note: details.note || null,
-          consent: true,
-          idempotencyKey: idem.current,
-        },
+      const r = await bookingBackend(b).create(b, {
+        serviceId: service.id,
+        staffId,
+        startsAt,
+        name: details.name,
+        phone: details.phone,
+        email: details.email || null,
+        note: details.note || null,
+        idempotencyKey: idem.current,
       });
       setCreated(r);
       setStep('success');
@@ -209,218 +195,239 @@ export function BookingFlow({
           )}
           <div className="flex flex-1 gap-1" aria-hidden>
             {order.map((s, i) => (
-              <span key={s} className={`h-1 flex-1 rounded-full ${i <= index ? 'bg-accent' : 'bg-line'}`} />
+              <span
+                key={s}
+                className={`h-1 flex-1 rounded-full transition-colors duration-[var(--duration-normal)] ${i <= index ? 'bg-accent' : 'bg-line'}`}
+              />
             ))}
           </div>
           <span className="text-[13px] font-bold text-muted">{tb.stepOf(index + 1, order.length)}</span>
         </div>
       )}
-      <h2 ref={headingRef} tabIndex={-1} className="text-[1.25rem] font-extrabold outline-none">
-        {heading}
-      </h2>
-      {formError && step !== 'details' && <FormError message={formError} />}
+      {/* Each step slides in from the side it comes from: forward moves leftward in RTL. */}
+      <div
+        key={step}
+        className="step-in flex flex-col gap-4"
+        style={{ '--step-from': forwardRef.current ? '-14px' : '14px' } as CSSProperties}
+      >
+        <Heading
+          level={2}
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-[1.25rem] font-extrabold shadow-none outline-none"
+        >
+          {heading}
+        </Heading>
+        {formError && step !== 'details' && <FormError message={formError} />}
 
-      {step === 'service' && (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="sr-only">{tb.chooseService}</legend>
-          {b.services.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-pressed={s.id === serviceId}
-              onClick={() => {
-                setServiceId(s.id);
-                setStartsAt(null);
-                setStep(multiStaff ? 'staff' : 'time');
-              }}
-              className={`press flex items-start justify-between gap-3 rounded-xl border p-3.5 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${s.id === serviceId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
-            >
-              <span className="min-w-0">
-                <span className="block font-bold">{s.name}</span>
-                <span className="block text-[14px] text-muted">{fmtMinutes(s.durationMinutes)}</span>
-              </span>
-              <span className="shrink-0 font-bold">
-                {s.priceIsFrom && (
-                  <span className="text-[13px] font-medium text-muted">{he.business.priceFrom}</span>
-                )}
-                {formatPrice(s.priceAgorot)}
-              </span>
-            </button>
-          ))}
-        </fieldset>
-      )}
-
-      {step === 'staff' && (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="sr-only">{tb.chooseStaff}</legend>
-          {[{ id: null as string | null, name: tb.anyStaff }, ...b.staff].map((s) => (
-            <button
-              key={s.id ?? 'any'}
-              type="button"
-              aria-pressed={s.id === staffId}
-              onClick={() => {
-                setStaffId(s.id);
-                setStartsAt(null);
-                setStep('time');
-              }}
-              className={`press flex min-h-14 items-center gap-3 rounded-xl border p-3 text-start hover:border-ink/40 ${s.id === staffId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
-            >
-              <span
-                aria-hidden
-                className="flex size-9 items-center justify-center rounded-full bg-paper font-extrabold"
+        {step === 'service' && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">{tb.chooseService}</legend>
+            {b.services.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={s.id === serviceId}
+                onClick={() => {
+                  setServiceId(s.id);
+                  setStartsAt(null);
+                  setStep(multiStaff ? 'staff' : 'time');
+                }}
+                className={`press flex items-start justify-between gap-3 rounded-xl border p-3.5 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${s.id === serviceId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
               >
-                {s.id ? s.name.slice(0, 1) : '★'}
-              </span>
-              <span>
-                <span className="block font-bold">{s.name}</span>
-                {!s.id && <span className="block text-[13px] text-muted">{tb.anyStaffHint}</span>}
-              </span>
-            </button>
-          ))}
-        </fieldset>
-      )}
+                <span className="min-w-0">
+                  <span className="block font-bold">{s.name}</span>
+                  <span className="block text-[14px] text-muted">{fmtMinutes(s.durationMinutes)}</span>
+                </span>
+                <span className="shrink-0 font-bold">
+                  {s.priceIsFrom && (
+                    <span className="text-[13px] font-medium text-muted">{he.business.priceFrom}</span>
+                  )}
+                  {formatPrice(s.priceAgorot)}
+                </span>
+              </button>
+            ))}
+          </fieldset>
+        )}
 
-      {step === 'time' && service && (
-        <TimeStep
-          business={b}
-          serviceId={service.id}
-          staffId={staffId}
-          value={startsAt}
-          onChange={(ms) => {
-            setStartsAt(ms);
-            setFormError(null);
-            idem.current = newKey();
-          }}
-          onNext={() => setStep('details')}
-        />
-      )}
+        {step === 'staff' && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">{tb.chooseStaff}</legend>
+            {[{ id: null as string | null, name: tb.anyStaff }, ...b.staff].map((s) => (
+              <button
+                key={s.id ?? 'any'}
+                type="button"
+                aria-pressed={s.id === staffId}
+                onClick={() => {
+                  setStaffId(s.id);
+                  setStartsAt(null);
+                  setStep('time');
+                }}
+                className={`press flex min-h-14 items-center gap-3 rounded-xl border p-3 text-start hover:border-ink/40 ${s.id === staffId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
+              >
+                <span
+                  aria-hidden
+                  className="flex size-9 items-center justify-center rounded-full bg-paper font-extrabold"
+                >
+                  {s.id ? s.name.slice(0, 1) : '★'}
+                </span>
+                <span>
+                  <span className="block font-bold">{s.name}</span>
+                  {!s.id && <span className="block text-[13px] text-muted">{tb.anyStaffHint}</span>}
+                </span>
+              </button>
+            ))}
+          </fieldset>
+        )}
 
-      {step === 'details' && (
-        <form onSubmit={validateDetails} noValidate className="flex flex-col gap-4">
-          <FormError message={formError} />
-          <Field label={tb.name} error={errors.name}>
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid}
-                autoComplete="name"
-                maxLength={80}
-                value={details.name}
-                onChange={(e) => setDetails({ ...details, name: e.target.value })}
-              />
-            )}
-          </Field>
-          <Field label={tb.phone} hint={tb.phoneHint} error={errors.phone}>
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid}
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                dir="ltr"
-                maxLength={20}
-                value={details.phone}
-                onChange={(e) => setDetails({ ...details, phone: e.target.value })}
-              />
-            )}
-          </Field>
-          <Field label={tb.email} optional hint={tb.emailHint} error={errors.email}>
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid}
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                dir="ltr"
-                value={details.email}
-                onChange={(e) => setDetails({ ...details, email: e.target.value })}
-              />
-            )}
-          </Field>
-          <Field label={tb.note} optional>
-            {({ id }) => (
-              <Textarea
-                id={id}
-                rows={2}
-                maxLength={300}
-                value={details.note}
-                onChange={(e) => setDetails({ ...details, note: e.target.value })}
-              />
-            )}
-          </Field>
-          <div className="flex flex-col gap-1">
-            <label className="flex cursor-pointer items-start gap-3 text-[14px]">
-              <input
-                type="checkbox"
-                className="mt-1 size-5 shrink-0 accent-ink"
-                checked={details.consent}
-                aria-invalid={!!errors.consent}
-                aria-describedby={errors.consent ? 'consent-err' : undefined}
-                onChange={(e) => setDetails({ ...details, consent: e.target.checked })}
-              />
-              <span>
-                {tb.consent(fmtWindow(b.cancelWindowMinutes))}{' '}
-                <Link to="/privacy" target="_blank" className="font-bold underline underline-offset-2">
-                  {tb.privacyLink}
-                </Link>
-              </span>
-            </label>
-            {errors.consent && (
-              <p id="consent-err" className="text-[13px] font-medium text-danger">
-                {errors.consent}
-              </p>
-            )}
+        {step === 'time' && service && (
+          <TimeStep
+            business={b}
+            serviceId={service.id}
+            staffId={staffId}
+            value={startsAt}
+            onChange={(ms) => {
+              setStartsAt(ms);
+              setFormError(null);
+              idem.current = newKey();
+            }}
+            onNext={() => setStep('details')}
+          />
+        )}
+
+        {step === 'details' && (
+          <form onSubmit={validateDetails} noValidate className="flex flex-col gap-4">
+            <FormError message={formError} />
+            <Field label={tb.name} error={errors.name}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  autoComplete="name"
+                  maxLength={80}
+                  value={details.name}
+                  onChange={(e) => setDetails({ ...details, name: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={tb.phone} hint={tb.phoneHint} error={errors.phone}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  dir="ltr"
+                  maxLength={20}
+                  value={details.phone}
+                  onChange={(e) => setDetails({ ...details, phone: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={tb.email} optional hint={tb.emailHint} error={errors.email}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  dir="ltr"
+                  value={details.email}
+                  onChange={(e) => setDetails({ ...details, email: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={tb.note} optional>
+              {({ id }) => (
+                <Textarea
+                  id={id}
+                  rows={2}
+                  maxLength={300}
+                  value={details.note}
+                  onChange={(e) => setDetails({ ...details, note: e.target.value })}
+                />
+              )}
+            </Field>
+            <div className="flex flex-col gap-1">
+              <label className="flex cursor-pointer items-start gap-3 text-[14px]">
+                <input
+                  type="checkbox"
+                  className="mt-1 size-5 shrink-0 accent-ink"
+                  checked={details.consent}
+                  aria-invalid={!!errors.consent}
+                  aria-describedby={errors.consent ? 'consent-err' : undefined}
+                  onChange={(e) => setDetails({ ...details, consent: e.target.checked })}
+                />
+                <span>
+                  {tb.consent(fmtWindow(b.cancelWindowMinutes))}{' '}
+                  <Link to="/privacy" target="_blank" className="font-bold underline underline-offset-2">
+                    {tb.privacyLink}
+                  </Link>
+                </span>
+              </label>
+              {errors.consent && (
+                <p id="consent-err" className="text-[13px] font-medium text-danger">
+                  {errors.consent}
+                </p>
+              )}
+            </div>
+            <Button type="submit" size="lg" className="w-full" data-demo="details-next">
+              {tb.next}
+            </Button>
+          </form>
+        )}
+
+        {step === 'confirm' && service && startsAt && (
+          <div className="flex flex-col gap-4">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-paper p-4 text-[15px]">
+              <dt className="text-muted">{tb.summaryService}</dt>
+              <dd className="font-bold">{service.name}</dd>
+              {staffName && (
+                <>
+                  <dt className="text-muted">{tb.summaryStaff}</dt>
+                  <dd className="font-bold">{staffName}</dd>
+                </>
+              )}
+              <dt className="text-muted">{tb.summaryWhen}</dt>
+              <dd className="font-bold">
+                {fmtLongDate(startsAt, b.timezone)} · <Ltr>{fmtTime(startsAt, b.timezone)}</Ltr>
+              </dd>
+              <dt className="text-muted">{tb.summaryPrice}</dt>
+              <dd className="font-bold">
+                {service.priceIsFrom && he.business.priceFrom}
+                {formatPrice(service.priceAgorot)}
+              </dd>
+              {(b.address || b.city) && (
+                <>
+                  <dt className="text-muted">{tb.summaryWhere}</dt>
+                  <dd>{[b.address, b.city].filter(Boolean).join(', ')}</dd>
+                </>
+              )}
+              <dt className="text-muted">{tb.name}</dt>
+              <dd>
+                {details.name} · <Ltr>{details.phone}</Ltr>
+              </dd>
+            </dl>
+            <p className="text-[13px] text-muted">{tb.payAtBusiness}</p>
+            <Button
+              size="xl"
+              className="w-full"
+              loading={busy}
+              onClick={() => void submit()}
+              data-demo="confirm"
+            >
+              {busy ? tb.confirming : tb.confirm}
+            </Button>
           </div>
-          <Button type="submit" size="lg" className="w-full">
-            {tb.next}
-          </Button>
-        </form>
-      )}
+        )}
 
-      {step === 'confirm' && service && startsAt && (
-        <div className="flex flex-col gap-4">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-paper p-4 text-[15px]">
-            <dt className="text-muted">{tb.summaryService}</dt>
-            <dd className="font-bold">{service.name}</dd>
-            {staffName && (
-              <>
-                <dt className="text-muted">{tb.summaryStaff}</dt>
-                <dd className="font-bold">{staffName}</dd>
-              </>
-            )}
-            <dt className="text-muted">{tb.summaryWhen}</dt>
-            <dd className="font-bold">
-              {fmtLongDate(startsAt, b.timezone)} · <Ltr>{fmtTime(startsAt, b.timezone)}</Ltr>
-            </dd>
-            <dt className="text-muted">{tb.summaryPrice}</dt>
-            <dd className="font-bold">
-              {service.priceIsFrom && he.business.priceFrom}
-              {formatPrice(service.priceAgorot)}
-            </dd>
-            {(b.address || b.city) && (
-              <>
-                <dt className="text-muted">{tb.summaryWhere}</dt>
-                <dd>{[b.address, b.city].filter(Boolean).join(', ')}</dd>
-              </>
-            )}
-            <dt className="text-muted">{tb.name}</dt>
-            <dd>
-              {details.name} · <Ltr>{details.phone}</Ltr>
-            </dd>
-          </dl>
-          <p className="text-[13px] text-muted">{tb.payAtBusiness}</p>
-          <Button size="xl" className="w-full" loading={busy} onClick={() => void submit()}>
-            {busy ? tb.confirming : tb.confirm}
-          </Button>
-        </div>
-      )}
-
-      {step === 'success' && created && <Success business={b} created={created} />}
+        {step === 'success' && created && <Success business={b} created={created} />}
+      </div>
     </div>
   );
 }
@@ -439,6 +446,7 @@ export function useWeekSlots(
   const [error, setError] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const autoAdvanced = useRef(false);
+  const [attempt, setAttempt] = useState(0);
   const start = addDays(today, page * 7);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refetch per page / service / staff / refresh
@@ -447,34 +455,28 @@ export function useWeekSlots(
     const ctrl = new AbortController();
     setDays(null);
     setError(null);
-    const qs = new URLSearchParams({
-      serviceId,
-      from: toIsoDate(start),
-      days: '7',
-      ...(staffId ? { staffId } : {}),
-    });
-    api<{ days: DaySlots[] }>(`/public/businesses/${encodeURIComponent(b.slug)}/availability?${qs}`, {
-      signal: ctrl.signal,
-    }).then(
-      (r) => {
-        setDays(r.days);
-        const first = r.days.find((d) => d.slots.length > 0);
-        setSelectedDay((cur) =>
-          cur && r.days.some((d) => d.date === cur && d.slots.length) ? cur : (first?.date ?? null),
-        );
-        // Nothing this week on first load: jump ahead once.
-        if (!first && page === 0 && !autoAdvanced.current) {
-          autoAdvanced.current = true;
-          setPage(1);
-        }
-      },
-      (err) => {
-        if ((err as Error).name !== 'AbortError')
-          setError(err instanceof ApiFailure ? err.message : tb.genericError);
-      },
-    );
+    bookingBackend(b)
+      .weekSlots(b, { serviceId, staffId, from: start, days: 7 }, ctrl.signal)
+      .then(
+        (rd) => {
+          setDays(rd);
+          const first = rd.find((d) => d.slots.length > 0);
+          setSelectedDay((cur) =>
+            cur && rd.some((d) => d.date === cur && d.slots.length) ? cur : (first?.date ?? null),
+          );
+          // Nothing this week on first load: jump ahead once.
+          if (!first && page === 0 && !autoAdvanced.current) {
+            autoAdvanced.current = true;
+            setPage(1);
+          }
+        },
+        (err) => {
+          if ((err as Error).name === 'AbortError') return;
+          setError(err instanceof ApiFailure && err.code === 'OFFLINE' ? tb.slotsOffline : tb.slotsError);
+        },
+      );
     return () => ctrl.abort();
-  }, [page, serviceId, staffId, b.slug, refreshKey]);
+  }, [page, serviceId, staffId, b.slug, refreshKey, attempt]);
 
   const dayOptions = Array.from({ length: 7 }, (_, i) => {
     const d: LocalDate = addDays(start, i);
@@ -503,7 +505,38 @@ export function useWeekSlots(
     dayOptions,
     slots: days?.find((d) => d.date === selectedDay)?.slots ?? [],
     anyThisWeek: !!days?.some((d) => d.slots.length > 0),
+    retry: () => setAttempt((n) => n + 1),
   };
+}
+
+const MAX_WEEK_PAGE = 26;
+
+/** Loading failed (with a retry), or nothing free this week (with a way to the next one). */
+export function SlotsNotice({ w }: { w: ReturnType<typeof useWeekSlots> }) {
+  if (w.error)
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-white p-3 text-[15px]"
+      >
+        <span className="font-medium">{w.error}</span>
+        <Button variant="secondary" size="sm" onClick={w.retry}>
+          {tb.retry}
+        </Button>
+      </div>
+    );
+  if (w.days && !w.anyThisWeek)
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-paper p-4 text-[15px] text-muted">
+        <span>{w.page < MAX_WEEK_PAGE ? tb.noSlotsWeek : tb.noSlotsRange}</span>
+        {w.page < MAX_WEEK_PAGE && (
+          <Button variant="secondary" size="sm" onClick={() => w.setPage((p) => p + 1)}>
+            {tb.nextWeek}
+          </Button>
+        )}
+      </div>
+    );
+  return null;
 }
 
 function TimeStep({
@@ -521,8 +554,8 @@ function TimeStep({
   onChange: (ms: number) => void;
   onNext: () => void;
 }) {
-  const { page, setPage, days, error, selectedDay, setSelectedDay, dayOptions, slots, anyThisWeek } =
-    useWeekSlots(b, serviceId, staffId);
+  const w = useWeekSlots(b, serviceId, staffId);
+  const { page, setPage, days, error, selectedDay, setSelectedDay, dayOptions, slots, anyThisWeek } = w;
   const sel = selectedDay ? parseIsoDate(selectedDay) : null;
 
   return (
@@ -534,10 +567,10 @@ function TimeStep({
         onPrev={() => setPage((p) => Math.max(0, p - 1))}
         onNext={() => setPage((p) => p + 1)}
         canPrev={page > 0}
-        canNext={page < 26}
+        canNext={page < MAX_WEEK_PAGE}
         label={tb.chooseDate}
       />
-      {error && <FormError message={error} />}
+      <SlotsNotice w={w} />
       {!days && !error && (
         <div className="grid grid-cols-3 gap-2" role="status" aria-label={tb.loadingSlots}>
           {Array.from({ length: 9 }, (_, i) => (
@@ -546,12 +579,9 @@ function TimeStep({
           ))}
         </div>
       )}
-      {days && !anyThisWeek && (
-        <p className="rounded-xl bg-paper p-4 text-[15px] text-muted">{tb.noSlotsDay}</p>
-      )}
       {days && anyThisWeek && slots.length > 0 && (
         <>
-          <h3 className="text-[15px] font-bold">
+          <Heading level={3} className="text-[15px] font-bold">
             {tb.chooseTime}
             {sel && (
               <span className="font-normal text-muted">
@@ -559,7 +589,7 @@ function TimeStep({
                 · {he.weekdays[weekdayOf(sel)]} {sel.day}.{sel.month}
               </span>
             )}
-          </h3>
+          </Heading>
           <TimeSlots
             label={tb.chooseTime}
             columns={4}
@@ -570,7 +600,7 @@ function TimeStep({
         </>
       )}
       <div className="pb-safe sticky bottom-0 -mx-5 border-t border-line bg-white px-5 pt-3">
-        <Button size="lg" className="w-full" disabled={!value} onClick={onNext}>
+        <Button size="lg" className="w-full" disabled={!value} onClick={onNext} data-demo="time-next">
           {value ? `${tb.next} · ${fmtTime(value, b.timezone)}` : tb.chooseTime}
         </Button>
       </div>
@@ -587,11 +617,15 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
     <div className="flex flex-col gap-5" role="status">
       <div className="flex items-center gap-3">
         <span className="flex size-12 items-center justify-center rounded-full bg-accent" aria-hidden>
-          <Check className="size-6 text-ink" strokeWidth={3} />
+          <Check className="size-6 text-on-accent" strokeWidth={3} />
         </span>
         <div>
           <p className="font-bold">
-            {created.confirmationEmail ? tb.successBody : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
+            {created.sandbox
+              ? 'כך ייראה אישור התור אצל הלקוחות שלכם.'
+              : created.confirmationEmail
+                ? tb.successBody
+                : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
           </p>
           <p className="text-[14px] text-muted">
             {tb.confirmationNumber}: <Ltr className="font-extrabold text-ink">{c.code}</Ltr>
@@ -609,40 +643,48 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           {b.address && ` · ${b.address}`}
         </p>
       </div>
-      <div>
-        <h3 className="mb-2 flex items-center gap-2 text-[15px] font-bold">
-          <CalendarPlus className="size-5" aria-hidden />
-          {tb.addToCalendar}
-        </h3>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <a
-            className={buttonClass('secondary', 'md')}
-            href={links.google}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Google
-          </a>
-          {created.manageToken && (
+      {created.sandbox && (
+        <p className="flex items-start gap-2 rounded-xl border border-dashed border-ink/25 p-3 text-[14px]">
+          <Info className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
+          זו הדגמה: לא נקבע תור, לא נשמרו פרטים ולא נשלחה הודעה.
+        </p>
+      )}
+      {!created.sandbox && (
+        <div>
+          <Heading level={3} className="mb-2 flex items-center gap-2 text-[15px] font-bold">
+            <CalendarPlus className="size-5" aria-hidden />
+            {tb.addToCalendar}
+          </Heading>
+          <div className="grid gap-2 @min-[40rem]:grid-cols-3">
             <a
               className={buttonClass('secondary', 'md')}
-              href={`/api/v1/public/manage/${encodeURIComponent(created.manageToken)}/ics`}
-              download
+              href={links.google}
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              <Download className="size-4" aria-hidden />
-              Apple / ICS
+              Google
             </a>
-          )}
-          <a
-            className={buttonClass('secondary', 'md')}
-            href={links.outlook}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Outlook
-          </a>
+            {created.manageToken && (
+              <a
+                className={buttonClass('secondary', 'md')}
+                href={`/api/v1/public/manage/${encodeURIComponent(created.manageToken)}/ics`}
+                download
+              >
+                <Download className="size-4" aria-hidden />
+                Apple / ICS
+              </a>
+            )}
+            <a
+              className={buttonClass('secondary', 'md')}
+              href={links.outlook}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Outlook
+            </a>
+          </div>
         </div>
-      </div>
+      )}
       {manageUrl && (
         <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
           <p className="flex items-center gap-2 text-[15px] font-bold">
@@ -670,7 +712,7 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           </div>
         </div>
       )}
-      <AdSlot placement="booking_confirmation" category={b.category} />
+      {!created.sandbox && <AdSlot placement="booking_confirmation" category={b.category} />}
     </div>
   );
 }

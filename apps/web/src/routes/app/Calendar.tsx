@@ -295,7 +295,7 @@ export function CalendarPage() {
               closed={closedDay(anchor)}
             />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <div className={view === 'week' ? 'min-w-[44rem]' : ''}>
                 <WeekGrid
                   label={title}

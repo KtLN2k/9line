@@ -10,7 +10,7 @@ const base =
   'transition-[background-color,color,border-color,transform] duration-[var(--duration-fast)] ' +
   'disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:opacity-55';
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-ink hover:bg-accent-hover',
+  primary: 'bg-accent text-on-accent hover:bg-accent-hover',
   dark: 'bg-ink text-white hover:bg-graphite',
   secondary: 'border border-ink/15 bg-white text-ink hover:border-ink/40',
   ghost: 'text-ink hover:bg-ink/5',

@@ -1,4 +1,10 @@
-import { type BusinessCategory, type PublicBusiness, validateSlug } from '@9line/shared';
+import {
+  type BusinessCategory,
+  GALLERY_LIMIT,
+  type PublicBusiness,
+  parseTheme,
+  validateSlug,
+} from '@9line/shared';
 
 interface BusinessRow {
   id: string;
@@ -20,6 +26,7 @@ interface BusinessRow {
   cancellation_policy: string | null;
   logo_media_id: string | null;
   cover_media_id: string | null;
+  theme_json: string | null;
   status: string;
 }
 
@@ -51,7 +58,7 @@ export async function getPublishedBusiness(
     .prepare(
       `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.is_demo, b.booking_enabled, b.cancel_window_minutes,
               p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email, p.instagram, p.website,
-              p.cancellation_policy, p.logo_media_id, p.cover_media_id
+              p.cancellation_policy, p.logo_media_id, p.cover_media_id, p.theme_json
          FROM businesses b
          LEFT JOIN business_profiles p ON p.business_id = b.id
         WHERE b.slug = ?1 AND (b.status = 'published' OR (?2 IS NOT NULL AND b.status = 'draft'
@@ -80,7 +87,7 @@ export async function getPublishedBusiness(
       .bind(b.id),
     db
       .prepare(
-        `SELECT id, kind, alt_he, width, height FROM media WHERE business_id = ?1 AND deleted_at IS NULL ORDER BY sort_order, created_at`,
+        `SELECT id, kind, alt_he, width, height, shown FROM media WHERE business_id = ?1 AND deleted_at IS NULL ORDER BY sort_order, created_at`,
       )
       .bind(b.id),
     db
@@ -95,6 +102,7 @@ export async function getPublishedBusiness(
     alt_he: string;
     width: number | null;
     height: number | null;
+    shown: number;
   }[];
   const pick = (id: string | null) => {
     const m = id ? mediaRows.find((x) => x.id === id) : undefined;
@@ -122,9 +130,13 @@ export async function getPublishedBusiness(
     isPreview: b.status !== 'published',
     logo: pick(b.logo_media_id),
     cover: pick(b.cover_media_id),
+    // Only the photos the owner chose to show, never more than the limit.
     gallery: mediaRows
-      .filter((m) => m.kind === 'gallery')
+      .filter((m) => m.kind === 'gallery' && m.shown === 1)
+      .slice(0, GALLERY_LIMIT)
       .map((m) => ({ id: m.id, alt: m.alt_he, width: m.width, height: m.height })),
+    sandbox: false,
+    theme: parseTheme(b.theme_json),
     staff: ((staff?.results ?? []) as { id: string; display_name: string }[]).map((s) => ({
       id: s.id,
       name: s.display_name,

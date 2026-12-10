@@ -26,7 +26,7 @@ export function Field({ label, hint, error, optional, children, className = '' }
     <div className={`flex flex-col gap-1.5 ${className}`}>
       <label htmlFor={id} className="text-[14px] font-bold">
         {label}
-        {optional && <span className="ms-1 font-normal text-muted">(לא חובה)</span>}
+        {optional && <span className="font-normal text-muted"> (לא חובה)</span>}
       </label>
       {children({ id, describedBy, invalid: !!error })}
       {hint && !error && (

@@ -1,0 +1,208 @@
+# Setting up integrations (Google, Apple, email)
+
+Every external service in 9line is **off until it is configured**. Without its settings, a feature
+is hidden or shows "דורש הגדרה" in the UI. It is never shown as working when it is not.
+
+All values below are **Worker secrets**. Set them in the Cloudflare dashboard (Workers & Pages → the
+Worker → Settings → Variables and Secrets → *Add* → type **Secret**). Do the same per environment:
+`9line-preview` for preview, `9line` for production. Never put them in `wrangler.jsonc`, in Git or in
+a pull request. For local development, copy `apps/web/.dev.vars.example` to `apps/web/.dev.vars`
+(gitignored).
+
+`PUBLIC_ORIGIN` below is the environment's public address, set in `wrangler.jsonc` → `vars`:
+
+| Environment | PUBLIC_ORIGIN |
+|---|---|
+| preview | `https://9line-preview.versus-magazine.workers.dev` |
+| production | your production domain (still `REPLACE-production-domain` in `wrangler.jsonc`) |
+| local | `http://localhost:5173` (dev server) |
+
+---
+
+## 1. Token encryption key (needed for Google Calendar)
+
+| Secret | Value |
+|---|---|
+| `TOKEN_ENCRYPTION_KEY` | 32 random bytes, base64. Generate with `openssl rand -base64 32` |
+
+- It encrypts Google Calendar access and refresh tokens at rest (AES-256-GCM). Each token is bound
+  to its database row.
+- Use a different key per environment.
+- **Do not rotate it casually.** Tokens sealed with the old key can no longer be read, and every
+  connected business would have to reconnect its calendar (the screen shows "צריך לחבר מחדש").
+
+## 2. Google: sign-in and Calendar sync
+
+One OAuth client serves both. They are separate flows with separate scopes. Sign-in asks only for
+`openid email profile`. Connecting a calendar asks for calendar scopes, and only when an owner
+presses "חיבור ליומן Google".
+
+### Google Cloud Console
+
+1. **Project:** create one (e.g. `9line`) at <https://console.cloud.google.com/>.
+2. **APIs & Services → Library:** enable **Google Calendar API**.
+3. **OAuth consent screen** (Google Auth Platform → Branding / Audience / Data access):
+   - User type: **External**. App name: `9line`. Support email: yours.
+   - App logo: the 9line logo (optional; adding it triggers brand verification).
+   - App domain: home page `PUBLIC_ORIGIN`; privacy policy `PUBLIC_ORIGIN/privacy`; terms
+     `PUBLIC_ORIGIN/terms`.
+   - Authorized domains: the production domain (and `workers.dev` only if you test on preview).
+   - Scopes (Data access):
+     - `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile` (sign-in)
+     - `https://www.googleapis.com/auth/calendar.calendarlist.readonly`: list calendars to choose from
+     - `https://www.googleapis.com/auth/calendar.events`: create, update and delete booking events
+     - `https://www.googleapis.com/auth/calendar.app.created`: create a dedicated "· 9line" calendar
+   - The calendar scopes are **sensitive**. While the app is in *Testing*, only listed test users
+     can connect (and refresh tokens expire after 7 days). For everyone, submit the app for
+     **verification** (Google reviews the privacy policy and a short screen recording of the flow).
+4. **Credentials → Create credentials → OAuth client ID:**
+   - Application type: **Web application**.
+   - Authorized JavaScript origins: `PUBLIC_ORIGIN` (one per environment).
+   - **Authorized redirect URIs** (both, per environment):
+     - `PUBLIC_ORIGIN/api/v1/auth/oauth/google/callback` (sign-in)
+     - `PUBLIC_ORIGIN/api/v1/integrations/google/callback` (calendar)
+     - Local: `http://localhost:5173/api/v1/auth/oauth/google/callback` and
+       `http://localhost:5173/api/v1/integrations/google/callback`
+
+| Secret | Value |
+|---|---|
+| `GOOGLE_CLIENT_ID` | the client ID (`….apps.googleusercontent.com`) |
+| `GOOGLE_CLIENT_SECRET` | the client secret |
+
+Google Calendar sync needs **all three**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and
+`TOKEN_ENCRYPTION_KEY`.
+
+### How sync behaves (what to expect)
+
+- An owner connects, then chooses a calendar or creates a dedicated one. The connection shows as
+  "מחובר" only after that.
+- 9line is the source of truth. New, rescheduled and canceled bookings are queued in the outbox in
+  the same database write and sent to Google right away. The **cron** (`*/15 * * * *`, already in
+  `wrangler.jsonc` for preview) retries failures with backoff: 2, 4, 8, 16 minutes, then the job is
+  marked dead.
+- Event ids are derived from booking ids, so retries never create duplicates. Editing an event in
+  Google does not change the booking.
+- If the owner revokes access in their Google account, the screen shows "שגיאת סנכרון" with a
+  reconnect button. Reconnecting the same account keeps the chosen calendar and catches up.
+- Disconnecting revokes the token at Google. Events already created stay in the calendar.
+- Each event's description has a link to that booking in 9line (`/app/bookings?booking=<id>`),
+  so the owner can open it from the calendar app on their phone.
+- A canceled booking is deleted by its event id even if 9line never saw Google's answer when the
+  event was created (a lost response). Google answering 404/410 counts as already deleted.
+- **Resync** (choosing a calendar, reconnecting, or "סנכרון עכשיו") walks every booking that needs
+  a write in pages of 25, one outbox job per page, soonest first. Bookings already in sync are
+  skipped, so a business with years of history still syncs its upcoming appointments first. A
+  temporary Google failure retries that page from the booking that failed. Throughput is bounded
+  by the cron (every 15 minutes) plus the jobs that run right after each booking change; a large
+  first sync therefore completes over a few cron runs rather than all at once.
+
+## 3. Apple: Sign in with Apple
+
+In the Apple Developer account (paid membership required), at <https://developer.apple.com/account/resources>:
+
+1. **Identifiers → App IDs:** an App ID (e.g. `com.9line.app`) with **Sign in with Apple** enabled.
+2. **Identifiers → Services IDs:** a Services ID (e.g. `com.9line.web`). This is the client ID.
+   Enable **Sign in with Apple** → Configure:
+   - Primary App ID: the App ID above.
+   - Domains and subdomains: the host of `PUBLIC_ORIGIN`, without `https://`.
+   - **Return URLs:** `PUBLIC_ORIGIN/api/v1/auth/oauth/apple/callback`.
+     - Apple requires HTTPS and a real domain, so localhost will not work. Test on preview.
+3. **Keys:** create a key with **Sign in with Apple** (linked to the App ID). Download the `.p8` file
+   (only once) and note the **Key ID**.
+4. Your **Team ID** is shown at the top right of the developer account.
+
+| Secret | Value |
+|---|---|
+| `APPLE_CLIENT_ID` | the Services ID, e.g. `com.9line.web` |
+| `APPLE_TEAM_ID` | 10-character Team ID |
+| `APPLE_KEY_ID` | 10-character Key ID |
+| `APPLE_PRIVATE_KEY` | the full contents of the `.p8` file, including `-----BEGIN PRIVATE KEY-----` lines |
+
+Notes:
+- Apple sends the name only on the very first sign-in, and 9line stores it then.
+- People may choose "Hide My Email". They then get a private-relay address, and 9line treats it as
+  their email.
+  - To email those addresses, register your sending domain in Apple's **Private Email Relay
+    Service** (Services → Sign in with Apple for Email Communication). Without that, relay addresses
+    will not receive 9line emails.
+- The Apple callback is a cross-site form POST by design. It is protected by single-use state and a
+  nonce, not by the Origin check.
+
+### Account linking rules (Google and Apple)
+
+- A provider account is linked to one 9line user (`auth_accounts`). Signing in again reuses it.
+- **Existing email address:**
+  - If an account with the same email exists and the provider says the email is verified, the
+    provider is linked to that account. No duplicate is created.
+  - If that existing account had **never verified** its email, its password and sessions are
+    removed at linking. This stops someone who pre-registered another person's address. The owner
+    can set a password again with "שכחתי סיסמה".
+  - If the provider does not vouch for the email, nothing is linked
+    ("כתובת האימייל אצל הספק לא מאומתת").
+- After sign-in the person returns to the page they started from (`returnTo`, same-site paths only).
+
+## 4. Apple Calendar (and any calendar app): subscription feed
+
+No external setup. Each business creates its own private link at **חיבורים → יומן Apple**:
+
+- `PUBLIC_ORIGIN/api/v1/feeds/<token>.ics` (also offered as `webcal://`).
+- Only a hash of the token is stored. The link is shown once, and "קישור חדש" or "ביטול הקישור" stops
+  the old one immediately.
+- It is read-only. Apple refreshes subscriptions on its own schedule, typically every 15 minutes to
+  an hour, so changes are not instant.
+- Times use `TZID=Asia/Jerusalem` with Israel's daylight-saving rules, so events keep their
+  wall-clock time across the switch.
+- Canceled bookings drop out of the feed on the next refresh.
+- The screen shows it as "מחובר" only after a calendar app has actually fetched the link.
+
+## 5. Email (Resend)
+
+1. Create an account at <https://resend.com> → **Domains → Add domain**. Use a subdomain you own,
+   e.g. `mail.your-domain`.
+2. Add the DNS records Resend shows at your DNS host (Cloudflare DNS → the zone → Records):
+   - **SPF**: `TXT` on `send.mail.your-domain` (value from Resend), plus the `MX` record Resend lists
+     for bounces.
+   - **DKIM**: `TXT` `resend._domainkey.mail.your-domain` (value from Resend).
+   - **DMARC** (recommended): `TXT` `_dmarc.your-domain` → `v=DMARC1; p=none; rua=mailto:you@your-domain`.
+   - In Cloudflare, set these records to **DNS only** (grey cloud), not proxied.
+3. Wait for Resend to mark the domain **Verified**.
+4. **API Keys → Create:** permission *Sending access*, restricted to that domain.
+
+| Secret | Value |
+|---|---|
+| `RESEND_API_KEY` | `re_…` |
+| `EMAIL_FROM` | e.g. `9line <no-reply@mail.your-domain>`. Must be on the verified domain |
+
+What is sent (all Hebrew, right-to-left, in 9line's colours, with a plain-text part and no
+tracking pixels or remote images):
+
+| Email | Sent | Path |
+|---|---|---|
+| Welcome | after registration (email or Google/Apple) | outbox (retried) |
+| Email verification | registration, "send again" | immediate (one retry); the link token is never stored |
+| Password reset | "שכחתי סיסמה" | immediate (one retry); the link token is never stored |
+| Booking confirmation (customer) | new booking, when the customer gave an email | outbox |
+| Reminder (customer) | 2, 12 or 24 hours before, per business setting; withdrawn if canceled or moved | outbox via cron |
+| Reschedule (customer) | booking moved | outbox |
+| Cancellation (customer) | booking canceled | outbox |
+| New booking / canceled / moved (owner) | each change, per the owner's notification settings | outbox |
+
+Reliability:
+- Every queue row has a unique dedupe key, and every send carries Resend's `Idempotency-Key`. A
+  retry, or a Worker that stopped mid-send, never delivers twice.
+- Provider errors (429 or 5xx) are retried with backoff, up to 5 attempts, then the row is marked
+  `dead`.
+- A rejection (4xx, e.g. an unverified sender) is not retried, and the admin screen shows the counts.
+- Customer emails use the business's public contact email as **Reply-To**, so replies reach the
+  business.
+
+## 6. Cloudflare (summary)
+
+| Item | Where | Status |
+|---|---|---|
+| D1 migrations `0003_customization_calendars.sql` | `wrangler d1 migrations apply 9line-preview-db --env preview --remote` (run by the owner) | **new in Phase 2C, must be applied**. Phase 2D adds no migration. |
+| Cron trigger `*/15 * * * *` | `wrangler.jsonc` → `env.preview.triggers` | already configured for preview; **add for production** (emails, reminders and calendar retries depend on it) |
+| Secrets above | dashboard → Worker → Settings → Variables and Secrets | set per environment |
+| `PUBLIC_ORIGIN` | `wrangler.jsonc` → `vars` | production value still a placeholder |
+
+Nothing in this repository creates Cloudflare resources or deploys by itself.

@@ -11,6 +11,7 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { auditStmt } from './audit';
+import { calendarSyncStmt } from './calendar-sync';
 import { newId, randomToken, sha256 } from './crypto';
 import { ApiError } from './errors';
 
@@ -465,11 +466,13 @@ export function notificationStmts(
   const stmts = [
     db
       .prepare(
-        `INSERT INTO notifications (id, business_id, user_id, type, title, booking_id, created_at) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6)`,
+        `INSERT INTO notifications (id, business_id, user_id, type, title, body, booking_id, created_at) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7)`,
       )
-      .bind(newId(), businessId, kind, INBOX_TITLE[kind], bookingId, now),
+      // The time the event was about, kept as it was then (a later reschedule moves the booking).
+      .bind(newId(), businessId, kind, INBOX_TITLE[kind], JSON.stringify({ startsAt }), bookingId, now),
     outbox(`owner_${kind}`, now, `${bookingId}:owner:${kind}:${version}`),
     outbox(`customer_${kind}`, now, `${bookingId}:customer:${kind}:${version}`),
+    calendarSyncStmt(db, businessId, bookingId, now),
   ];
   // Any earlier reminder for this booking is superseded (cancel/reschedule).
   stmts.push(

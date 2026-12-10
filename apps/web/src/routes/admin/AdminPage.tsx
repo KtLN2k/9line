@@ -41,7 +41,7 @@ export function AdminPage() {
         </div>
       </header>
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <nav aria-label={ta.title} className="no-scrollbar mb-6 flex gap-1 overflow-x-auto">
+        <nav aria-label={ta.title} className="no-scrollbar relative mb-6 flex gap-1 overflow-x-auto">
           {(Object.keys(ta.nav) as Tab[]).map((k) => (
             <button
               key={k}
@@ -156,7 +156,7 @@ function Businesses() {
       {error && <ErrorState message={error.message} onRetry={reload} />}
       {loading && !data && <Skeleton className="h-64 w-full rounded-xl" />}
       {data && (
-        <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
+        <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
           <table className="w-full min-w-[40rem] text-[14px]">
             <thead className="bg-paper text-start text-muted">
               <tr>
@@ -405,7 +405,7 @@ function Audit() {
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   return (
-    <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
+    <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
       <table className="w-full min-w-[36rem] text-[13px]">
         <thead className="bg-paper text-muted">
           <tr>

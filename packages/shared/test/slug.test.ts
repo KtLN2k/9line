@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeSlug, validateSlug } from '../src/slug';
+import { normalizeSlug, suggestSlug, validateSlug } from '../src/slug';
 
 describe('slug', () => {
   it('normalizes', () => {
@@ -24,5 +24,14 @@ describe('slug', () => {
     expect(validateSlug('ab')).toMatchObject({ ok: false, error: 'too_short' });
     expect(validateSlug('a'.repeat(41))).toMatchObject({ ok: false, error: 'too_long' });
     expect(validateSlug('!!!')).toMatchObject({ ok: false, error: 'empty' });
+  });
+  it('suggests a valid address from a Hebrew name', () => {
+    expect(suggestSlug('סטודיו נועה')).toBe('stodio-noa');
+    expect(suggestSlug('בר־אור')).toBe('br-or');
+    expect(suggestSlug('Dana Nails')).toBe('dana-nails');
+    expect(suggestSlug('ציפורניים של שירה 2')).toMatch(/^[a-z0-9-]+$/);
+    for (const name of ['סטודיו נועה', 'מ', '!!!', 'אדמין', 'admin', 'ש'.repeat(80), 'בר־אור']) {
+      expect(validateSlug(suggestSlug(name)), name).toMatchObject({ ok: true });
+    }
   });
 });

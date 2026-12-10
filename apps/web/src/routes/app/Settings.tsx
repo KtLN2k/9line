@@ -1,15 +1,17 @@
 import { he } from '@9line/shared/i18n';
+import { Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { Button, Dialog, Field, FormError, Input, Select, Textarea } from '../../components/ui';
+import { Link, useNavigate } from 'react-router';
+import { Button, buttonClass, Dialog, Field, FormError, Input, Select, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtWindow } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusiness } from './BusinessContext';
-import { DetailsForm, ExceptionsEditor, HoursEditor, MediaManager, ServicesEditor } from './editors';
+import { DetailsForm, ExceptionsEditor, HoursEditor, ServicesEditor } from './editors';
 import { describeFailure, PageHeader, Section, Toggle } from './kit';
+import { PageDesigner } from './PageDesigner';
 import { PublishPanel, ShareLink } from './publish';
 
 export function ServicesPage() {
@@ -298,8 +300,8 @@ export function PageEditorPage() {
         <Section title="פרטי העסק">
           <DetailsForm bundle={bundle} onSaved={refresh} />
         </Section>
-        <Section title="תמונות">
-          <MediaManager bundle={bundle} onChanged={reload} />
+        <Section title="עיצוב העמוד">
+          <PageDesigner bundle={bundle} onChanged={reload} />
         </Section>
       </div>
       <Dialog
@@ -365,6 +367,18 @@ export function SettingsPage() {
     <>
       <PageHeader title={ts.title} />
       <div className="flex flex-col gap-6">
+        <Section
+          title="חיבור ליומן"
+          description="שליחת התורים ליומן Google או ליומן של Apple, וסטטוס שליחת האימיילים."
+          actions={
+            <Link to="/app/integrations" className={buttonClass('secondary', 'md')}>
+              <Plug className="size-4" aria-hidden />
+              לחיבורים
+            </Link>
+          }
+        >
+          <p className="text-[14px] text-muted">9line נשאר המקור לכל התורים: היומנים רק מציגים אותם.</p>
+        </Section>
         <Section
           title="התראות"
           description={

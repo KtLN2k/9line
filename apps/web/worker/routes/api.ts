@@ -6,6 +6,7 @@ import { csrfGuard, loadSession } from '../lib/session';
 import type { AppEnv } from '../lib/types';
 import { admin } from './admin';
 import { auth } from './auth';
+import { integrationsPublic } from './integrations';
 import { owner } from './owner';
 import { publicApi } from './public';
 
@@ -67,5 +68,6 @@ api.route('/auth', auth);
 api.route('/biz', owner);
 api.route('/public', publicApi);
 api.route('/admin', admin);
+api.route('/', integrationsPublic);
 
 api.notFound((c) => errorResponse(c, 'NOT_FOUND'));

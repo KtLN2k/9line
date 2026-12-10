@@ -5,6 +5,7 @@ import { createOwner, createStudio, expect, test } from './fixtures';
 const pages = [
   '/',
   '/b/demo-barber',
+  '/b/demo-mila',
   '/b/no-such-place',
   '/register',
   '/login',
@@ -48,6 +49,7 @@ test('axe: signed-in owner screens have no WCAG A/AA violations', async ({ page 
     '/app/services',
     '/app/availability',
     '/app/page',
+    '/app/integrations',
     '/app/settings',
     '/onboarding',
     `/b/${slug}`,

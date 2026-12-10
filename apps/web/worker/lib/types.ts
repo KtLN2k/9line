@@ -11,6 +11,8 @@ export interface OptionalConfig {
   APPLE_TEAM_ID?: string;
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
+  /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts calendar OAuth tokens at rest. */
+  TOKEN_ENCRYPTION_KEY?: string;
 }
 
 export interface SessionUser {

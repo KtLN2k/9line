@@ -3,9 +3,10 @@ import { he } from '@9line/shared/i18n';
 import { ArrowRight, CalendarDays } from 'lucide-react';
 import { useState } from 'react';
 import { fmtTime } from '../../lib/format';
-import { useWeekSlots } from '../booking/BookingFlow';
+import { SlotsNotice, useWeekSlots } from '../booking/BookingFlow';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
-import { Button, FormError, Skeleton } from '../ui';
+import { Button, Skeleton } from '../ui';
+import { Heading } from './heading';
 
 const tb = he.booking;
 
@@ -31,11 +32,13 @@ export function InlineSchedule({
   business: b,
   service,
   refreshKey,
+  ids = { section: 'booking', title: 'schedule-title' },
   onContinue,
 }: {
   business: PublicBusiness;
   service: PublicService;
   refreshKey: number;
+  ids?: { section: string; title: string };
   onContinue: (pick: { startsAt: number; staffId: string | null }) => void;
 }) {
   const multiStaff = b.staff.length > 1;
@@ -52,14 +55,14 @@ export function InlineSchedule({
 
   return (
     <section
-      id="booking"
-      aria-labelledby="schedule-title"
+      id={ids.section}
+      aria-labelledby={ids.title}
       className="flex flex-col gap-4 rounded-[20px] bg-paper p-6"
     >
-      <h2 id="schedule-title" className="flex items-center gap-2.5 text-[1.375rem] font-extrabold">
-        <CalendarDays className="size-6 text-accent" aria-hidden />
+      <Heading level={2} id={ids.title} className="flex items-center gap-2.5 text-[1.375rem] font-extrabold">
+        <CalendarDays className="size-6 text-accent-ink" aria-hidden />
         בחירת מועד
-      </h2>
+      </Heading>
 
       {multiStaff && (
         <fieldset className="flex flex-wrap gap-2">
@@ -93,8 +96,10 @@ export function InlineSchedule({
       />
 
       <div className="border-t border-line pt-4">
-        <h3 className="mb-3 text-[15px] font-bold">{tb.chooseTime}</h3>
-        {w.error && <FormError message={w.error} />}
+        <Heading level={3} className="mb-3 text-[15px] font-bold">
+          {tb.chooseTime}
+        </Heading>
+        <SlotsNotice w={w} />
         {!w.days && !w.error && (
           <div className="grid grid-cols-3 gap-2" role="status" aria-label={tb.loadingSlots}>
             {Array.from({ length: 6 }, (_, i) => (
@@ -103,7 +108,6 @@ export function InlineSchedule({
             ))}
           </div>
         )}
-        {w.days && !w.anyThisWeek && <p className="text-[15px] text-muted">{tb.noSlotsDay}</p>}
         {w.days && w.slots.length > 0 && (
           <div className="-m-1 max-h-[15.5rem] overflow-y-auto p-1">
             <TimeSlots
@@ -142,6 +146,7 @@ export function InlineSchedule({
           size="lg"
           className="w-full"
           disabled={!value}
+          data-demo="inline-next"
           onClick={() => {
             if (!value) return;
             // With "any staff", the server assigns whoever is free at that time.

@@ -37,6 +37,8 @@ export interface OwnerMedia {
   alt: string;
   width: number | null;
   height: number | null;
+  /** Gallery photo shown on the public page. */
+  shown: boolean;
 }
 
 export interface BusinessBundle {

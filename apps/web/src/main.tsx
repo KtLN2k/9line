@@ -7,6 +7,7 @@ import { ToastProvider } from './lib/toast';
 import { AdminPage } from './routes/admin/AdminPage';
 import { AppLayout } from './routes/app/AppLayout';
 import { CalendarPage } from './routes/app/Calendar';
+import { IntegrationsPage } from './routes/app/Integrations';
 import { BookingsPage, CustomersPage, NotificationsPage } from './routes/app/Lists';
 import { OverviewPage } from './routes/app/Overview';
 import {
@@ -89,6 +90,7 @@ const router = createBrowserRouter([
           { path: 'team', element: <TeamPage /> },
           { path: 'page', element: <PageEditorPage /> },
           { path: 'notifications', element: <NotificationsPage /> },
+          { path: 'integrations', element: <IntegrationsPage /> },
           { path: 'settings', element: <SettingsPage /> },
         ],
       },

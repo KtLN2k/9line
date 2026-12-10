@@ -1,0 +1,165 @@
+import { formatLongDate, formatPrice, formatTime } from '@9line/shared';
+import type { EmailContent } from './email';
+
+/** Hebrew copy for every email 9line sends. Layout lives in email.ts. */
+
+/** "ב" + name; a maqaf joins the prefix to a name that starts with Latin letters or digits ("ב־MILA"). */
+function inBiz(name: string): string {
+  return /^[A-Za-z0-9]/.test(name) ? `ב־${name}` : `ב${name}`;
+}
+
+export function welcomeEmail(o: { name: string | null; origin: string }): EmailContent {
+  return {
+    subject: 'ברוכים הבאים ל־9line',
+    preheader: 'העמוד העסקי והיומן שלכם מוכנים להגדרה.',
+    heading: o.name ? `שלום ${o.name}, ברוכים הבאים` : 'ברוכים הבאים ל־9line',
+    paragraphs: [
+      'החשבון נפתח. בכמה דקות מגדירים שירותים ושעות פעילות, ומקבלים עמוד עסקי שאפשר לקבוע בו תורים.',
+      '9line חינמי, בלי מנוי ובלי כרטיס אשראי.',
+    ],
+    action: { label: 'להמשך ההגדרה', url: `${o.origin}/onboarding` },
+    footer: 'קיבלתם את ההודעה כי נפתח חשבון 9line עם הכתובת הזו.',
+  };
+}
+
+export function verifyEmail(o: { link: string }): EmailContent {
+  return {
+    subject: 'אימות כתובת האימייל ב־9line',
+    preheader: 'לחיצה אחת כדי לאשר את הכתובת.',
+    heading: 'אימות כתובת האימייל',
+    paragraphs: ['כדי לסיים את פתיחת החשבון, אשרו שהכתובת הזו שייכת לכם.'],
+    action: { label: 'אימות האימייל', url: o.link },
+    notes: ['הקישור תקף ל־48 שעות ואפשר להשתמש בו פעם אחת.', 'לא פתחתם חשבון? אפשר להתעלם מההודעה.'],
+    footer: 'קיבלתם את ההודעה כי מישהו נרשם ל־9line עם הכתובת הזו.',
+  };
+}
+
+export function resetEmail(o: { link: string }): EmailContent {
+  return {
+    subject: 'איפוס סיסמה ב־9line',
+    preheader: 'קישור לבחירת סיסמה חדשה, תקף לשעה.',
+    heading: 'איפוס סיסמה',
+    paragraphs: ['קיבלנו בקשה לאיפוס הסיסמה של החשבון שלכם.'],
+    action: { label: 'בחירת סיסמה חדשה', url: o.link },
+    notes: [
+      'הקישור תקף לשעה אחת ואפשר להשתמש בו פעם אחת.',
+      'לא ביקשתם? אפשר להתעלם מההודעה. הסיסמה לא תשתנה.',
+    ],
+    footer: 'קיבלתם את ההודעה כי התבקש איפוס סיסמה לחשבון 9line עם הכתובת הזו.',
+  };
+}
+
+export interface BookingEmailData {
+  businessName: string;
+  slug: string;
+  serviceName: string;
+  priceAgorot: number;
+  startsAt: number;
+  timeZone: string;
+  address: string | null;
+  customerName: string;
+  customerPhone: string | null;
+  bookingId: string;
+  origin: string;
+  /** Previous start, for reschedule emails. */
+  previousStartsAt?: number | null;
+}
+
+function slotRows(b: BookingEmailData, withPrice = true) {
+  return [
+    { label: 'שירות', value: b.serviceName },
+    { label: 'תאריך', value: formatLongDate(b.startsAt, b.timeZone) },
+    { label: 'שעה', value: formatTime(b.startsAt, b.timeZone) },
+    ...(b.address ? [{ label: 'כתובת', value: b.address }] : []),
+    ...(withPrice && b.priceAgorot > 0 ? [{ label: 'מחיר', value: formatPrice(b.priceAgorot) }] : []),
+  ];
+}
+
+const CUSTOMER_FOOTER = (b: BookingEmailData) =>
+  `קיבלת את ההודעה כי נקבע תור ${inBiz(b.businessName)} דרך 9line. לשאלות אפשר להשיב למייל הזה או לפנות לעסק.`;
+const MANAGE_NOTE = 'לשינוי או ביטול: השתמשו בקישור שקיבלתם במסך האישור, או צרו קשר עם העסק.';
+
+export function bookingConfirmedEmail(b: BookingEmailData): EmailContent {
+  return {
+    subject: `התור נקבע · ${b.businessName}`,
+    preheader: `${formatLongDate(b.startsAt, b.timeZone)} בשעה ${formatTime(b.startsAt, b.timeZone)}`,
+    heading: 'התור נקבע',
+    paragraphs: [`שלום ${b.customerName}, התור שלך ${inBiz(b.businessName)} אושר.`],
+    details: slotRows(b),
+    action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
+    notes: [MANAGE_NOTE],
+    footer: CUSTOMER_FOOTER(b),
+  };
+}
+
+export function bookingReminderEmail(b: BookingEmailData): EmailContent {
+  return {
+    subject: `תזכורת לתור · ${b.businessName}`,
+    preheader: `${b.serviceName}, ${formatLongDate(b.startsAt, b.timeZone)} בשעה ${formatTime(b.startsAt, b.timeZone)}`,
+    heading: 'תזכורת לתור',
+    paragraphs: [`שלום ${b.customerName}, מזכירים שיש לך תור ${inBiz(b.businessName)}.`],
+    details: slotRows(b),
+    action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
+    notes: ['לא מסתדר? עדיף לבטל או לשנות מראש, כדי שמישהו אחר יוכל לקבל את השעה.', MANAGE_NOTE],
+    footer: CUSTOMER_FOOTER(b),
+  };
+}
+
+export function bookingRescheduledEmail(b: BookingEmailData): EmailContent {
+  const was = b.previousStartsAt
+    ? [
+        {
+          label: 'המועד הקודם',
+          value: `${formatLongDate(b.previousStartsAt, b.timeZone)} · ${formatTime(b.previousStartsAt, b.timeZone)}`,
+        },
+      ]
+    : [];
+  return {
+    subject: `מועד התור עודכן · ${b.businessName}`,
+    preheader: `המועד החדש: ${formatLongDate(b.startsAt, b.timeZone)} בשעה ${formatTime(b.startsAt, b.timeZone)}`,
+    heading: 'מועד התור עודכן',
+    paragraphs: [`שלום ${b.customerName}, התור שלך ${inBiz(b.businessName)} עבר למועד חדש.`],
+    details: [...slotRows(b, false), ...was],
+    action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
+    notes: [MANAGE_NOTE],
+    footer: CUSTOMER_FOOTER(b),
+  };
+}
+
+export function bookingCanceledEmail(b: BookingEmailData): EmailContent {
+  return {
+    subject: `התור בוטל · ${b.businessName}`,
+    preheader: `${b.serviceName}, ${formatLongDate(b.startsAt, b.timeZone)}`,
+    heading: 'התור בוטל',
+    paragraphs: [`שלום ${b.customerName}, התור הזה ${inBiz(b.businessName)} בוטל.`],
+    details: slotRows(b, false),
+    action: { label: 'קביעת תור חדש', url: `${b.origin}/b/${b.slug}` },
+    footer: CUSTOMER_FOOTER(b),
+  };
+}
+
+export type OwnerEvent = 'booking_created' | 'booking_canceled' | 'booking_rescheduled';
+
+export function ownerBookingEmail(kind: OwnerEvent, b: BookingEmailData): EmailContent {
+  const title =
+    kind === 'booking_created' ? 'תור חדש' : kind === 'booking_canceled' ? 'תור בוטל' : 'תור הוזז';
+  const lead =
+    kind === 'booking_created'
+      ? `${b.customerName} קבע/ה תור.`
+      : kind === 'booking_canceled'
+        ? `התור של ${b.customerName} בוטל, והשעה התפנתה.`
+        : `התור של ${b.customerName} עבר למועד חדש.`;
+  return {
+    subject: `${title} · ${b.customerName} · ${formatTime(b.startsAt, b.timeZone)}`,
+    preheader: `${b.serviceName}, ${formatLongDate(b.startsAt, b.timeZone)} בשעה ${formatTime(b.startsAt, b.timeZone)}`,
+    heading: title,
+    paragraphs: [lead],
+    details: [
+      { label: 'לקוח/ה', value: b.customerName },
+      ...(b.customerPhone ? [{ label: 'טלפון', value: b.customerPhone }] : []),
+      ...slotRows(b, false),
+    ],
+    action: { label: 'פתיחת התור במערכת', url: `${b.origin}/app/bookings?booking=${b.bookingId}` },
+    footer: `קיבלתם את ההודעה כי אתם בעלי ${b.businessName} ב־9line. אפשר לכבות התראות באימייל בהגדרות.`,
+  };
+}

@@ -101,7 +101,9 @@ export function BookingsPage() {
     },
     [scope, status, dq, pages],
   );
-  const [open, setOpen] = useState<string | null>(null);
+  // Calendar events link here with ?booking=<id> to open that booking.
+  const [params] = useSearchParams();
+  const [open, setOpen] = useState<string | null>(() => params.get('booking'));
   const [creating, setCreating] = useState(false);
 
   return (
@@ -177,13 +179,14 @@ export function BookingsPage() {
               {data.map((b) => (
                 <tr
                   key={b.id}
-                  className="flex flex-wrap items-center gap-x-3 p-3 hover:bg-paper sm:table-row sm:p-0"
+                  className="relative flex cursor-pointer flex-wrap items-center gap-x-3 p-3 hover:bg-paper sm:table-row sm:p-0"
                 >
                   <td className="w-full sm:w-auto sm:p-3">
+                    {/* The button covers the whole row, so any part of it opens the booking. */}
                     <button
                       type="button"
                       onClick={() => setOpen(b.id)}
-                      className="text-start font-bold underline-offset-4 hover:underline"
+                      className="text-start font-bold underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline"
                     >
                       {fmtShortDate(b.startsAt, tz)} · <Ltr>{fmtTime(b.startsAt, tz)}</Ltr>
                     </button>

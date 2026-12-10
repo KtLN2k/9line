@@ -102,6 +102,35 @@ describe('public booking engine', () => {
     expect(rows?.n).toBe(1);
   });
 
+  it('lets only one of simultaneous overlapping requests (different start times) win', async () => {
+    const slots = await slotsFor(biz.slug, biz.serviceId, localDatePlus(8));
+    const first = slots[3];
+    if (!first) throw new Error('no slot');
+    // Every start inside the first booking's hour overlaps every other one.
+    const overlapping = slots.filter(
+      (s) => s.startsAt >= first.startsAt && s.startsAt < first.startsAt + 3_600_000,
+    );
+    expect(overlapping.length).toBeGreaterThan(1);
+    const results = await Promise.all(
+      overlapping.flatMap((s) =>
+        [0, 1].map(() =>
+          new Client().post(
+            `/api/v1/public/businesses/${biz.slug}/bookings`,
+            booking(biz.serviceId, s.startsAt),
+          ),
+        ),
+      ),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(results.length - 1);
+    const rows = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM bookings WHERE starts_at >= ?1 AND starts_at < ?2 AND status = 'confirmed'`,
+    )
+      .bind(first.startsAt, first.startsAt + 3_600_000)
+      .first<{ n: number }>();
+    expect(rows?.n).toBe(1);
+  });
+
   it('is idempotent for retried submissions', async () => {
     const slots = await slotsFor(biz.slug, biz.serviceId, localDatePlus(5));
     const body = booking(biz.serviceId, (slots[0] as { startsAt: number }).startsAt);
@@ -453,5 +482,48 @@ describe('service photos', () => {
       .run();
     expect(await page()).toBeNull();
     expect((await svc(null)).status).toBe(200);
+  });
+});
+
+describe('customer changes follow the business cancellation window', () => {
+  it('allows changes before the window and refuses them inside it, server-side', async () => {
+    const b = await setupBusiness('cancel-window');
+    // 48 hours' notice for changes.
+    await env.DB.prepare('UPDATE businesses SET cancel_window_minutes = 2880 WHERE id = ?1')
+      .bind(b.businessId)
+      .run();
+    const book = async (day: number, i: number) => {
+      const slots = await slotsFor(b.slug, b.serviceId, localDatePlus(day));
+      const s = slots[i];
+      if (!s) throw new Error('no slot');
+      const res = await new Client().post(
+        `/api/v1/public/businesses/${b.slug}/bookings`,
+        booking(b.serviceId, s.startsAt),
+      );
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { manageToken: string }).manageToken;
+    };
+    const c = new Client();
+    // Tomorrow: inside the 48-hour window.
+    const soon = await book(1, 2);
+    const details = (await (await c.get(`/api/v1/public/manage/${soon}`)).json()) as {
+      booking: { canChange: boolean };
+    };
+    expect(details.booking.canChange).toBe(false);
+    const cancel = await c.post(`/api/v1/public/manage/${soon}/cancel`, {});
+    expect(cancel.status).toBe(422);
+    expect(((await cancel.json()) as ApiErrorBody).error.code).toBe('BUSINESS_RULE');
+    const later = (await slotsFor(b.slug, b.serviceId, localDatePlus(6)))[3] as { startsAt: number };
+    expect(
+      (await c.post(`/api/v1/public/manage/${soon}/reschedule`, { startsAt: later.startsAt })).status,
+    ).toBe(422);
+
+    // A week ahead: outside the window, so the customer can cancel.
+    const far = await book(7, 2);
+    expect(
+      ((await (await c.get(`/api/v1/public/manage/${far}`)).json()) as { booking: { canChange: boolean } })
+        .booking.canChange,
+    ).toBe(true);
+    expect((await c.post(`/api/v1/public/manage/${far}/cancel`, {})).status).toBe(200);
   });
 });

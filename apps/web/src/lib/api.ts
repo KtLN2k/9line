@@ -90,3 +90,8 @@ export async function fetchPublicBusiness(
 export function mediaUrl(id: string): string {
   return `/api/v1/media/${encodeURIComponent(id)}`;
 }
+
+/** Image URL for a media reference: a bundled static asset, or the media endpoint. */
+export function imageSrc(ref: { id: string; src?: string }): string {
+  return ref.src ?? mediaUrl(ref.id);
+}

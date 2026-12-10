@@ -71,33 +71,6 @@ export function PhonePreview({ className = '' }: { className?: string }) {
   );
 }
 
-export function BookingCardPreview({ className = '' }: { className?: string }) {
-  return (
-    <div
-      aria-hidden
-      className={`w-[15rem] rounded-2xl bg-white p-4 text-ink shadow-[0_24px_50px_-24px_rgb(0_0_0/0.5)] ${className}`}
-    >
-      <p className="text-[15px] font-extrabold">{m.bookTitle}</p>
-      <div className="mt-3 flex items-center justify-between rounded-lg border border-line px-2 py-2 text-[12px]">
-        <ChevronLeft className="icon-dir size-4" />
-        <span className="font-bold">{m.dateLabel}</span>
-        <ChevronRight className="icon-dir size-4" />
-      </div>
-      <div className="mt-2 grid grid-cols-3 gap-1.5">
-        {m.times.slice(0, 6).map((t) => (
-          <span
-            key={t}
-            dir="ltr"
-            className={`rounded-md border py-1.5 text-center text-[12px] font-bold ${t === m.selectedTime ? 'border-accent bg-accent' : 'border-line'}`}
-          >
-            {t}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 const events: GridEvent[] = m.events.map((e, i) => ({
   id: String(i),
   dayKey: e.day,

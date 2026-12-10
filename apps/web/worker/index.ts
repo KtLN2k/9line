@@ -17,7 +17,9 @@ app.use('*', async (c, next) => {
   c.res.headers.set('x-trace-id', traceId);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v);
   // Vite dev injects inline scripts; CSP is enforced everywhere except local development.
-  if (c.env.APP_ENV !== 'development') c.res.headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  // A response that sets a stricter policy of its own (uploaded images: default-src 'none') keeps it.
+  if (c.env.APP_ENV !== 'development' && !c.res.headers.has('Content-Security-Policy'))
+    c.res.headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
   // routePath (pattern), never the raw URL: query strings may carry tokens.
   log('info', 'request', {
     traceId,
