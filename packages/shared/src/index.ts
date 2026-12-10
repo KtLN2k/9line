@@ -3,6 +3,7 @@ export * from './contracts';
 export * from './demo';
 export * from './errors';
 export * from './inputs';
+export * from './integrations';
 export * from './money';
 export * from './phone';
 export * from './slug';

@@ -10,6 +10,7 @@ import {
   ListChecks,
   LogOut,
   type LucideIcon,
+  Plug,
   Scissors,
   Settings,
   Users,
@@ -40,6 +41,7 @@ export const APP_NAV: AppNavItem[] = [
   { to: '/app/team', label: n.team, Icon: UsersRound },
   { to: '/app/page', label: n.page, Icon: FileText },
   { to: '/app/notifications', label: n.notifications, Icon: Bell },
+  { to: '/app/integrations', label: n.integrations, Icon: Plug },
   { to: '/app/settings', label: n.settings, Icon: Settings },
 ];
 /** Mobile bottom bar: 4 primary destinations + "more". */

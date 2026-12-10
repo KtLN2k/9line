@@ -1,5 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { app } from '../worker/index';
+import type { OptionalConfig } from '../worker/lib/types';
+
+export type TestEnv = Partial<Env & OptionalConfig>;
 
 /** Minimal SPA shell, standing in for the built index.html served by the ASSETS binding. */
 export const SHELL = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>9line</title><meta name="description" content="default"></head><body><div id="root"></div></body></html>`;
@@ -8,7 +11,7 @@ const assets = {
   fetch: async () => new Response(SHELL, { headers: { 'content-type': 'text/html' } }),
 } as unknown as Fetcher;
 
-export function call(path: string, init?: RequestInit, envOverrides: Partial<Env> = {}) {
+export function call(path: string, init?: RequestInit, envOverrides: TestEnv = {}) {
   return app.fetch(new Request(`http://localhost${path}`, init), { ...env, ASSETS: assets, ...envOverrides });
 }
 
@@ -18,17 +21,23 @@ export class Client {
   cookies = new Map<string, string>();
   /** Each client looks like a different visitor to the per-IP rate limits. */
   ip = `10.0.${Math.floor(++ipSeq / 250)}.${ipSeq % 250}`;
+  /** Extra bindings (e.g. secrets) for every request this client makes. */
+  env: TestEnv = {};
 
   async req(method: string, path: string, json?: unknown, headers: Record<string, string> = {}) {
     const h: Record<string, string> = { origin: 'http://localhost', 'cf-connecting-ip': this.ip, ...headers };
     if (json !== undefined) h['content-type'] = 'application/json';
     if (this.cookies.size) h.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
-    const res = await call(path, {
-      method,
-      headers: h,
-      body: json === undefined ? undefined : JSON.stringify(json),
-      redirect: 'manual',
-    });
+    const res = await call(
+      path,
+      {
+        method,
+        headers: h,
+        body: json === undefined ? undefined : JSON.stringify(json),
+        redirect: 'manual',
+      },
+      this.env,
+    );
     for (const line of res.headers.getSetCookie()) {
       const [pair = ''] = line.split(';');
       const i = pair.indexOf('=');

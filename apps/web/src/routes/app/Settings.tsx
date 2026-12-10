@@ -1,7 +1,8 @@
 import { he } from '@9line/shared/i18n';
+import { Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { Button, Dialog, Field, FormError, Input, Select, Textarea } from '../../components/ui';
+import { Link, useNavigate } from 'react-router';
+import { Button, buttonClass, Dialog, Field, FormError, Input, Select, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtWindow } from '../../lib/format';
 import { useSession } from '../../lib/session';
@@ -366,6 +367,18 @@ export function SettingsPage() {
     <>
       <PageHeader title={ts.title} />
       <div className="flex flex-col gap-6">
+        <Section
+          title="חיבור ליומן"
+          description="שליחת התורים ליומן Google או ליומן של Apple, וסטטוס שליחת האימיילים."
+          actions={
+            <Link to="/app/integrations" className={buttonClass('secondary', 'md')}>
+              <Plug className="size-4" aria-hidden />
+              לחיבורים
+            </Link>
+          }
+        >
+          <p className="text-[14px] text-muted">9line נשאר המקור לכל התורים: היומנים רק מציגים אותם.</p>
+        </Section>
         <Section
           title="התראות"
           description={

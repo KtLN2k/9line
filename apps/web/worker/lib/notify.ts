@@ -1,11 +1,13 @@
 import { formatLongDate, formatPrice, formatTime } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type EmailMessage, emailConfigured, sendEmail } from './email';
+import { syncBookingToGoogle } from './google-calendar';
 import type { AppEnv } from './types';
 
 interface OutboxRow {
   id: string;
   business_id: string | null;
+  channel: string;
   template: string;
   payload_json: string;
   attempts: number;
@@ -31,7 +33,8 @@ interface BookingContext {
 const MAX_ATTEMPTS = 5;
 
 /**
- * Sends due email notifications. Runs after booking writes (waitUntil) and from the cron handler.
+ * Sends due email notifications and Google Calendar syncs. Runs after booking writes (waitUntil)
+ * and from the cron handler. Failures are retried with exponential backoff up to MAX_ATTEMPTS.
  * Without an email provider nothing is sent: rows are closed with `not_configured` so the admin
  * view shows the truth instead of a growing queue.
  */
@@ -40,13 +43,15 @@ export async function processOutbox(env: AppEnv['Bindings'], limit = 20): Promis
   const { results } = await env.DB.prepare(
     `UPDATE notification_outbox SET status = 'sending', attempts = attempts + 1, updated_at = ?1
       WHERE id IN (SELECT id FROM notification_outbox WHERE status = 'pending' AND run_at <= ?1 ORDER BY run_at LIMIT ?2)
-     RETURNING id, business_id, template, payload_json, attempts`,
+     RETURNING id, business_id, channel, template, payload_json, attempts`,
   )
     .bind(now, limit)
     .all<OutboxRow>();
   let sent = 0;
   for (const row of results) {
-    const outcome = await deliver(env, row).catch(() => 'provider_error' as const);
+    const outcome = await (row.channel === 'calendar' ? syncCalendar(env, row) : deliver(env, row)).catch(
+      () => 'provider_error' as const,
+    );
     const status =
       outcome === 'sent'
         ? 'sent'
@@ -69,6 +74,12 @@ export async function processOutbox(env: AppEnv['Bindings'], limit = 20): Promis
       .run();
   }
   return sent;
+}
+
+async function syncCalendar(env: AppEnv['Bindings'], row: OutboxRow): Promise<string> {
+  const { bookingId } = JSON.parse(row.payload_json) as { bookingId?: string };
+  if (!bookingId) return 'stale';
+  return syncBookingToGoogle(env, bookingId);
 }
 
 async function deliver(

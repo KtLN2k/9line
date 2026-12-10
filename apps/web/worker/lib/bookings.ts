@@ -11,6 +11,7 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { auditStmt } from './audit';
+import { calendarSyncStmt } from './calendar-sync';
 import { newId, randomToken, sha256 } from './crypto';
 import { ApiError } from './errors';
 
@@ -470,6 +471,7 @@ export function notificationStmts(
       .bind(newId(), businessId, kind, INBOX_TITLE[kind], bookingId, now),
     outbox(`owner_${kind}`, now, `${bookingId}:owner:${kind}:${version}`),
     outbox(`customer_${kind}`, now, `${bookingId}:customer:${kind}:${version}`),
+    calendarSyncStmt(db, businessId, bookingId, now),
   ];
   // Any earlier reminder for this booking is superseded (cancel/reschedule).
   stmts.push(

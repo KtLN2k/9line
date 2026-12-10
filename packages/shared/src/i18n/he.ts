@@ -446,6 +446,7 @@ export const he = {
       team: 'צוות',
       page: 'עמוד העסק',
       notifications: 'התראות',
+      integrations: 'חיבורים',
       settings: 'הגדרות',
       more: 'עוד',
     },

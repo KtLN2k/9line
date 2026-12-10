@@ -52,6 +52,7 @@ import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { authRequired, businessMember, requireOwner, requireUser } from '../lib/session';
 import type { AppEnv } from '../lib/types';
+import { registerIntegrations } from './integrations';
 
 export const owner = new Hono<AppEnv>();
 owner.use('*', authRequired);
@@ -134,6 +135,7 @@ owner.post('/', async (c) => {
 
 owner.use('/:businessId/*', businessMember);
 owner.use('/:businessId', businessMember);
+registerIntegrations(owner, bid);
 
 // ───────────── Business details ─────────────
 owner.get('/:businessId', async (c) => {

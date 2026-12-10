@@ -101,7 +101,9 @@ export function BookingsPage() {
     },
     [scope, status, dq, pages],
   );
-  const [open, setOpen] = useState<string | null>(null);
+  // Calendar events link here with ?booking=<id> to open that booking.
+  const [params] = useSearchParams();
+  const [open, setOpen] = useState<string | null>(() => params.get('booking'));
   const [creating, setCreating] = useState(false);
 
   return (

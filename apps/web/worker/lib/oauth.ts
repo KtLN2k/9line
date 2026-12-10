@@ -64,7 +64,7 @@ export async function consumeState(
 ): Promise<{ verifier: string; nonce: string; returnTo: string | null } | null> {
   const hash = await sha256(state);
   const row = await env.DB.prepare(
-    `DELETE FROM oauth_states WHERE state_hash = ?1 AND provider = ?2 AND expires_at > ?3
+    `DELETE FROM oauth_states WHERE state_hash = ?1 AND provider = ?2 AND purpose = 'login' AND expires_at > ?3
      RETURNING code_verifier, nonce, return_to`,
   )
     .bind(hash, p, Date.now())
