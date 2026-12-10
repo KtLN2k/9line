@@ -1,7 +1,7 @@
 import { he } from '@9line/shared/i18n';
 import {
   AppWindow,
-  ArrowLeft,
+  ArrowRight,
   CalendarCheck,
   Infinity as InfinityIcon,
   Laptop,
@@ -53,7 +53,7 @@ export function Landing() {
                   <span className="underline decoration-2 underline-offset-[6px] group-hover:decoration-accent">
                     {t.heroSecondary}
                   </span>
-                  <ArrowLeft
+                  <ArrowRight
                     className="icon-dir size-5 transition-transform group-hover:-translate-x-0.5"
                     aria-hidden
                   />

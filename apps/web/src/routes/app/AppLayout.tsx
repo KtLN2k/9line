@@ -8,15 +8,20 @@ import {
   FileText,
   LayoutGrid,
   ListChecks,
+  LogOut,
   type LucideIcon,
   Scissors,
   Settings,
   Users,
   UsersRound,
 } from 'lucide-react';
-import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router';
-import { Dialog, Logo, SkipLink } from '../../components/ui';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router';
+import { Dialog, ErrorState, Logo, SkipLink } from '../../components/ui';
+import { api } from '../../lib/api';
+import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
+import { FullPageSpinner } from '../RequireAuth';
+import { BusinessProvider, useBusinessLoader } from './BusinessContext';
 
 export interface AppNavItem {
   to: string;
@@ -41,7 +46,7 @@ export const APP_NAV: AppNavItem[] = [
 const PRIMARY_MOBILE = APP_NAV.slice(0, 4);
 const MORE_MOBILE = APP_NAV.slice(4);
 
-function SideLink({ to, label, Icon }: AppNavItem) {
+function SideLink({ to, label, Icon, badge = 0 }: AppNavItem & { badge?: number }) {
   return (
     <NavLink
       to={to}
@@ -61,14 +66,77 @@ function SideLink({ to, label, Icon }: AppNavItem) {
             aria-hidden
           />
           <span className="sr-only lg:not-sr-only">{label}</span>
+          {badge > 0 && (
+            <span className="absolute top-1.5 end-1.5 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-black text-ink lg:static lg:ms-auto">
+              {badge > 99 ? '99+' : badge}
+              <span className="sr-only"> חדשות</span>
+            </span>
+          )}
         </>
       )}
     </NavLink>
   );
 }
 
+/** Polls the unread count while the dashboard is open (no push channel yet). */
+function useUnread(businessId: string | null) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!businessId) return;
+    let alive = true;
+    const load = () =>
+      api<{ unread: number }>(`/biz/${businessId}/notifications`)
+        .then((r) => alive && setN(r.unread))
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    const onFocus = () => load();
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('9line:notifications-read', onFocus);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('9line:notifications-read', onFocus);
+    };
+  }, [businessId]);
+  return n;
+}
+
 export function AppLayout() {
+  const session = useSession();
+  const current = useCurrentBusiness();
+  const { data: bundle, error, reload } = useBusinessLoader(current?.id ?? null);
+  const unread = useUnread(current?.id ?? null);
+  if (session.loading) return <FullPageSpinner />;
+  if (!current) return <Navigate replace to="/onboarding" />;
+  if (!bundle) {
+    if (error)
+      return (
+        <div className="flex min-h-dvh items-center justify-center bg-paper p-6">
+          <ErrorState message={error.message} onRetry={reload} offline={error.code === 'OFFLINE'} />
+        </div>
+      );
+    return <FullPageSpinner />;
+  }
+  return (
+    <BusinessProvider value={{ bundle, reload }}>
+      <Shell unread={unread} />
+    </BusinessProvider>
+  );
+}
+
+function Shell({ unread }: { unread: number }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const session = useSession();
+  const navigate = useNavigate();
+  const current = useCurrentBusiness();
+  const biz = current as NonNullable<typeof current>;
+  async function logout() {
+    await session.logout();
+    navigate('/', { replace: true });
+  }
+  const pageHref = `/b/${biz.slug}${biz.status === 'published' ? '' : '?preview=1'}`;
   return (
     <div className="min-h-dvh bg-paper md:flex">
       <SkipLink />
@@ -82,20 +150,32 @@ export function AppLayout() {
         >
           <Logo className="h-8 w-auto" />
         </Link>
+        <BusinessSwitcher />
         <nav aria-label={he.a11y.appNav} className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">
           {APP_NAV.map((item) => (
-            <SideLink key={item.to} {...item} />
+            <SideLink key={item.to} {...item} badge={item.to === '/app/notifications' ? unread : 0} />
           ))}
         </nav>
-        <div className="border-t border-line p-3">
-          <Link
-            to="/b/demo-barber"
+        <div className="flex flex-col gap-1 border-t border-line p-3">
+          <a
+            href={pageHref}
+            target="_blank"
+            rel="noopener"
             title={he.app.overview.viewPage}
             className="flex min-h-11 items-center justify-center gap-3 rounded-[var(--radius-control)] px-3 text-[14px] font-medium text-ink/75 hover:bg-paper hover:text-ink lg:justify-start"
           >
             <ExternalLink className="size-5 shrink-0" aria-hidden />
             <span className="sr-only lg:not-sr-only">{he.app.overview.viewPage}</span>
-          </Link>
+          </a>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            title="התנתקות"
+            className="flex min-h-11 items-center justify-center gap-3 rounded-[var(--radius-control)] px-3 text-[14px] font-medium text-ink/75 hover:bg-paper hover:text-ink lg:justify-start"
+          >
+            <LogOut className="icon-dir size-5 shrink-0" aria-hidden />
+            <span className="sr-only lg:not-sr-only">התנתקות</span>
+          </button>
         </div>
       </aside>
 
@@ -104,11 +184,13 @@ export function AppLayout() {
           <Link to="/" aria-label={he.a11y.homeLink}>
             <Logo className="h-7 w-auto" />
           </Link>
+          <span className="max-w-[50%] truncate text-[14px] font-bold">{biz.name}</span>
         </header>
         <main
           id="main"
           className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-28 sm:px-6 md:pb-10 lg:px-10 lg:pt-8"
         >
+          <SetupBanner />
           <Outlet />
         </main>
       </div>
@@ -137,6 +219,9 @@ export function AppLayout() {
                   <Icon className="size-5" aria-hidden />
                 </span>
                 {label}
+                {to === '/app/notifications' && unread > 0 && (
+                  <span className="sr-only">({unread} חדשות)</span>
+                )}
               </>
             )}
           </NavLink>
@@ -147,8 +232,14 @@ export function AppLayout() {
           onClick={() => setMoreOpen(true)}
           className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-medium text-muted"
         >
-          <span className="flex h-7 w-12 items-center justify-center">
+          <span className="relative flex h-7 w-12 items-center justify-center">
             <Ellipsis className="size-5" aria-hidden />
+            {unread > 0 && (
+              <span
+                aria-hidden
+                className="absolute top-0 end-2 size-2.5 rounded-full bg-accent ring-2 ring-white"
+              />
+            )}
           </span>
           {n.more}
         </button>
@@ -165,11 +256,97 @@ export function AppLayout() {
               >
                 <Icon className="size-5" aria-hidden />
                 {label}
+                {to === '/app/notifications' && unread > 0 && (
+                  <span className="ms-auto rounded-full bg-accent px-2 text-[13px] font-black">{unread}</span>
+                )}
               </NavLink>
             </li>
           ))}
+          <li>
+            <a
+              href={pageHref}
+              target="_blank"
+              rel="noopener"
+              className="flex min-h-13 items-center gap-3 border-b border-line text-[17px] font-medium"
+            >
+              <ExternalLink className="size-5" aria-hidden />
+              {he.app.overview.viewPage}
+            </a>
+          </li>
+          <li>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="flex min-h-13 w-full items-center gap-3 text-[17px] font-medium"
+            >
+              <LogOut className="icon-dir size-5" aria-hidden />
+              התנתקות
+            </button>
+          </li>
         </ul>
       </Dialog>
+    </div>
+  );
+}
+
+function BusinessSwitcher() {
+  const { businesses } = useSession();
+  const current = useCurrentBusiness();
+  if (!current) return null;
+  if (businesses.length < 2)
+    return (
+      <p className="hidden truncate px-6 pb-2 text-[14px] font-bold text-muted lg:block" title={current.name}>
+        {current.name}
+      </p>
+    );
+  return (
+    <div className="hidden px-4 pb-2 lg:block">
+      <label htmlFor="biz-switch" className="sr-only">
+        העסק הנוכחי
+      </label>
+      <select
+        id="biz-switch"
+        value={current.id}
+        onChange={(e) => {
+          setCurrentBusiness(e.target.value);
+          window.location.assign('/app');
+        }}
+        className="min-h-10 w-full rounded-lg border border-line bg-white px-2 text-[14px] font-bold"
+      >
+        {businesses.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function SetupBanner() {
+  const current = useCurrentBusiness();
+  if (!current || current.status === 'published') return null;
+  if (current.status === 'suspended')
+    return (
+      <p
+        role="alert"
+        className="mb-5 rounded-xl border border-danger/30 bg-white p-3 text-[14px] font-medium text-danger"
+      >
+        העסק הושעה על ידי צוות 9line ואינו מוצג ללקוחות. לפרטים צרו קשר.
+      </p>
+    );
+  return (
+    <div
+      role="note"
+      className="mb-5 flex flex-wrap items-center gap-3 rounded-xl bg-ink p-3 text-white sm:p-4"
+    >
+      <span className="flex-1 text-[15px] font-medium">{he.app.overview.unpublished}</span>
+      <Link
+        to="/onboarding"
+        className="rounded-lg bg-accent px-4 py-2 text-[14px] font-bold text-ink hover:bg-accent-hover"
+      >
+        {he.app.overview.finishSetup}
+      </Link>
     </div>
   );
 }

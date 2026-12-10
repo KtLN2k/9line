@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
-import { errorResponse } from './lib/errors';
+import { ApiError, errorResponse } from './lib/errors';
 import { log } from './lib/log';
+import { processOutbox } from './lib/notify';
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './lib/security';
 import type { AppEnv } from './lib/types';
 import { api } from './routes/api';
@@ -28,6 +29,7 @@ app.use('*', async (c, next) => {
 });
 
 app.onError((err, c) => {
+  if (err instanceof ApiError) return errorResponse(c, err.code, err.message, err.fields);
   log('error', 'unhandled', { traceId: c.get('traceId'), name: err.name, message: err.message });
   return errorResponse(c, 'INTERNAL');
 });
@@ -38,4 +40,10 @@ app.route('/', publicPages);
 // Anything else routed to the Worker falls through to static assets / SPA.
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 
-export default app satisfies ExportedHandler<Env>;
+export default {
+  fetch: app.fetch,
+  /** Due notifications (e.g. reminders). Needs a cron trigger in wrangler config to run on a schedule. */
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(processOutbox(env, 50));
+  },
+} satisfies ExportedHandler<Env>;

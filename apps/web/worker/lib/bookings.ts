@@ -1,0 +1,606 @@
+import {
+  addDays,
+  availableStarts,
+  type ExceptionRange,
+  type HoursRange,
+  type LocalDate,
+  occupiedTicks,
+  startOfLocalDayUtc,
+  TICK_MS,
+  toIsoDate,
+} from '@9line/shared';
+import { he } from '@9line/shared/i18n';
+import { auditStmt } from './audit';
+import { newId, randomToken, sha256 } from './crypto';
+import { ApiError } from './errors';
+
+/** Everything the engine needs about a business. */
+export interface BookingBusiness {
+  id: string;
+  slug: string;
+  name: string;
+  timezone: string;
+  status: string;
+  booking_enabled: number;
+  slot_interval_minutes: number;
+  min_lead_minutes: number;
+  horizon_days: number;
+  cancel_window_minutes: number;
+}
+
+export interface BookingService {
+  id: string;
+  name: string;
+  duration_minutes: number;
+  buffer_before_minutes: number;
+  buffer_after_minutes: number;
+  price_agorot: number;
+}
+
+export const BUSINESS_COLUMNS =
+  'id, slug, name, timezone, status, booking_enabled, slot_interval_minutes, min_lead_minutes, horizon_days, cancel_window_minutes';
+
+export async function loadService(db: D1Database, businessId: string, serviceId: string, activeOnly = true) {
+  const s = await db
+    .prepare(
+      `SELECT id, name, duration_minutes, buffer_before_minutes, buffer_after_minutes, price_agorot
+         FROM services WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL ${activeOnly ? 'AND is_active = 1' : ''}`,
+    )
+    .bind(serviceId, businessId)
+    .first<BookingService>();
+  if (!s) throw new ApiError('NOT_FOUND');
+  return s;
+}
+
+/** Active staff able to perform a service. No staff_services rows for a staff member = all services. */
+export async function eligibleStaff(
+  db: D1Database,
+  businessId: string,
+  serviceId: string,
+  staffId?: string | null,
+) {
+  const { results } = await db
+    .prepare(
+      `SELECT s.id, s.display_name FROM staff s
+        WHERE s.business_id = ?1 AND s.is_active = 1 AND s.archived_at IS NULL
+          AND (NOT EXISTS (SELECT 1 FROM staff_services x WHERE x.staff_id = s.id)
+               OR EXISTS (SELECT 1 FROM staff_services x WHERE x.staff_id = s.id AND x.service_id = ?2))
+          AND (?3 IS NULL OR s.id = ?3)
+        ORDER BY s.sort_order, s.created_at`,
+    )
+    .bind(businessId, serviceId, staffId ?? null)
+    .all<{ id: string; display_name: string }>();
+  return results;
+}
+
+interface ResourceData {
+  hours: Map<string, HoursRange[]>;
+  businessHours: HoursRange[];
+  exceptions: { staffId: string | null; range: ExceptionRange }[];
+  ticks: Map<string, Set<number>>;
+}
+
+async function loadResources(
+  db: D1Database,
+  businessId: string,
+  staffIds: string[],
+  fromMs: number,
+  toMs: number,
+  excludeBookingId: string | null,
+): Promise<ResourceData> {
+  const placeholders = staffIds.map((_, i) => `?${i + 5}`).join(',') || "''";
+  const [hours, exceptions, reservations] = await db.batch<Record<string, number | string | null>>([
+    db
+      .prepare(`SELECT staff_id, weekday, start_minute, end_minute FROM weekly_hours WHERE business_id = ?1`)
+      .bind(businessId),
+    db
+      .prepare(
+        `SELECT staff_id, kind, starts_at, ends_at FROM availability_exceptions
+          WHERE business_id = ?1 AND ends_at > ?2 AND starts_at < ?3`,
+      )
+      .bind(businessId, fromMs, toMs),
+    db
+      .prepare(
+        `SELECT resource_id, tick FROM booking_reservations
+          WHERE business_id = ?1 AND tick >= ?2 AND tick < ?3 AND (?4 IS NULL OR booking_id IS NULL OR booking_id != ?4)
+            AND resource_id IN (${placeholders})`,
+      )
+      .bind(
+        businessId,
+        Math.floor(fromMs / TICK_MS) - 50,
+        Math.ceil(toMs / TICK_MS) + 50,
+        excludeBookingId,
+        ...staffIds,
+      ),
+  ]);
+  const data: ResourceData = { hours: new Map(), businessHours: [], exceptions: [], ticks: new Map() };
+  for (const r of (hours?.results ?? []) as {
+    staff_id: string | null;
+    weekday: number;
+    start_minute: number;
+    end_minute: number;
+  }[]) {
+    const h = { weekday: r.weekday, startMinute: r.start_minute, endMinute: r.end_minute };
+    if (r.staff_id === null) data.businessHours.push(h);
+    else data.hours.set(r.staff_id, [...(data.hours.get(r.staff_id) ?? []), h]);
+  }
+  for (const r of (exceptions?.results ?? []) as {
+    staff_id: string | null;
+    kind: 'open' | 'closed';
+    starts_at: number;
+    ends_at: number;
+  }[]) {
+    data.exceptions.push({
+      staffId: r.staff_id,
+      range: { kind: r.kind, startsAt: r.starts_at, endsAt: r.ends_at },
+    });
+  }
+  for (const r of (reservations?.results ?? []) as { resource_id: string; tick: number }[]) {
+    const set = data.ticks.get(r.resource_id) ?? new Set<number>();
+    set.add(r.tick);
+    data.ticks.set(r.resource_id, set);
+  }
+  return data;
+}
+
+export interface Slot {
+  startsAt: number;
+  staffIds: string[];
+}
+
+/**
+ * Bookable starts per local date for one service across the given staff. A slot lists every staff
+ * member free at that time; the first one is assigned when the customer picks "any".
+ */
+export async function computeSlots(
+  db: D1Database,
+  business: BookingBusiness,
+  service: BookingService,
+  staffIds: string[],
+  dates: LocalDate[],
+  now: number,
+  opts: { excludeBookingId?: string | null; ignoreLead?: boolean } = {},
+): Promise<Map<string, Slot[]>> {
+  const out = new Map<string, Slot[]>();
+  if (staffIds.length === 0 || dates.length === 0) return out;
+  const first = dates[0] as LocalDate;
+  const last = dates[dates.length - 1] as LocalDate;
+  const fromMs = startOfLocalDayUtc(first, business.timezone);
+  const toMs = startOfLocalDayUtc(addDays(last, 1), business.timezone);
+  const res = await loadResources(db, business.id, staffIds, fromMs, toMs, opts.excludeBookingId ?? null);
+
+  for (const date of dates) {
+    const byStart = new Map<number, string[]>();
+    for (const staffId of staffIds) {
+      const starts = availableStarts({
+        timeZone: business.timezone,
+        date,
+        now,
+        hours: res.hours.get(staffId) ?? res.businessHours,
+        exceptions: res.exceptions
+          .filter((e) => e.staffId === null || e.staffId === staffId)
+          .map((e) => e.range),
+        busyTicks: res.ticks.get(staffId) ?? new Set(),
+        service: {
+          durationMinutes: service.duration_minutes,
+          bufferBeforeMinutes: service.buffer_before_minutes,
+          bufferAfterMinutes: service.buffer_after_minutes,
+        },
+        policy: {
+          slotIntervalMinutes: business.slot_interval_minutes,
+          minLeadMinutes: opts.ignoreLead ? 0 : business.min_lead_minutes,
+          horizonDays: business.horizon_days,
+        },
+      });
+      for (const s of starts) byStart.set(s, [...(byStart.get(s) ?? []), staffId]);
+    }
+    out.set(
+      toIsoDate(date),
+      [...byStart.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([startsAt, ids]) => ({ startsAt, staffIds: ids })),
+    );
+  }
+  return out;
+}
+
+function isConstraint(err: unknown, needle: string): boolean {
+  const msg = String((err as Error)?.message ?? err);
+  return msg.includes('UNIQUE constraint failed') && msg.includes(needle);
+}
+
+/**
+ * First statement of a batch that must only run while the booking is still exactly as read
+ * (confirmed, same time and staff). If another request changed it in between, this insert
+ * violates the reservations CHECK and the whole D1 batch rolls back.
+ */
+function unchangedGuard(db: D1Database, booking: BookingRow) {
+  return db
+    .prepare(
+      `INSERT INTO booking_reservations (business_id, resource_id, tick, booking_id, block_id)
+       SELECT ?1, '__stale__', 0, NULL, NULL
+        WHERE NOT EXISTS (
+          SELECT 1 FROM bookings
+           WHERE id = ?2 AND status = 'confirmed' AND starts_at = ?3 AND staff_id = ?4)`,
+    )
+    .bind(booking.business_id, booking.id, booking.starts_at, booking.staff_id);
+}
+
+function isStale(err: unknown): boolean {
+  return String((err as Error)?.message ?? err).includes('CHECK constraint failed');
+}
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function confirmationCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+}
+
+/** Find or create the customer by phone within the business (atomic upsert on the unique index). */
+export async function upsertCustomer(
+  db: D1Database,
+  businessId: string,
+  c: { name: string; phone: string | null; email: string | null },
+): Promise<string> {
+  const now = Date.now();
+  if (!c.phone) {
+    const id = newId();
+    await db
+      .prepare(
+        `INSERT INTO customers (id, business_id, name, phone_e164, email, created_at, updated_at) VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?5)`,
+      )
+      .bind(id, businessId, c.name, c.email, now)
+      .run();
+    return id;
+  }
+  const row = await db
+    .prepare(
+      `INSERT INTO customers (id, business_id, name, phone_e164, email, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+       ON CONFLICT (business_id, phone_e164) WHERE phone_e164 IS NOT NULL
+       DO UPDATE SET email = COALESCE(customers.email, excluded.email), deleted_at = NULL, updated_at = excluded.updated_at
+       RETURNING id`,
+    )
+    .bind(newId(), businessId, c.name, c.phone, c.email, now)
+    .first<{ id: string }>();
+  if (!row) throw new ApiError('INTERNAL');
+  return row.id;
+}
+
+export interface CreateBookingArgs {
+  business: BookingBusiness;
+  service: BookingService;
+  staffId: string;
+  startsAt: number;
+  customerId: string;
+  source: 'online' | 'manual';
+  note: string | null;
+  idempotencyKey: string | null;
+  actorUserId: string | null;
+  withManageToken: boolean;
+}
+
+/**
+ * Writes booking + reservation ticks + event (+ manage token + notifications) in ONE D1 batch.
+ * D1 runs a batch as a transaction: if any tick is already reserved the UNIQUE(resource_id, tick)
+ * constraint fails and nothing is written — two customers can never hold the same time.
+ */
+export async function createBooking(db: D1Database, a: CreateBookingArgs) {
+  if (a.idempotencyKey) {
+    const existing = await db
+      .prepare('SELECT id, confirmation_code FROM bookings WHERE business_id = ?1 AND idempotency_key = ?2')
+      .bind(a.business.id, a.idempotencyKey)
+      .first<{ id: string; confirmation_code: string }>();
+    if (existing)
+      return { id: existing.id, code: existing.confirmation_code, manageToken: null, replay: true };
+  }
+  const id = newId();
+  const now = Date.now();
+  const endsAt = a.startsAt + a.service.duration_minutes * 60_000;
+  const ticks = occupiedTicks(
+    a.startsAt,
+    endsAt,
+    a.service.buffer_before_minutes,
+    a.service.buffer_after_minutes,
+  );
+  const manageToken = a.withManageToken ? randomToken() : null;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = confirmationCode();
+    const stmts: D1PreparedStatement[] = [
+      db
+        .prepare(
+          `INSERT INTO bookings (id, business_id, confirmation_code, customer_id, staff_id, service_id, service_name, price_agorot,
+             duration_minutes, buffer_before_minutes, buffer_after_minutes, starts_at, ends_at, status, source, customer_note,
+             idempotency_key, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'confirmed', ?14, ?15, ?16, ?17, ?17)`,
+        )
+        .bind(
+          id,
+          a.business.id,
+          code,
+          a.customerId,
+          a.staffId,
+          a.service.id,
+          a.service.name,
+          a.service.price_agorot,
+          a.service.duration_minutes,
+          a.service.buffer_before_minutes,
+          a.service.buffer_after_minutes,
+          a.startsAt,
+          endsAt,
+          a.source,
+          a.note,
+          a.idempotencyKey,
+          now,
+        ),
+      ...reservationStmts(db, a.business.id, a.staffId, id, ticks),
+      eventStmt(db, a.business.id, id, 'created', a.actorUserId ? 'user' : 'customer', a.actorUserId, {
+        source: a.source,
+      }),
+      ...notificationStmts(db, a.business.id, id, 'booking_created', a.startsAt, now),
+    ];
+    if (manageToken) {
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO booking_tokens (id, business_id, booking_id, token_hash, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+          )
+          .bind(newId(), a.business.id, id, await sha256(manageToken), endsAt + 30 * 86_400_000, now),
+      );
+    }
+    if (a.actorUserId) {
+      stmts.push(
+        auditStmt(db, 'booking.create_manual', {
+          actorUserId: a.actorUserId,
+          businessId: a.business.id,
+          targetType: 'booking',
+          targetId: id,
+        }),
+      );
+    }
+    try {
+      await db.batch(stmts);
+      return { id, code, manageToken, replay: false };
+    } catch (err) {
+      if (isConstraint(err, 'booking_reservations')) throw new ApiError('SLOT_TAKEN');
+      if (
+        isConstraint(err, 'bookings.business_id, bookings.idempotency_key') ||
+        isConstraint(err, 'idempotency')
+      ) {
+        const existing = await db
+          .prepare(
+            'SELECT id, confirmation_code FROM bookings WHERE business_id = ?1 AND idempotency_key = ?2',
+          )
+          .bind(a.business.id, a.idempotencyKey)
+          .first<{ id: string; confirmation_code: string }>();
+        if (existing)
+          return { id: existing.id, code: existing.confirmation_code, manageToken: null, replay: true };
+      }
+      if (isConstraint(err, 'confirmation_code')) continue;
+      throw err;
+    }
+  }
+  throw new ApiError('INTERNAL');
+}
+
+export function reservationStmts(
+  db: D1Database,
+  businessId: string,
+  staffId: string,
+  bookingId: string,
+  ticks: number[],
+) {
+  // Chunked multi-row inserts keep statement count low (a 12h booking is 144 ticks).
+  const stmts: D1PreparedStatement[] = [];
+  for (let i = 0; i < ticks.length; i += 25) {
+    const chunk = ticks.slice(i, i + 25);
+    const values = chunk.map((_, j) => `(?1, ?2, ?${j + 4}, ?3)`).join(',');
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO booking_reservations (business_id, resource_id, tick, booking_id) VALUES ${values}`,
+        )
+        .bind(businessId, staffId, bookingId, ...chunk),
+    );
+  }
+  return stmts;
+}
+
+export function eventStmt(
+  db: D1Database,
+  businessId: string,
+  bookingId: string,
+  type: 'created' | 'rescheduled' | 'canceled' | 'completed' | 'no_show',
+  actorType: 'customer' | 'user' | 'system',
+  actorUserId: string | null,
+  data: Record<string, unknown> | null = null,
+) {
+  return db
+    .prepare(
+      `INSERT INTO booking_events (id, business_id, booking_id, type, actor_type, actor_user_id, data_json, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+    )
+    .bind(
+      newId(),
+      businessId,
+      bookingId,
+      type,
+      actorType,
+      actorUserId,
+      data ? JSON.stringify(data) : null,
+      Date.now(),
+    );
+}
+
+export type NotificationKind = 'booking_created' | 'booking_canceled' | 'booking_rescheduled';
+
+const INBOX_TITLE: Record<NotificationKind, string> = {
+  booking_created: he.notifications.newBooking,
+  booking_canceled: he.notifications.canceled,
+  booking_rescheduled: he.notifications.rescheduled,
+};
+
+/**
+ * In-app notification for the business + email outbox rows. Outbox payloads hold ids only; the
+ * sender reads names and contacts at send time, so no personal data is duplicated in the queue.
+ */
+export function notificationStmts(
+  db: D1Database,
+  businessId: string,
+  bookingId: string,
+  kind: NotificationKind,
+  startsAt: number,
+  now: number,
+): D1PreparedStatement[] {
+  const version = `${now}`;
+  const outbox = (template: string, runAt: number, key: string) =>
+    db
+      .prepare(
+        `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, booking_id, created_at, updated_at)
+         VALUES (?1, ?2, 'email', ?3, ?4, ?5, ?6, ?7, ?8, ?8)
+         ON CONFLICT (dedupe_key) DO NOTHING`,
+      )
+      .bind(newId(), businessId, template, JSON.stringify({ bookingId }), key, runAt, bookingId, now);
+  const stmts = [
+    db
+      .prepare(
+        `INSERT INTO notifications (id, business_id, user_id, type, title, booking_id, created_at) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6)`,
+      )
+      .bind(newId(), businessId, kind, INBOX_TITLE[kind], bookingId, now),
+    outbox(`owner_${kind}`, now, `${bookingId}:owner:${kind}:${version}`),
+    outbox(`customer_${kind}`, now, `${bookingId}:customer:${kind}:${version}`),
+  ];
+  // Any earlier reminder for this booking is superseded (cancel/reschedule).
+  stmts.push(
+    db
+      .prepare(
+        `UPDATE notification_outbox SET status = 'canceled', updated_at = ?2
+          WHERE booking_id = ?1 AND template = 'customer_reminder' AND status = 'pending'`,
+      )
+      .bind(bookingId, now),
+  );
+  if (kind !== 'booking_canceled') {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, booking_id, created_at, updated_at)
+           SELECT ?1, ?2, 'email', 'customer_reminder', ?3, ?4, ?5 - ns.reminder_hours * 3600000, ?6, ?7, ?7
+             FROM notification_settings ns
+            WHERE ns.business_id = ?2 AND ns.reminder_hours > 0 AND ?5 - ns.reminder_hours * 3600000 > ?7
+           ON CONFLICT (dedupe_key) DO NOTHING`,
+        )
+        .bind(
+          newId(),
+          businessId,
+          JSON.stringify({ bookingId }),
+          `${bookingId}:reminder:${startsAt}:${now}`,
+          startsAt,
+          bookingId,
+          now,
+        ),
+    );
+  }
+  return stmts;
+}
+
+export interface BookingRow {
+  id: string;
+  business_id: string;
+  staff_id: string;
+  service_id: string | null;
+  starts_at: number;
+  ends_at: number;
+  status: string;
+  duration_minutes: number;
+  buffer_before_minutes: number;
+  buffer_after_minutes: number;
+}
+
+/**
+ * A reschedule keeps the timing the customer booked (duration and buffers), so availability for
+ * it must use that snapshot rather than the service's current settings.
+ */
+export function withBookingTiming<T extends BookingService>(service: T, booking: BookingRow): T {
+  return {
+    ...service,
+    duration_minutes: booking.duration_minutes,
+    buffer_before_minutes: booking.buffer_before_minutes,
+    buffer_after_minutes: booking.buffer_after_minutes,
+  };
+}
+
+/** Move a booking: release old ticks and claim new ones atomically. */
+export async function rescheduleBooking(
+  db: D1Database,
+  booking: BookingRow,
+  startsAt: number,
+  staffId: string,
+  actor: { type: 'customer' | 'user'; userId: string | null },
+) {
+  if (booking.status !== 'confirmed') throw new ApiError('BUSINESS_RULE');
+  const endsAt = startsAt + booking.duration_minutes * 60_000;
+  const ticks = occupiedTicks(startsAt, endsAt, booking.buffer_before_minutes, booking.buffer_after_minutes);
+  const now = Date.now();
+  try {
+    await db.batch([
+      unchangedGuard(db, booking),
+      db.prepare('DELETE FROM booking_reservations WHERE booking_id = ?1').bind(booking.id),
+      ...reservationStmts(db, booking.business_id, staffId, booking.id, ticks),
+      db
+        .prepare(
+          'UPDATE bookings SET starts_at = ?2, ends_at = ?3, staff_id = ?4, updated_at = ?5 WHERE id = ?1',
+        )
+        .bind(booking.id, startsAt, endsAt, staffId, now),
+      db
+        .prepare('UPDATE booking_tokens SET expires_at = ?2 WHERE booking_id = ?1 AND revoked_at IS NULL')
+        .bind(booking.id, endsAt + 30 * 86_400_000),
+      eventStmt(db, booking.business_id, booking.id, 'rescheduled', actor.type, actor.userId, {
+        from: booking.starts_at,
+        to: startsAt,
+      }),
+      ...notificationStmts(db, booking.business_id, booking.id, 'booking_rescheduled', startsAt, now),
+    ]);
+  } catch (err) {
+    if (isStale(err)) throw new ApiError('BUSINESS_RULE');
+    if (isConstraint(err, 'booking_reservations')) throw new ApiError('SLOT_TAKEN');
+    throw err;
+  }
+}
+
+export async function cancelBooking(
+  db: D1Database,
+  booking: BookingRow,
+  by: 'customer' | 'business',
+  actorUserId: string | null,
+) {
+  if (booking.status !== 'confirmed') throw new ApiError('BUSINESS_RULE');
+  const now = Date.now();
+  const batch = [
+    unchangedGuard(db, booking),
+    db
+      .prepare(
+        `UPDATE bookings SET status = 'canceled', canceled_at = ?2, canceled_by = ?3, updated_at = ?2 WHERE id = ?1 AND status = 'confirmed'`,
+      )
+      .bind(booking.id, now, by),
+    db.prepare('DELETE FROM booking_reservations WHERE booking_id = ?1').bind(booking.id),
+    eventStmt(
+      db,
+      booking.business_id,
+      booking.id,
+      'canceled',
+      by === 'customer' ? 'customer' : 'user',
+      actorUserId,
+    ),
+    ...notificationStmts(db, booking.business_id, booking.id, 'booking_canceled', booking.starts_at, now),
+  ];
+  try {
+    await db.batch(batch);
+  } catch (err) {
+    if (isStale(err)) throw new ApiError('BUSINESS_RULE');
+    throw err;
+  }
+}
+
+export const BOOKING_ROW_COLUMNS =
+  'id, business_id, staff_id, service_id, starts_at, ends_at, status, duration_minutes, buffer_before_minutes, buffer_after_minutes';

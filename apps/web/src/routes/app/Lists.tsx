@@ -1,0 +1,564 @@
+import { formatPrice } from '@9line/shared';
+import { he } from '@9line/shared/i18n';
+import { Bell, CalendarPlus, Mail, MessageCircle, Phone, Search, Users } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import {
+  type BookingStatus,
+  Button,
+  buttonClass,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  Ltr,
+  Select,
+  Skeleton,
+  StatusBadge,
+  Textarea,
+} from '../../components/ui';
+import { api } from '../../lib/api';
+import { fmtLongDate, fmtPhone, fmtShortDate, fmtTime } from '../../lib/format';
+import { useToast } from '../../lib/toast';
+import { useLoad } from '../../lib/useLoad';
+import { useTitle } from '../../lib/useTitle';
+import { bizPath, useBusiness } from './BusinessContext';
+import { BookingDetailDialog, NewBookingDialog } from './bookingDialogs';
+import { describeFailure, PageHeader } from './kit';
+
+function useDebounced<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+function SearchBox({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+}) {
+  return (
+    <div className="relative min-w-0 flex-1 sm:max-w-sm">
+      <Search
+        className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+        aria-hidden
+      />
+      <Input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="ps-9"
+      />
+    </div>
+  );
+}
+
+// ───────────── Bookings ─────────────
+interface BookingRow {
+  id: string;
+  code: string;
+  startsAt: number;
+  endsAt: number;
+  status: BookingStatus;
+  source: string;
+  serviceName: string;
+  priceAgorot: number;
+  customerName: string;
+  customerPhone: string | null;
+}
+
+export function BookingsPage() {
+  const { bundle } = useBusiness();
+  useTitle(`${he.app.nav.bookings} · 9line`);
+  const tz = bundle.business.timezone;
+  const [scope, setScope] = useState<'upcoming' | 'past' | 'all'>('upcoming');
+  const [status, setStatus] = useState('');
+  const [q, setQ] = useState('');
+  const dq = useDebounced(q);
+  const [pages, setPages] = useState(1);
+  const qs = new URLSearchParams({ scope, ...(status ? { status } : {}), ...(dq ? { q: dq } : {}) });
+  const { data, error, loading, reload } = useLoad(
+    async (signal) => {
+      const out: BookingRow[] = [];
+      for (let p = 0; p < pages; p++) {
+        const r = await api<{ bookings: BookingRow[] }>(bizPath(bundle, `/bookings?${qs}&offset=${p * 50}`), {
+          signal,
+        });
+        out.push(...r.bookings);
+        if (r.bookings.length < 50) break;
+      }
+      return out;
+    },
+    [scope, status, dq, pages],
+  );
+  const [open, setOpen] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  return (
+    <>
+      <PageHeader
+        title={he.app.nav.bookings}
+        actions={
+          <Button variant="dark" onClick={() => setCreating(true)}>
+            <CalendarPlus className="size-5" aria-hidden />
+            {he.app.newBooking}
+          </Button>
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <fieldset className="flex rounded-[var(--radius-control)] border border-line bg-white p-0.5">
+          <legend className="sr-only">טווח</legend>
+          {(['upcoming', 'past', 'all'] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={scope === s}
+              onClick={() => {
+                setScope(s);
+                setPages(1);
+              }}
+              className={`min-h-10 rounded-md px-3 text-[14px] font-bold ${scope === s ? 'bg-ink text-white' : 'text-ink/70 hover:bg-paper'}`}
+            >
+              {he.app.filters[s]}
+            </button>
+          ))}
+        </fieldset>
+        <label htmlFor="bk-status" className="sr-only">
+          {he.app.filters.status}
+        </label>
+        <Select
+          id="bk-status"
+          className="!min-h-11 w-auto"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          <option value="">{he.app.filters.all}</option>
+          <option value="confirmed">מאושרים</option>
+          <option value="completed">הושלמו</option>
+          <option value="canceled">בוטלו</option>
+          <option value="no_show">לא הגיעו</option>
+        </Select>
+        <SearchBox value={q} onChange={setQ} label={he.app.filters.search} />
+      </div>
+      {error && <ErrorState message={error.message} onRetry={reload} />}
+      {loading && !data && <Skeleton className="h-64 w-full rounded-[var(--radius-card)]" />}
+      {data && data.length === 0 && <EmptyState title={he.app.emptyTitle} body={he.app.emptyBody} />}
+      {data && data.length > 0 && (
+        <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
+          <table className="w-full text-start text-[15px]">
+            <caption className="sr-only">{he.app.nav.bookings}</caption>
+            <thead className="hidden border-b border-line bg-paper text-[13px] text-muted sm:table-header-group">
+              <tr>
+                <th scope="col" className="p-3 text-start font-bold">
+                  מתי
+                </th>
+                <th scope="col" className="p-3 text-start font-bold">
+                  {he.app.bookingDetail.customer}
+                </th>
+                <th scope="col" className="p-3 text-start font-bold">
+                  שירות
+                </th>
+                <th scope="col" className="p-3 text-start font-bold">
+                  סטטוס
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {data.map((b) => (
+                <tr
+                  key={b.id}
+                  className="flex flex-wrap items-center gap-x-3 p-3 hover:bg-paper sm:table-row sm:p-0"
+                >
+                  <td className="w-full sm:w-auto sm:p-3">
+                    <button
+                      type="button"
+                      onClick={() => setOpen(b.id)}
+                      className="text-start font-bold underline-offset-4 hover:underline"
+                    >
+                      {fmtShortDate(b.startsAt, tz)} · <Ltr>{fmtTime(b.startsAt, tz)}</Ltr>
+                    </button>
+                  </td>
+                  <td className="sm:p-3">
+                    <span className="font-bold sm:font-medium">{b.customerName}</span>
+                    {b.customerPhone && (
+                      <Ltr className="block text-[13px] text-muted">{fmtPhone(b.customerPhone)}</Ltr>
+                    )}
+                  </td>
+                  <td className="text-muted sm:p-3 sm:text-ink">
+                    {b.serviceName}{' '}
+                    <span className="text-[13px] text-muted">· {formatPrice(b.priceAgorot)}</span>
+                  </td>
+                  <td className="sm:p-3">
+                    <StatusBadge status={b.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {data.length >= pages * 50 && (
+            <div className="border-t border-line p-3 text-center">
+              <Button variant="ghost" loading={loading} onClick={() => setPages((p) => p + 1)}>
+                טעינת עוד
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      <BookingDetailDialog
+        bundle={bundle}
+        bookingId={open}
+        onClose={() => setOpen(null)}
+        onChanged={reload}
+      />
+      {creating && (
+        <NewBookingDialog bundle={bundle} open onClose={() => setCreating(false)} onCreated={reload} />
+      )}
+    </>
+  );
+}
+
+// ───────────── Customers ─────────────
+interface CustomerRow {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  visits: number;
+  lastVisit: number | null;
+}
+
+export function CustomersPage() {
+  const { bundle } = useBusiness();
+  const tc = he.app.customers;
+  useTitle(`${tc.title} · 9line`);
+  const tz = bundle.business.timezone;
+  const [params, setParams] = useSearchParams();
+  const [q, setQ] = useState('');
+  const dq = useDebounced(q);
+  const { data, error, loading, reload } = useLoad(
+    (signal) =>
+      api<{ customers: CustomerRow[] }>(bizPath(bundle, `/customers?q=${encodeURIComponent(dq)}`), {
+        signal,
+      }),
+    [dq],
+  );
+  const openId = params.get('c');
+  const setOpen = (id: string | null) => {
+    const p = new URLSearchParams(params);
+    if (id) p.set('c', id);
+    else p.delete('c');
+    setParams(p, { replace: true });
+  };
+  return (
+    <>
+      <PageHeader title={tc.title} />
+      <div className="mb-4 flex">
+        <SearchBox value={q} onChange={setQ} label="חיפוש לפי שם, טלפון או אימייל" />
+      </div>
+      {error && <ErrorState message={error.message} onRetry={reload} />}
+      {loading && !data && <Skeleton className="h-64 w-full rounded-[var(--radius-card)]" />}
+      {data && data.customers.length === 0 && (
+        <EmptyState
+          title={dq ? 'לא נמצאו לקוחות' : tc.empty}
+          body={dq ? undefined : tc.emptyBody}
+          icon={<Users className="size-6" aria-hidden />}
+        />
+      )}
+      {data && data.customers.length > 0 && (
+        <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
+          {data.customers.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => setOpen(c.id)}
+                className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 p-3 text-start hover:bg-paper sm:p-4"
+              >
+                <span
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-paper font-extrabold"
+                  aria-hidden
+                >
+                  {c.name.slice(0, 1)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{c.name}</span>
+                  {c.phone && <Ltr className="block text-[13px] text-muted">{fmtPhone(c.phone)}</Ltr>}
+                </span>
+                <span className="text-[13px] text-muted">
+                  {tc.visits(c.visits)}
+                  {c.lastVisit && ` · ${tc.lastVisit} ${fmtShortDate(c.lastVisit, tz)}`}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <CustomerDrawer customerId={openId} onClose={() => setOpen(null)} />
+    </>
+  );
+}
+
+function CustomerDrawer({ customerId, onClose }: { customerId: string | null; onClose: () => void }) {
+  const { bundle } = useBusiness();
+  const toast = useToast();
+  const tz = bundle.business.timezone;
+  const { data, loading, error, reload } = useLoad(
+    (signal) =>
+      customerId
+        ? api<{
+            customer: {
+              id: string;
+              name: string;
+              phone: string | null;
+              email: string | null;
+              notes: string | null;
+            };
+            bookings: {
+              id: string;
+              startsAt: number;
+              status: BookingStatus;
+              serviceName: string;
+              priceAgorot: number;
+            }[];
+          }>(bizPath(bundle, `/customers/${customerId}`), { signal })
+        : Promise.resolve(null),
+    [customerId],
+  );
+  const [notes, setNotes] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [booking, setBooking] = useState(false);
+  const [openBooking, setOpenBooking] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the draft when another customer opens
+  useEffect(() => setNotes(null), [customerId]);
+  const c = data?.customer;
+  async function saveNotes(e: FormEvent) {
+    e.preventDefault();
+    if (!c) return;
+    setBusy(true);
+    try {
+      await api(bizPath(bundle, `/customers/${c.id}/notes`), {
+        method: 'PATCH',
+        json: { notes: notes ?? c.notes ?? '' },
+      });
+      toast(he.onboarding.saved);
+      reload();
+    } catch (err) {
+      toast(describeFailure(err).form, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const wa = c?.phone ? `https://wa.me/${c.phone.replace(/^\+/, '')}` : null;
+  return (
+    <Dialog open={!!customerId} onClose={onClose} title={c?.name ?? he.app.customers.title} variant="drawer">
+      {loading && !c && <Skeleton className="h-48 w-full rounded-xl" />}
+      {error && <ErrorState message={error.message} onRetry={reload} />}
+      {c && (
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-wrap gap-2">
+            {c.phone && (
+              <a href={`tel:${c.phone}`} className={buttonClass('secondary', 'sm')}>
+                <Phone className="size-4" aria-hidden />
+                <Ltr>{fmtPhone(c.phone)}</Ltr>
+              </a>
+            )}
+            {wa && (
+              <a
+                href={wa}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClass('secondary', 'sm')}
+              >
+                <MessageCircle className="size-4" aria-hidden />
+                וואטסאפ
+              </a>
+            )}
+            {c.email && (
+              <a href={`mailto:${c.email}`} className={buttonClass('secondary', 'sm')}>
+                <Mail className="size-4" aria-hidden />
+                אימייל
+              </a>
+            )}
+            <Button size="sm" variant="dark" onClick={() => setBooking(true)}>
+              <CalendarPlus className="size-4" aria-hidden />
+              {he.app.newBooking}
+            </Button>
+          </div>
+          <form onSubmit={saveNotes} className="flex flex-col gap-2">
+            <Field label="הערות פנימיות" hint="רק את/ה והצוות רואים את ההערות.">
+              {({ id, describedBy }) => (
+                <Textarea
+                  id={id}
+                  aria-describedby={describedBy}
+                  rows={3}
+                  maxLength={2000}
+                  value={notes ?? c.notes ?? ''}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              )}
+            </Field>
+            <div>
+              <Button type="submit" size="sm" variant="secondary" loading={busy} disabled={notes === null}>
+                {he.services.save}
+              </Button>
+            </div>
+          </form>
+          <div>
+            <h3 className="mb-2 text-[15px] font-bold">{he.app.customers.history}</h3>
+            {data.bookings.length === 0 ? (
+              <p className="text-[14px] text-muted">אין תורים.</p>
+            ) : (
+              <ul className="divide-y divide-line rounded-xl border border-line">
+                {data.bookings.map((b) => (
+                  <li key={b.id}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenBooking(b.id)}
+                      className="flex w-full items-center gap-3 p-3 text-start hover:bg-paper"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-bold">{b.serviceName}</span>
+                        <span className="block text-[13px] text-muted">
+                          {fmtLongDate(b.startsAt, tz)} · <Ltr>{fmtTime(b.startsAt, tz)}</Ltr>
+                        </span>
+                      </span>
+                      <StatusBadge status={b.status} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+      {booking && c && (
+        <NewBookingDialog
+          bundle={bundle}
+          open
+          initial={{ customer: { id: c.id, name: c.name } }}
+          onClose={() => setBooking(false)}
+          onCreated={reload}
+        />
+      )}
+      <BookingDetailDialog
+        bundle={bundle}
+        bookingId={openBooking}
+        onClose={() => setOpenBooking(null)}
+        onChanged={reload}
+      />
+    </Dialog>
+  );
+}
+
+// ───────────── Notifications ─────────────
+interface NotificationRow {
+  id: string;
+  type: string;
+  title: string;
+  bookingId: string | null;
+  readAt: number | null;
+  createdAt: number;
+  startsAt: number | null;
+  serviceName: string | null;
+  customerName: string | null;
+}
+
+export function NotificationsPage() {
+  const { bundle } = useBusiness();
+  const tn = he.notifications;
+  useTitle(`${tn.title} · 9line`);
+  const tz = bundle.business.timezone;
+  const { data, error, loading, reload } = useLoad(
+    (signal) =>
+      api<{ notifications: NotificationRow[]; unread: number }>(bizPath(bundle, '/notifications'), {
+        signal,
+      }),
+    [bundle.business.id],
+  );
+  const [open, setOpen] = useState<string | null>(null);
+  async function markRead() {
+    await api(bizPath(bundle, '/notifications/read'), { method: 'POST' }).catch(() => {});
+    window.dispatchEvent(new Event('9line:notifications-read'));
+    reload();
+  }
+  return (
+    <>
+      <PageHeader
+        title={tn.title}
+        actions={
+          data && data.unread > 0 ? (
+            <Button variant="secondary" onClick={() => void markRead()}>
+              {tn.markRead}
+            </Button>
+          ) : undefined
+        }
+      />
+      {error && <ErrorState message={error.message} onRetry={reload} />}
+      {loading && !data && <Skeleton className="h-64 w-full rounded-[var(--radius-card)]" />}
+      {data && data.notifications.length === 0 && (
+        <EmptyState title={tn.empty} body={tn.emptyBody} icon={<Bell className="size-6" aria-hidden />} />
+      )}
+      {data && data.notifications.length > 0 && (
+        <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
+          {data.notifications.map((n) => (
+            <li key={n.id}>
+              <button
+                type="button"
+                disabled={!n.bookingId}
+                onClick={() => n.bookingId && setOpen(n.bookingId)}
+                className="flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-paper sm:p-4"
+              >
+                <span
+                  aria-hidden
+                  className={`mt-2 size-2 shrink-0 rounded-full ${n.readAt ? 'bg-transparent' : 'bg-accent'}`}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">
+                    {n.title}
+                    {!n.readAt && <span className="sr-only"> (חדש)</span>}
+                  </span>
+                  {n.customerName && (
+                    <span className="block text-[14px] text-muted">
+                      {n.customerName} · {n.serviceName}
+                      {n.startsAt && (
+                        <>
+                          {' '}
+                          · {fmtShortDate(n.startsAt, tz)} <Ltr>{fmtTime(n.startsAt, tz)}</Ltr>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-[12px] text-muted">
+                  {fmtShortDate(n.createdAt, tz)} <Ltr>{fmtTime(n.createdAt, tz)}</Ltr>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-4 text-[13px] text-muted">
+        התראות באימייל נשלחות רק כשספק אימייל מוגדר בשרת. ניתן לשנות העדפות ב
+        <Link to="/app/settings" className="underline">
+          הגדרות
+        </Link>
+        .
+      </p>
+      <BookingDetailDialog
+        bundle={bundle}
+        bookingId={open}
+        onClose={() => setOpen(null)}
+        onChanged={reload}
+      />
+    </>
+  );
+}

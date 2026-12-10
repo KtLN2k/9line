@@ -55,14 +55,13 @@ test.describe('landing', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'מספרת הדוגמה' })).toBeVisible();
   });
 
-  test('register is honest about not being open yet', async ({ page }) => {
+  test('register opens a working form and shows no unconfigured auth providers', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('main').getByRole('link', { name: 'פתיחת עסק בחינם' }).first().click();
     await expect(page).toHaveURL(/\/register$/);
-    await expect(page.getByRole('note')).toContainText('נפתחות בשלב הבא');
-    // The form is visible but disabled until the account API ships.
-    await expect(page.getByRole('button', { name: 'יצירת חשבון' })).toBeDisabled();
-    // No fake auth providers.
+    await expect(page.getByRole('button', { name: 'יצירת חשבון' })).toBeEnabled();
+    // Google/Apple appear only when their credentials are configured on the server.
+    await expect(page.getByRole('link', { name: /Google|Apple/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Google|Apple/ })).toHaveCount(0);
   });
 

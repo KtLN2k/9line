@@ -8,58 +8,68 @@ interface BusinessRow {
   timezone: string;
   is_demo: number;
   booking_enabled: number;
+  cancel_window_minutes: number;
   description: string | null;
   address: string | null;
   city: string | null;
   phone: string | null;
+  whatsapp: string | null;
+  public_email: string | null;
   instagram: string | null;
   website: string | null;
+  cancellation_policy: string | null;
+  logo_media_id: string | null;
+  cover_media_id: string | null;
+  status: string;
 }
 
-interface ServiceRow {
-  id: string;
-  name: string;
-  description: string | null;
-  duration_minutes: number;
-  price_agorot: number;
-  price_is_from: number;
-}
-
-interface HoursRow {
-  weekday: number;
-  start_minute: number;
-  end_minute: number;
+/** Business id for a published slug (draft/suspended/closed ⇒ null). */
+export async function publishedBusinessId(db: D1Database, rawSlug: string): Promise<string | null> {
+  const parsed = validateSlug(rawSlug);
+  if (!parsed.ok) return null;
+  const row = await db
+    .prepare(`SELECT id FROM businesses WHERE slug = ?1 AND status = 'published'`)
+    .bind(parsed.slug)
+    .first<{ id: string }>();
+  return row?.id ?? null;
 }
 
 /**
  * Load a business for public display. Only `published` businesses are visible;
  * draft, suspended and closed businesses are indistinguishable from "not found".
  */
-export async function getPublishedBusiness(db: D1Database, rawSlug: string): Promise<PublicBusiness | null> {
+export async function getPublishedBusiness(
+  db: D1Database,
+  rawSlug: string,
+  /** A signed-in member of the business may preview its draft page. Nobody else can tell it exists. */
+  previewUserId: string | null = null,
+): Promise<PublicBusiness | null> {
   const parsed = validateSlug(rawSlug);
   if (!parsed.ok) return null;
 
-  const business = await db
+  const b = await db
     .prepare(
-      `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.is_demo, b.booking_enabled,
-              p.description, p.address, p.city, p.phone, p.instagram, p.website
+      `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.is_demo, b.booking_enabled, b.cancel_window_minutes,
+              p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email, p.instagram, p.website,
+              p.cancellation_policy, p.logo_media_id, p.cover_media_id
          FROM businesses b
          LEFT JOIN business_profiles p ON p.business_id = b.id
-        WHERE b.slug = ?1 AND b.status = 'published'`,
+        WHERE b.slug = ?1 AND (b.status = 'published' OR (?2 IS NOT NULL AND b.status = 'draft'
+              AND EXISTS (SELECT 1 FROM memberships m WHERE m.business_id = b.id AND m.user_id = ?2)))`,
     )
-    .bind(parsed.slug)
+    .bind(parsed.slug, previewUserId)
     .first<BusinessRow>();
-  if (!business) return null;
+  if (!b) return null;
 
-  const [services, hours] = await db.batch<ServiceRow | HoursRow>([
+  const [services, hours, media, staff] = await db.batch<Record<string, string | number | null>>([
     db
       .prepare(
-        `SELECT id, name, description, duration_minutes, price_agorot, price_is_from
+        `SELECT id, name, description, duration_minutes, price_agorot, price_is_from, image_media_id
            FROM services
           WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL
           ORDER BY sort_order, name`,
       )
-      .bind(business.id),
+      .bind(b.id),
     db
       .prepare(
         `SELECT weekday, start_minute, end_minute
@@ -67,34 +77,83 @@ export async function getPublishedBusiness(db: D1Database, rawSlug: string): Pro
           WHERE business_id = ?1 AND staff_id IS NULL
           ORDER BY weekday, start_minute`,
       )
-      .bind(business.id),
+      .bind(b.id),
+    db
+      .prepare(
+        `SELECT id, kind, alt_he, width, height FROM media WHERE business_id = ?1 AND deleted_at IS NULL ORDER BY sort_order, created_at`,
+      )
+      .bind(b.id),
+    db
+      .prepare(
+        `SELECT id, display_name FROM staff WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL ORDER BY sort_order, created_at`,
+      )
+      .bind(b.id),
   ]);
+  const mediaRows = (media?.results ?? []) as {
+    id: string;
+    kind: string;
+    alt_he: string;
+    width: number | null;
+    height: number | null;
+  }[];
+  const pick = (id: string | null) => {
+    const m = id ? mediaRows.find((x) => x.id === id) : undefined;
+    return m ? { id: m.id, alt: m.alt_he } : null;
+  };
 
   return {
-    slug: business.slug,
-    name: business.name,
-    category: business.category,
-    description: business.description,
-    timezone: business.timezone,
-    address: business.address,
-    city: business.city,
-    phone: business.phone,
-    instagram: business.instagram,
-    website: business.website,
-    isDemo: business.is_demo === 1,
-    bookingEnabled: business.booking_enabled === 1,
-    services: ((services?.results ?? []) as ServiceRow[]).map((s) => ({
+    slug: b.slug,
+    name: b.name,
+    category: b.category,
+    description: b.description,
+    timezone: b.timezone,
+    address: b.address,
+    city: b.city,
+    phone: b.phone,
+    whatsapp: b.whatsapp,
+    publicEmail: b.public_email,
+    instagram: b.instagram,
+    website: b.website,
+    cancellationPolicy: b.cancellation_policy,
+    cancelWindowMinutes: b.cancel_window_minutes,
+    isDemo: b.is_demo === 1,
+    // Demo businesses are display-only: their calendar must never fill with real people's bookings.
+    bookingEnabled: b.booking_enabled === 1 && b.is_demo === 0 && b.status === 'published',
+    isPreview: b.status !== 'published',
+    logo: pick(b.logo_media_id),
+    cover: pick(b.cover_media_id),
+    gallery: mediaRows
+      .filter((m) => m.kind === 'gallery')
+      .map((m) => ({ id: m.id, alt: m.alt_he, width: m.width, height: m.height })),
+    staff: ((staff?.results ?? []) as { id: string; display_name: string }[]).map((s) => ({
+      id: s.id,
+      name: s.display_name,
+    })),
+    services: (
+      (services?.results ?? []) as {
+        id: string;
+        name: string;
+        description: string | null;
+        duration_minutes: number;
+        price_agorot: number;
+        price_is_from: number;
+        image_media_id: string | null;
+      }[]
+    ).map((s) => ({
       id: s.id,
       name: s.name,
       description: s.description,
       durationMinutes: s.duration_minutes,
       priceAgorot: s.price_agorot,
       priceIsFrom: s.price_is_from === 1,
+      image: pick(s.image_media_id),
     })),
-    hours: ((hours?.results ?? []) as HoursRow[]).map((h) => ({
-      weekday: h.weekday,
-      startMinute: h.start_minute,
-      endMinute: h.end_minute,
-    })),
+    hours: ((hours?.results ?? []) as { weekday: number; start_minute: number; end_minute: number }[]).map(
+      (h) => ({
+        weekday: h.weekday,
+        startMinute: h.start_minute,
+        endMinute: h.end_minute,
+      }),
+    ),
   };
 }

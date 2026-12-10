@@ -1,5 +1,5 @@
 import { formatPrice } from '@9line/shared';
-import { expect, test } from './fixtures';
+import { createStudio, expect, test } from './fixtures';
 
 test.describe('public business page', () => {
   test('shows demo banner, services with ₪ and minutes, hours and booking notice', async ({ page }) => {
@@ -16,19 +16,46 @@ test.describe('public business page', () => {
     // Archived/inactive services never appear.
     await expect(page.getByText('שירות שהוסר')).toHaveCount(0);
     await expect(page.getByText('שירות מושהה')).toHaveCount(0);
-    // Saturday closed; Sunday split hours.
-    await expect(page.getByRole('row', { name: /שבת/ })).toContainText('סגור');
-    await expect(page.getByRole('row', { name: /ראשון/ })).toContainText('09:00–13:00');
+    // Hours are summarised by day groups: Saturday closed, Sunday's split hours shown.
+    const info = page.getByRole('region', { name: 'פרטי העסק' });
+    await expect(info.getByRole('listitem').filter({ hasText: 'שבת' })).toContainText('סגור');
+    await expect(info).toContainText('09:00–13:00');
     await expect(page.getByText('קביעת תור אונליין עדיין לא פתוחה').locator('visible=true')).toBeVisible();
+    // Not bookable: services are a plain list and there is no booking bar.
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'בחירת מועד' })).toHaveCount(0);
   });
 
-  test('mobile bottom CTA is visible and leads to the booking notice', async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'mobile only');
-    await page.goto('/b/demo-barber');
-    const cta = page.getByRole('link', { name: 'קביעת תור', exact: true }).last();
-    await expect(cta).toBeInViewport();
-    await cta.click();
-    await expect(page.locator('#booking-mobile')).toBeInViewport();
+  test('photos, services with images, and the reference layout', async ({ page, isMobile }) => {
+    const { slug } = await createStudio(page);
+    await page.context().clearCookies();
+    await page.goto(`/b/${slug}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'MILA סטודיו לציפורניים' })).toBeVisible();
+    // The first service is preselected; choosing another updates the booking summary.
+    await expect(page.getByRole('radio', { name: /לק ג׳ל/ })).toBeChecked();
+    await page.locator('label').filter({ hasText: 'מניקור' }).click();
+    await expect(page.getByRole('radio', { name: /מניקור/ })).toBeChecked();
+    if (isMobile) {
+      await expect(page.getByRole('list', { name: 'תמונות העסק' }).getByRole('img')).toHaveCount(6);
+      await expect(page.getByText(/מניקור\s*·/)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'בחירת מועד' })).toBeInViewport();
+    } else {
+      await expect(page.getByRole('img', { name: 'הסטודיו: שולחנות עבודה ומדף לקים' })).toBeVisible();
+      const card = page.locator('#booking');
+      await expect(card.getByRole('heading', { name: 'בחירת מועד' })).toBeVisible();
+      await expect(card).toContainText('מניקור');
+      await expect(card.getByRole('button', { name: 'בחירת שעה' })).toBeDisabled();
+      // All photos open in a dialog.
+      await page.getByRole('button', { name: /כל התמונות/ }).click();
+      await expect(page.getByRole('dialog', { name: 'תמונות' }).getByRole('img')).toHaveCount(6);
+    }
+    const info = page.getByRole('region', { name: 'פרטי העסק' });
+    await expect(info).toContainText('10:00–20:00');
+    await expect(info).toContainText('דיזנגוף 100, תל אביב');
+    await expect(page.getByRole('link', { name: /וואטסאפ/ }).first()).toHaveAttribute(
+      'href',
+      /^https:\/\/wa\.me\//,
+    );
   });
 
   test('draft and unknown businesses show a not-found page', async ({ page }) => {

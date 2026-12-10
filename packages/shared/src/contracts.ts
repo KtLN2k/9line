@@ -32,6 +32,8 @@ export const PublicService = z.object({
   priceAgorot: z.number().int().min(0),
   /** True when price is "starting from". */
   priceIsFrom: z.boolean(),
+  /** Optional photo, one of the business's own uploaded images. */
+  image: z.object({ id: z.string(), alt: z.string() }).nullable().default(null),
 });
 export type PublicService = z.infer<typeof PublicService>;
 
@@ -55,10 +57,27 @@ export const PublicBusiness = z.object({
   instagram: z.string().nullable(),
   website: z.string().nullable(),
   isDemo: z.boolean(),
+  whatsapp: z.string().nullable(),
+  publicEmail: z.string().nullable(),
+  cancellationPolicy: z.string().nullable(),
+  cancelWindowMinutes: z.number().int(),
+  logo: z.object({ id: z.string(), alt: z.string() }).nullable(),
+  cover: z.object({ id: z.string(), alt: z.string() }).nullable(),
+  gallery: z.array(
+    z.object({
+      id: z.string(),
+      alt: z.string(),
+      width: z.number().nullable(),
+      height: z.number().nullable(),
+    }),
+  ),
+  staff: z.array(z.object({ id: z.string(), name: z.string() })),
   services: z.array(PublicService),
   hours: z.array(WeeklyHoursEntry),
-  /** Online booking accepted? (false until Stage 3 ships or if the owner pauses it). */
+  /** Online booking accepted (owner can pause it; demo businesses never accept bookings). */
   bookingEnabled: z.boolean(),
+  /** Draft page shown only to its own members. */
+  isPreview: z.boolean().default(false),
 });
 export type PublicBusiness = z.infer<typeof PublicBusiness>;
 

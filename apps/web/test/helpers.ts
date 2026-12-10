@@ -11,3 +11,84 @@ const assets = {
 export function call(path: string, init?: RequestInit, envOverrides: Partial<Env> = {}) {
   return app.fetch(new Request(`http://localhost${path}`, init), { ...env, ASSETS: assets, ...envOverrides });
 }
+
+/** Tiny browser stand-in: keeps cookies, sends JSON with a same-origin Origin header. */
+let ipSeq = 0;
+export class Client {
+  cookies = new Map<string, string>();
+  /** Each client looks like a different visitor to the per-IP rate limits. */
+  ip = `10.0.${Math.floor(++ipSeq / 250)}.${ipSeq % 250}`;
+
+  async req(method: string, path: string, json?: unknown, headers: Record<string, string> = {}) {
+    const h: Record<string, string> = { origin: 'http://localhost', 'cf-connecting-ip': this.ip, ...headers };
+    if (json !== undefined) h['content-type'] = 'application/json';
+    if (this.cookies.size) h.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await call(path, {
+      method,
+      headers: h,
+      body: json === undefined ? undefined : JSON.stringify(json),
+      redirect: 'manual',
+    });
+    for (const line of res.headers.getSetCookie()) {
+      const [pair = ''] = line.split(';');
+      const i = pair.indexOf('=');
+      const name = pair.slice(0, i);
+      const value = pair.slice(i + 1);
+      if (!value || /max-age=0/i.test(line)) this.cookies.delete(name);
+      else this.cookies.set(name, value);
+    }
+    return res;
+  }
+  get = (p: string) => this.req('GET', p);
+  post = (p: string, json: unknown = {}) => this.req('POST', p, json);
+  patch = (p: string, json: unknown) => this.req('PATCH', p, json);
+  put = (p: string, json: unknown) => this.req('PUT', p, json);
+  del = (p: string) => this.req('DELETE', p);
+}
+
+let seq = 0;
+export function uniqueEmail(tag = 'owner') {
+  seq += 1;
+  return `${tag}-${Date.now()}-${seq}@example.test`;
+}
+
+/** Register an owner, create + configure + publish a business. Hours: every day 09:00–17:00. */
+export async function setupBusiness(
+  slug: string,
+  opts: { durationMinutes?: number; bufferAfterMinutes?: number } = {},
+) {
+  const client = new Client();
+  const email = uniqueEmail();
+  let res = await client.post('/api/v1/auth/register', {
+    name: 'בעלת עסק',
+    email,
+    password: 'correct-horse-battery',
+  });
+  if (res.status !== 201) throw new Error(`register ${res.status} ${await res.text()}`);
+  res = await client.post('/api/v1/biz', { name: `עסק ${slug}`, category: 'barber', phone: '050-1234567' });
+  const { id: businessId } = (await res.json()) as { id: string };
+  res = await client.post(`/api/v1/biz/${businessId}/services`, {
+    name: 'תספורת',
+    durationMinutes: opts.durationMinutes ?? 60,
+    bufferAfterMinutes: opts.bufferAfterMinutes ?? 0,
+    priceAgorot: 8000,
+  });
+  const { id: serviceId } = (await res.json()) as { id: string };
+  await client.put(`/api/v1/biz/${businessId}/hours`, {
+    hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, startMinute: 540, endMinute: 1020 })),
+  });
+  res = await client.post(`/api/v1/biz/${businessId}/publish`, { slug });
+  if (res.status !== 200) throw new Error(`publish ${res.status} ${await res.text()}`);
+  return { client, email, businessId, serviceId, slug };
+}
+
+/** A local date N days from now in Asia/Jerusalem, as YYYY-MM-DD. */
+export function localDatePlus(days: number): string {
+  const d = new Date(Date.now() + days * 86_400_000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jerusalem',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}

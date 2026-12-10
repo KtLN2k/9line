@@ -79,9 +79,9 @@ export function BookingCardPreview({ className = '' }: { className?: string }) {
     >
       <p className="text-[15px] font-extrabold">{m.bookTitle}</p>
       <div className="mt-3 flex items-center justify-between rounded-lg border border-line px-2 py-2 text-[12px]">
-        <ChevronRight className="icon-dir size-4" />
-        <span className="font-bold">{m.dateLabel}</span>
         <ChevronLeft className="icon-dir size-4" />
+        <span className="font-bold">{m.dateLabel}</span>
+        <ChevronRight className="icon-dir size-4" />
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         {m.times.slice(0, 6).map((t) => (
@@ -147,9 +147,9 @@ export function CalendarPreview({ className = '' }: { className?: string }) {
               </span>
             </div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-lg border border-line px-2 py-1 text-[12px]">
-              <ChevronRight className="icon-dir size-3.5" />
-              {m.calendarRange}
               <ChevronLeft className="icon-dir size-3.5" />
+              {m.calendarRange}
+              <ChevronRight className="icon-dir size-3.5" />
             </div>
             <WeekGrid
               label={m.calendarTitle}

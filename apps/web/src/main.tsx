@@ -1,45 +1,100 @@
 import './styles/index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider } from 'react-router';
+import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
+import { SessionProvider } from './lib/session';
+import { ToastProvider } from './lib/toast';
+import { AdminPage } from './routes/admin/AdminPage';
 import { AppLayout } from './routes/app/AppLayout';
-import { AppOverview, AppSection } from './routes/app/AppPages';
-import { ForgotPasswordPage, LoginPage, RegisterPage } from './routes/auth/AuthPages';
+import { CalendarPage } from './routes/app/Calendar';
+import { BookingsPage, CustomersPage, NotificationsPage } from './routes/app/Lists';
+import { OverviewPage } from './routes/app/Overview';
+import {
+  AvailabilityPage,
+  PageEditorPage,
+  ServicesPage,
+  SettingsPage,
+  TeamPage,
+} from './routes/app/Settings';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from './routes/auth/AuthPages';
 import { BusinessPage } from './routes/BusinessPage';
 import { Landing } from './routes/Landing';
+import { ManagePage } from './routes/ManagePage';
+import { OnboardingPage } from './routes/onboarding/Onboarding';
+import { RequireAuth } from './routes/RequireAuth';
 import { AccessibilityPage, ContactPage, NotFoundPage, PrivacyPage, TermsPage } from './routes/StaticPages';
 
-const appSections = [
-  'calendar',
-  'bookings',
-  'services',
-  'customers',
-  'team',
-  'availability',
-  'page',
-  'notifications',
-  'settings',
-];
+function Root() {
+  return (
+    <SessionProvider>
+      <ToastProvider>
+        <Outlet />
+      </ToastProvider>
+    </SessionProvider>
+  );
+}
 
 const router = createBrowserRouter([
-  { path: '/', element: <Landing /> },
-  { path: '/login', element: <LoginPage /> },
-  { path: '/register', element: <RegisterPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/b/:slug', element: <BusinessPage /> },
-  { path: '/privacy', element: <PrivacyPage /> },
-  { path: '/terms', element: <TermsPage /> },
-  { path: '/accessibility', element: <AccessibilityPage /> },
-  { path: '/contact', element: <ContactPage /> },
   {
-    path: '/app',
-    element: <AppLayout />,
+    element: <Root />,
     children: [
-      { index: true, element: <AppOverview /> },
-      ...appSections.map((p) => ({ path: p, element: <AppSection /> })),
+      { path: '/', element: <Landing /> },
+      { path: '/login', element: <LoginPage /> },
+      { path: '/register', element: <RegisterPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/verify-email', element: <VerifyEmailPage /> },
+      { path: '/b/:slug', element: <BusinessPage /> },
+      { path: '/m/:token', element: <ManagePage /> },
+      { path: '/privacy', element: <PrivacyPage /> },
+      { path: '/terms', element: <TermsPage /> },
+      { path: '/accessibility', element: <AccessibilityPage /> },
+      { path: '/contact', element: <ContactPage /> },
+      {
+        path: '/onboarding',
+        element: (
+          <RequireAuth>
+            <OnboardingPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/admin',
+        element: (
+          <RequireAuth admin>
+            <AdminPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/app',
+        element: (
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
+        ),
+        children: [
+          { index: true, element: <OverviewPage /> },
+          { path: 'calendar', element: <CalendarPage /> },
+          { path: 'bookings', element: <BookingsPage /> },
+          { path: 'customers', element: <CustomersPage /> },
+          { path: 'services', element: <ServicesPage /> },
+          { path: 'availability', element: <AvailabilityPage /> },
+          { path: 'team', element: <TeamPage /> },
+          { path: 'page', element: <PageEditorPage /> },
+          { path: 'notifications', element: <NotificationsPage /> },
+          { path: 'settings', element: <SettingsPage /> },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
-  { path: '*', element: <NotFoundPage /> },
 ]);
 
 const root = document.getElementById('root');

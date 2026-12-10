@@ -1,43 +1,29 @@
+import { LoginInput, RegisterInput } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Eye, EyeOff, Info } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
-import { Link } from 'react-router';
-import { Button, Field, Input, LinkButton } from '../../components/ui';
+import { CheckCircle2, Eye, EyeOff, Info } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Button, Field, FormError, Input, LinkButton, Skeleton } from '../../components/ui';
+import { ApiFailure, api } from '../../lib/api';
+import { useSession } from '../../lib/session';
 import { AuthLayout } from './AuthLayout';
 
 const a = he.auth;
-
-/**
- * Phase 2A: the screens are final, the account API is not wired yet (Phase 2B).
- * Controls are disabled and the screen says so — no fake sign-in.
- */
-function NotOpenNotice() {
-  return (
-    <div
-      role="note"
-      className="mb-6 flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-paper p-4 text-[15px]"
-    >
-      <p className="flex items-start gap-2">
-        <Info className="mt-0.5 size-5 shrink-0 text-accent-hover" aria-hidden />
-        {a.comingSoon}
-      </p>
-      <LinkButton to="/b/demo-barber" variant="secondary" size="sm" className="self-start">
-        {a.viewDemo}
-      </LinkButton>
-    </div>
-  );
-}
 
 function PasswordInput({
   id,
   describedBy,
   invalid,
   autoComplete,
+  value,
+  onChange,
 }: {
   id: string;
   describedBy?: string;
   invalid: boolean;
   autoComplete: string;
+  value: string;
+  onChange: (v: string) => void;
 }) {
   const [shown, setShown] = useState(false);
   return (
@@ -49,7 +35,8 @@ function PasswordInput({
         dir="ltr"
         autoComplete={autoComplete}
         required
-        minLength={10}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         className="pe-12"
@@ -59,7 +46,7 @@ function PasswordInput({
         onClick={() => setShown((v) => !v)}
         aria-label={shown ? a.hidePassword : a.showPassword}
         aria-pressed={shown}
-        className="absolute inset-y-0 end-0 inline-flex w-12 items-center justify-center text-muted hover:text-ink"
+        className="absolute inset-y-0 end-0 inline-flex w-12 items-center justify-center rounded-e-[var(--radius-control)] text-muted transition-colors hover:text-ink"
       >
         {shown ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
       </button>
@@ -67,17 +54,89 @@ function PasswordInput({
   );
 }
 
-const prevent = (e: FormEvent) => e.preventDefault();
-
-function EmailField() {
+/** Google / Apple buttons render only when the server has credentials for them — never as decoration. */
+function OAuthButtons({ next }: { next: string }) {
+  const [providers, setProviders] = useState<{ google: boolean; apple: boolean } | null>(null);
+  useEffect(() => {
+    api<{ google: boolean; apple: boolean }>('/auth/providers').then(setProviders, () =>
+      setProviders({ google: false, apple: false }),
+    );
+  }, []);
+  if (!providers || (!providers.google && !providers.apple)) return null;
+  const q = `?returnTo=${encodeURIComponent(next)}`;
   return (
-    <Field label={a.email}>
-      {({ id }) => <Input id={id} name="email" type="email" dir="ltr" autoComplete="email" required />}
-    </Field>
+    <div className="mb-6 flex flex-col gap-2">
+      {providers.google && (
+        <a
+          href={`/api/v1/auth/oauth/google/start${q}`}
+          className="press flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-ink/15 bg-white font-bold transition-colors hover:border-ink/40"
+        >
+          <span aria-hidden className="font-black">
+            G
+          </span>
+          {a.withGoogle}
+        </a>
+      )}
+      {providers.apple && (
+        <a
+          href={`/api/v1/auth/oauth/apple/start${q}`}
+          className="press flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-ink font-bold text-white transition-colors hover:bg-graphite"
+        >
+          {a.withApple}
+        </a>
+      )}
+      <p className="my-2 flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+        {a.or}
+      </p>
+    </div>
   );
 }
 
+function OAuthNotice() {
+  const [params] = useSearchParams();
+  const code = params.get('oauth') as keyof typeof a.oauthErrors | null;
+  if (!code || !(code in a.oauthErrors)) return null;
+  return <FormError message={a.oauthErrors[code]} />;
+}
+
+function safeNext(value: string | null): string {
+  return value?.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : '/app';
+}
+
 export function LoginPage() {
+  const { user, loading, refresh } = useSession();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  if (!loading && user) return <Navigate to={next} replace />;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const parsed = LoginInput.safeParse({ email, password });
+    if (!parsed.success) {
+      setFields({ email: parsed.error.issues.some((i) => i.path[0] === 'email') ? a.errors.email : '' });
+      return;
+    }
+    setFields({});
+    setBusy(true);
+    try {
+      await api('/auth/login', { method: 'POST', json: parsed.data });
+      await refresh();
+      navigate(next, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <AuthLayout
       title={a.loginTitle}
@@ -85,27 +144,44 @@ export function LoginPage() {
       footer={
         <p>
           {a.noAccount}{' '}
-          <Link to="/register" className="font-bold underline underline-offset-4">
+          <Link to="/register" className="font-bold underline underline-offset-4 hover:decoration-accent">
             {a.registerTitle}
           </Link>
         </p>
       }
     >
-      <NotOpenNotice />
-      <form onSubmit={prevent} noValidate>
-        <fieldset disabled className="flex flex-col gap-5">
-          <EmailField />
-          <Field label={a.password}>
-            {(ids) => <PasswordInput {...ids} autoComplete="current-password" />}
-          </Field>
-          <Button type="submit" size="lg" className="w-full">
-            {a.loginCta}
-          </Button>
-        </fieldset>
+      <OAuthNotice />
+      <OAuthButtons next={next} />
+      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+        <FormError message={error} />
+        <Field label={a.email} error={fields.email || null}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              name="email"
+              type="email"
+              dir="ltr"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+            />
+          )}
+        </Field>
+        <Field label={a.password}>
+          {(ids) => (
+            <PasswordInput {...ids} autoComplete="current-password" value={password} onChange={setPassword} />
+          )}
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>
+          {a.loginCta}
+        </Button>
       </form>
       <Link
         to="/forgot-password"
-        className="mt-4 inline-block text-[14px] font-bold underline underline-offset-4"
+        className="mt-4 inline-block text-[14px] font-bold underline underline-offset-4 hover:decoration-accent"
       >
         {a.forgot}
       </Link>
@@ -114,6 +190,53 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
+  const { user, loading, refresh } = useSession();
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!loading && user) return <Navigate to="/app" replace />;
+
+  const fieldMessage = (key: string) =>
+    key === 'name'
+      ? a.errors.name
+      : key === 'email'
+        ? a.errors.email
+        : key === 'password'
+          ? a.errors.weakPassword
+          : '';
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const parsed = RegisterInput.safeParse(form);
+    if (!parsed.success) {
+      const f: Record<string, string> = {};
+      for (const i of parsed.error.issues) f[String(i.path[0])] = fieldMessage(String(i.path[0]));
+      setFields(f);
+      return;
+    }
+    setFields({});
+    setBusy(true);
+    try {
+      const res = await api<{ verification?: { devLink?: string } }>('/auth/register', {
+        method: 'POST',
+        json: parsed.data,
+      });
+      if (res.verification?.devLink) sessionStorage.setItem('9line.devVerify', res.verification.devLink);
+      await refresh();
+      navigate('/onboarding', { replace: true });
+    } catch (err) {
+      if (err instanceof ApiFailure && err.fields.email === 'taken')
+        setFields({ email: a.errors.emailTaken });
+      else setError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <AuthLayout
       title={a.registerTitle}
@@ -121,26 +244,58 @@ export function RegisterPage() {
       footer={
         <p>
           {a.haveAccount}{' '}
-          <Link to="/login" className="font-bold underline underline-offset-4">
+          <Link to="/login" className="font-bold underline underline-offset-4 hover:decoration-accent">
             {a.loginTitle}
           </Link>
         </p>
       }
     >
-      <NotOpenNotice />
-      <form onSubmit={prevent} noValidate>
-        <fieldset disabled className="flex flex-col gap-5">
-          <Field label={a.name}>
-            {({ id }) => <Input id={id} name="name" autoComplete="name" required />}
-          </Field>
-          <EmailField />
-          <Field label={a.password} hint={a.passwordHint}>
-            {(ids) => <PasswordInput {...ids} autoComplete="new-password" />}
-          </Field>
-          <Button type="submit" size="lg" className="w-full">
-            {a.registerCta}
-          </Button>
-        </fieldset>
+      <OAuthButtons next="/onboarding" />
+      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+        <FormError message={error} />
+        <Field label={a.name} error={fields.name || null}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              name="name"
+              autoComplete="name"
+              required
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+            />
+          )}
+        </Field>
+        <Field label={a.email} error={fields.email || null}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              name="email"
+              type="email"
+              dir="ltr"
+              autoComplete="email"
+              required
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+            />
+          )}
+        </Field>
+        <Field label={a.password} hint={a.passwordHint} error={fields.password || null}>
+          {(ids) => (
+            <PasswordInput
+              {...ids}
+              autoComplete="new-password"
+              value={form.password}
+              onChange={(v) => setForm({ ...form, password: v })}
+            />
+          )}
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>
+          {a.registerCta}
+        </Button>
       </form>
       <p className="mt-4 text-[13px] text-muted">
         {a.terms}{' '}
@@ -157,25 +312,203 @@ export function RegisterPage() {
 }
 
 export function ForgotPasswordPage() {
+  const [email, setEmail] = useState('');
+  const [state, setState] = useState<{ sent: boolean; delivery: boolean; devLink?: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await api<{ emailDelivery: boolean; devLink?: string }>('/auth/forgot', {
+        method: 'POST',
+        json: { email },
+      });
+      setState({ sent: true, delivery: res.emailDelivery, devLink: res.devLink });
+    } catch (err) {
+      setError(
+        err instanceof ApiFailure && err.code === 'VALIDATION_FAILED'
+          ? a.errors.email
+          : err instanceof ApiFailure
+            ? err.message
+            : he.errors.INTERNAL,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <AuthLayout
       title={a.forgotTitle}
       subtitle={a.forgotBody}
       footer={
-        <Link to="/login" className="font-bold underline underline-offset-4">
+        <Link to="/login" className="font-bold underline underline-offset-4 hover:decoration-accent">
           {a.loginTitle}
         </Link>
       }
     >
-      <NotOpenNotice />
-      <form onSubmit={prevent} noValidate>
-        <fieldset disabled className="flex flex-col gap-5">
-          <EmailField />
-          <Button type="submit" size="lg" className="w-full">
+      {state ? (
+        <div role="status" className="flex flex-col gap-3">
+          <p className="flex items-start gap-2 text-[16px]">
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
+            {a.forgotSent}
+          </p>
+          {!state.delivery && (
+            <p className="flex items-start gap-2 rounded-[var(--radius-card)] bg-paper p-3 text-[14px]">
+              <Info className="mt-0.5 size-4 shrink-0 text-accent-hover" aria-hidden />
+              {a.emailUnavailable}
+            </p>
+          )}
+          <DevLink href={state.devLink} />
+        </div>
+      ) : (
+        <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+          <FormError message={error} />
+          <Field label={a.email}>
+            {({ id }) => (
+              <Input
+                id={id}
+                name="email"
+                type="email"
+                dir="ltr"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
+          </Field>
+          <Button type="submit" size="lg" className="w-full" loading={busy}>
             {a.forgotCta}
           </Button>
-        </fieldset>
-      </form>
+        </form>
+      )}
+    </AuthLayout>
+  );
+}
+
+/** Local development only: the server returns the link when no email provider exists. */
+export function DevLink({ href }: { href?: string }) {
+  if (!href) return null;
+  const local = href.replace(/^https?:\/\/[^/]+/, '');
+  return (
+    <p className="rounded-[var(--radius-card)] border border-dashed border-field p-3 text-[13px]">
+      {a.devLink}{' '}
+      <a href={local} className="font-bold underline">
+        {local.startsWith('/verify') ? a.verifyTitle : a.resetTitle}
+      </a>
+    </p>
+  );
+}
+
+function tokenFromHash(): string {
+  return new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
+}
+
+export function ResetPasswordPage() {
+  const { refresh } = useSession();
+  const navigate = useNavigate();
+  const [token] = useState(tokenFromHash);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    // Keep the token out of history and referrers.
+    if (window.location.hash) history.replaceState(null, '', window.location.pathname);
+  }, []);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (password.length < 10) return setError(a.errors.weakPassword);
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/auth/reset', { method: 'POST', json: { token, password } });
+      await refresh();
+      navigate('/app', { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthLayout title={a.resetTitle}>
+      {!token ? (
+        <div className="flex flex-col gap-4">
+          <FormError message={a.resetInvalid} />
+          <LinkButton to="/forgot-password" variant="secondary">
+            {a.forgotCta}
+          </LinkButton>
+        </div>
+      ) : (
+        <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+          <FormError message={error} />
+          <Field label={a.newPassword} hint={a.passwordHint}>
+            {(ids) => (
+              <PasswordInput {...ids} autoComplete="new-password" value={password} onChange={setPassword} />
+            )}
+          </Field>
+          <Button type="submit" size="lg" className="w-full" loading={busy}>
+            {a.resetCta}
+          </Button>
+        </form>
+      )}
+    </AuthLayout>
+  );
+}
+
+export function VerifyEmailPage() {
+  const { refresh, user } = useSession();
+  const [state, setState] = useState<'checking' | 'ok' | 'invalid'>('checking');
+  useEffect(() => {
+    const token = tokenFromHash();
+    if (window.location.hash) history.replaceState(null, '', window.location.pathname);
+    if (!token) {
+      setState('invalid');
+      return;
+    }
+    api('/auth/verify', { method: 'POST', json: { token } }).then(
+      () => {
+        setState('ok');
+        void refresh();
+      },
+      () => setState('invalid'),
+    );
+  }, [refresh]);
+  return (
+    <AuthLayout title={a.verifyTitle}>
+      {state === 'checking' && (
+        <div role="status" className="flex flex-col gap-3">
+          <span className="sr-only">{a.verifyChecking}</span>
+          <Skeleton className="h-6 w-2/3" />
+          <Skeleton className="h-6 w-1/2" />
+        </div>
+      )}
+      {state === 'ok' && (
+        <div role="status" className="flex flex-col gap-5">
+          <p className="flex items-center gap-2 text-[17px] font-bold">
+            <CheckCircle2 className="size-6 text-success" aria-hidden />
+            {a.verifyDone}
+          </p>
+          <LinkButton to={user ? '/app' : '/login'} size="lg">
+            {a.continueToApp}
+          </LinkButton>
+        </div>
+      )}
+      {state === 'invalid' && (
+        <div className="flex flex-col gap-4">
+          <FormError message={a.verifyInvalid} />
+          <LinkButton to={user ? '/app' : '/login'} variant="secondary">
+            {a.continueToApp}
+          </LinkButton>
+        </div>
+      )}
     </AuthLayout>
   );
 }
