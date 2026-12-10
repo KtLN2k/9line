@@ -40,6 +40,7 @@ import {
   createBooking,
   eligibleStaff,
   eventStmt,
+  freeTimeOnDate,
   loadService,
   rescheduleBooking,
   upsertCustomer,
@@ -832,15 +833,18 @@ owner.get('/:businessId/overview', async (c) => {
   const weekEnd = startOfLocalDayUtc(addDays(weekStartDate, 7), biz.timezone);
   const [todayRows, upcoming, week] = await c.env.DB.batch<Record<string, unknown>>([
     c.env.DB.prepare(
-      `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.service_name AS serviceName, c.name AS customerName
+      `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.service_name AS serviceName,
+              b.price_agorot AS priceAgorot, c.name AS customerName, c.phone_e164 AS customerPhone
          FROM bookings b JOIN customers c ON c.id = b.customer_id
         WHERE b.business_id = ?1 AND b.starts_at >= ?2 AND b.starts_at < ?3 ORDER BY b.starts_at`,
     ).bind(biz.id, todayStart, todayEnd),
     c.env.DB.prepare(
-      `SELECT b.id, b.starts_at AS startsAt, b.service_name AS serviceName, c.name AS customerName
+      `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.service_name AS serviceName,
+              c.name AS customerName, c.phone_e164 AS customerPhone
          FROM bookings b JOIN customers c ON c.id = b.customer_id
-        WHERE b.business_id = ?1 AND b.status = 'confirmed' AND b.starts_at >= ?2 ORDER BY b.starts_at LIMIT 6`,
-    ).bind(biz.id, now),
+        WHERE b.business_id = ?1 AND b.status = 'confirmed' AND b.ends_at > ?2 AND (b.starts_at < ?3 OR b.starts_at >= ?4)
+        ORDER BY b.starts_at LIMIT 6`,
+    ).bind(biz.id, now, todayStart, todayEnd),
     c.env.DB.prepare(
       `SELECT
          SUM(CASE WHEN status != 'canceled' THEN 1 ELSE 0 END) AS booked,
@@ -848,6 +852,14 @@ owner.get('/:businessId/overview', async (c) => {
          SUM(CASE WHEN status IN ('confirmed','completed') THEN price_agorot ELSE 0 END) AS estimate
          FROM bookings WHERE business_id = ?1 AND starts_at >= ?2 AND starts_at < ?3`,
     ).bind(biz.id, weekStart, weekEnd),
+  ]);
+  const [free, counts] = await Promise.all([
+    freeTimeOnDate(c.env.DB, biz, today, now),
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM bookings WHERE business_id = ?1 AND status = 'confirmed' AND starts_at >= ?2`,
+    )
+      .bind(biz.id, now)
+      .first<{ n: number }>(),
   ]);
   const w = (week?.results?.[0] ?? {}) as {
     booked: number | null;
@@ -861,6 +873,8 @@ owner.get('/:businessId/overview', async (c) => {
     today: todayRows?.results ?? [],
     upcoming: upcoming?.results ?? [],
     week: { booked: w.booked ?? 0, canceled: w.canceled ?? 0, estimateAgorot: w.estimate ?? 0 },
+    upcomingCount: counts?.n ?? 0,
+    free,
   });
 });
 

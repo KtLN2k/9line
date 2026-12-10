@@ -2,6 +2,7 @@ import {
   addDays,
   availableStarts,
   type ExceptionRange,
+  freeMinutes,
   type HoursRange,
   type LocalDate,
   occupiedTicks,
@@ -203,6 +204,38 @@ export async function computeSlots(
     );
   }
   return out;
+}
+
+/**
+ * Unbooked opening-hours minutes left today, summed over the active staff (bookings, buffers and
+ * blocked time are subtracted). `staff` is how many people those minutes are spread across.
+ */
+export async function freeTimeOnDate(
+  db: D1Database,
+  business: Pick<BookingBusiness, 'id' | 'timezone'>,
+  date: LocalDate,
+  now: number,
+): Promise<{ minutes: number; staff: number }> {
+  const { results } = await db
+    .prepare('SELECT id FROM staff WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL')
+    .bind(business.id)
+    .all<{ id: string }>();
+  const ids = results.map((r) => r.id);
+  if (ids.length === 0) return { minutes: 0, staff: 0 };
+  const fromMs = startOfLocalDayUtc(date, business.timezone);
+  const toMs = startOfLocalDayUtc(addDays(date, 1), business.timezone);
+  const res = await loadResources(db, business.id, ids, fromMs, toMs, null);
+  let minutes = 0;
+  for (const id of ids)
+    minutes += freeMinutes({
+      timeZone: business.timezone,
+      date,
+      now,
+      hours: res.hours.get(id) ?? res.businessHours,
+      exceptions: res.exceptions.filter((e) => e.staffId === null || e.staffId === id).map((e) => e.range),
+      busyTicks: res.ticks.get(id) ?? new Set(),
+    });
+  return { minutes, staff: ids.length };
 }
 
 function isConstraint(err: unknown, needle: string): boolean {

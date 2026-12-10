@@ -35,6 +35,49 @@ test.describe('owner app shell', () => {
     await sheet.getByRole('link', { name: 'הגדרות' }).click();
     await expect(page).toHaveURL(/\/app\/settings$/);
     await expect(sheet).toBeHidden();
+    // "My business" is a hub; the tab stays highlighted on the screens it leads to.
+    await bottom.getByRole('link', { name: 'העסק שלי' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'העסק שלי' })).toBeVisible();
+    await page.getByRole('link', { name: /שירותים ומחירים/ }).click();
+    await expect(page).toHaveURL(/\/app\/services$/);
+    await expect(bottom.getByRole('link', { name: 'העסק שלי' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('dashboard: next booking with contact actions and working quick actions', async ({ page }) => {
+    const { businessId } = await createOwner(page);
+    const req = page.context().request;
+    const svc = (await (await req.get(`/api/v1/biz/${businessId}/services`)).json()) as {
+      services: { id: string }[];
+    };
+    const startsAt = Math.ceil((Date.now() + 30 * 60_000) / 300_000) * 300_000;
+    const r = await req.post(`/api/v1/biz/${businessId}/bookings`, {
+      headers: { origin: 'http://localhost:4173' },
+      data: {
+        serviceId: svc.services[0]?.id,
+        startsAt,
+        name: 'נועה כהן',
+        phone: '052-1234567',
+        allowOutsideHours: true,
+      },
+    });
+    expect(r.status()).toBe(201);
+    await page.goto('/app');
+    const next = page.getByRole('region', { name: /הבא בתור|התור הבא/ });
+    await expect(next.getByText('נועה כהן')).toBeVisible();
+    await expect(next.getByRole('link', { name: 'התקשרות' })).toHaveAttribute('href', 'tel:+972521234567');
+    await expect(next.getByRole('link', { name: 'וואטסאפ' })).toHaveAttribute(
+      'href',
+      'https://wa.me/972521234567',
+    );
+    const quick = page.getByRole('navigation', { name: 'פעולות מהירות' });
+    await quick.getByRole('button', { name: 'חסימת זמן' }).click();
+    await expect(page.getByRole('dialog', { name: 'חסימת זמן' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await quick.getByRole('button', { name: 'שיתוף העמוד' }).click();
+    await expect(page.getByRole('dialog', { name: 'שיתוף העמוד' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await quick.getByRole('link', { name: 'עריכת העמוד' }).click();
+    await expect(page).toHaveURL(/\/app\/page$/);
   });
 
   test('a new business shows an honest empty state and a working "new booking" action', async ({ page }) => {

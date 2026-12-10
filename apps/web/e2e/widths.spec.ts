@@ -26,6 +26,7 @@ async function offscreenControls(page: Page) {
 const OWNER_PATHS = [
   '/app',
   '/app/calendar',
+  '/app/business',
   '/app/bookings',
   '/app/customers',
   '/app/services',

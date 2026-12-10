@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableStarts, occupiedTicks, openIntervalsForDate } from '../src/availability';
+import { availableStarts, freeMinutes, occupiedTicks, openIntervalsForDate } from '../src/availability';
 
 const TZ = 'Asia/Jerusalem';
 const allWeek = (start: number, end: number) =>
@@ -125,5 +125,22 @@ describe('availability engine', () => {
   it('occupiedTicks covers buffers on both sides', () => {
     const t0 = 1_800_000_000_000 - (1_800_000_000_000 % 300_000);
     expect(occupiedTicks(t0, t0 + 30 * 60_000, 5, 10)).toHaveLength(9);
+  });
+});
+
+describe('freeMinutes', () => {
+  const date = { year: 2026, month: 2, day: 10 };
+  const nine = Date.UTC(2026, 1, 10, 7, 0); // 09:00 in Israel (UTC+2)
+  it('counts the whole open day before it starts', () => {
+    expect(freeMinutes({ ...base, date, hours: allWeek(540, 1020) })).toBe(480);
+  });
+  it('only counts time left after now, and subtracts busy ticks', () => {
+    const busy = new Set(occupiedTicks(nine + 3_600_000, nine + 2 * 3_600_000)); // 10:00–11:00
+    expect(
+      freeMinutes({ ...base, date, now: nine + 30 * 60_000, busyTicks: busy, hours: allWeek(540, 1020) }),
+    ).toBe(480 - 30 - 60);
+  });
+  it('is zero on a closed day', () => {
+    expect(freeMinutes({ ...base, date, hours: [] })).toBe(0);
   });
 });

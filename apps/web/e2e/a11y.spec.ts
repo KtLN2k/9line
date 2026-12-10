@@ -44,6 +44,7 @@ test('axe: signed-in owner screens have no WCAG A/AA violations', async ({ page 
   for (const path of [
     '/app',
     '/app/calendar',
+    '/app/business',
     '/app/bookings',
     '/app/customers',
     '/app/services',
