@@ -672,6 +672,11 @@ owner.post('/:businessId/media', async (c) => {
         'UPDATE services SET image_media_id = ?3 WHERE business_id = ?1 AND image_media_id = ?2',
       ).bind(bid(c), replaceId, id),
       c.env.DB.prepare('DELETE FROM media WHERE id = ?1 AND business_id = ?2').bind(replaceId, bid(c)),
+      // A saved draft keeps the photo's place too. Ids are UUIDs, so the quoted swap is exact.
+      c.env.DB.prepare(
+        `UPDATE business_profiles SET page_draft_json = replace(page_draft_json, ?2, ?3)
+          WHERE business_id = ?1 AND page_draft_json IS NOT NULL`,
+      ).bind(bid(c), JSON.stringify(replaceId), JSON.stringify(id)),
     );
   }
   if (kind.data === 'logo')

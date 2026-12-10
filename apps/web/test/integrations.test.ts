@@ -31,6 +31,8 @@ class FakeGoogle {
   email = 'owner@gmail.example';
   refreshRevoked = false;
   failNext = 0;
+  /** Store the next created event, then answer 503: the response is lost on the way back. */
+  loseNextCreate = false;
   calls: string[] = [];
   revoked: string[] = [];
   calendars = new Map<string, { summary: string; primary?: boolean }>([
@@ -97,6 +99,10 @@ class FakeGoogle {
       const ev = JSON.parse(String(init?.body)) as FakeEvent;
       if (this.events.has(key(ev.id))) return json({ error: 'duplicate' }, 409);
       this.events.set(key(ev.id), ev);
+      if (this.loseNextCreate) {
+        this.loseNextCreate = false;
+        return json({ error: { message: 'backend error' } }, 503);
+      }
       return json(ev);
     }
     const id = m[2] ?? '';
@@ -108,7 +114,9 @@ class FakeGoogle {
     }
     if (method === 'DELETE') {
       const ev = this.events.get(key(id));
-      if (!ev || ev.status === 'cancelled') return json({ error: 'gone' }, 410);
+      // Google: 404 for an id it never had, 410 for one already deleted.
+      if (!ev) return json({ error: 'not found' }, 404);
+      if (ev.status === 'cancelled') return json({ error: 'gone' }, 410);
       ev.status = 'cancelled';
       return new Response(null, { status: 204 });
     }
@@ -121,8 +129,8 @@ class FakeGoogle {
 }
 
 /** Run due calendar jobs until none are left. Retries are made due at once. */
-async function drain() {
-  for (let i = 0; i < 10; i++) {
+async function drain(maxRuns = 10) {
+  for (let i = 0; i < maxRuns; i++) {
     await env.DB.prepare(
       `UPDATE notification_outbox SET run_at = 0 WHERE channel = 'calendar' AND status = 'pending'`,
     ).run();
@@ -317,6 +325,165 @@ describe('Google Calendar sync', () => {
     await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/sync`);
     await drain();
     expect(fake.live()).toHaveLength(1);
+  });
+
+  it('deletes the event of a canceled booking even when the create response was lost', async () => {
+    const biz = await setupBusiness('gcal-lost-create');
+    biz.client.env = SECRETS;
+    await (await connect(biz.client, biz.businessId, fake)).back();
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/calendar`, {
+      calendarId: 'team-id',
+    });
+    await drain();
+    // Google stores the event, but 9line never sees the answer: no local mapping is saved.
+    fake.loseNextCreate = true;
+    const bookingId = await manualBooking(biz, tenAm(9), 'תגובה שאבדה');
+    // The booking request runs the job in the background; wait until that attempt has failed.
+    for (let i = 0; i < 50; i++) {
+      await processOutbox(fullEnv(), 50);
+      const job = await env.DB.prepare(
+        `SELECT status, last_error FROM notification_outbox WHERE booking_id = ?1 AND channel = 'calendar'`,
+      )
+        .bind(bookingId)
+        .first<{ status: string; last_error: string | null }>();
+      if (job?.status === 'pending' && job.last_error === 'provider_error') break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(fake.live()).toHaveLength(1);
+    const mapped = await env.DB.prepare('SELECT COUNT(*) AS n FROM calendar_events WHERE booking_id = ?1')
+      .bind(bookingId)
+      .first<{ n: number }>();
+    expect(mapped?.n).toBe(0);
+
+    // Canceled before the retry: the event is found by its deterministic id and deleted.
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/bookings/${bookingId}/status`, {
+      status: 'canceled',
+    });
+    await drain();
+    expect(fake.live()).toHaveLength(0);
+    expect(fake.events.size).toBe(1);
+    expect(fake.calls).toContain(
+      `DELETE www.googleapis.com/calendar/v3/calendars/team-id/events/${eventIdFor(bookingId)}`,
+    );
+    const map = await env.DB.prepare('SELECT state FROM calendar_events WHERE booking_id = ?1')
+      .bind(bookingId)
+      .first<{ state: string }>();
+    expect(map?.state).toBe('deleted');
+
+    // Repeated jobs for the same canceled booking are no-ops (410 / already deleted).
+    const calls = fake.calls.length;
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/sync`);
+    await drain();
+    expect(fake.calls.slice(calls).filter((c) => c.includes('/events'))).toEqual([]);
+
+    // A booking canceled before any event existed: 404 counts as deleted, nothing is created.
+    const never = await manualBooking(biz, tenAm(10), 'בלי אירוע');
+    await env.DB.prepare(`DELETE FROM notification_outbox WHERE booking_id = ?1`).bind(never).run();
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/bookings/${never}/status`, { status: 'canceled' });
+    await drain();
+    expect(fake.live()).toHaveLength(0);
+    expect(fake.events.has(`team-id/${eventIdFor(never)}`)).toBe(false);
+    const outbox = await env.DB.prepare(
+      `SELECT status FROM notification_outbox WHERE booking_id = ?1 AND channel = 'calendar'`,
+    )
+      .bind(never)
+      .all<{ status: string }>();
+    expect(outbox.results.map((r) => r.status)).toEqual(['sent']);
+  });
+
+  it('resyncs businesses with more than 1,000 bookings in bounded pages', { timeout: 120_000 }, async () => {
+    const biz = await setupBusiness('gcal-large');
+    biz.client.env = SECRETS;
+    await (await connect(biz.client, biz.businessId, fake)).back();
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/calendar`, {
+      calendarId: 'team-id',
+    });
+    const seed = await manualBooking(biz, tenAm(2), 'לקוח קבוע');
+    await drain();
+    expect(fake.live()).toHaveLength(1);
+    const conn = await env.DB.prepare(
+      `SELECT id FROM calendar_connections WHERE business_id = ?1 AND status = 'active'`,
+    )
+      .bind(biz.businessId)
+      .first<{ id: string }>();
+    const clone = (prefix: string, count: number, firstStart: number, updatedAt: number) =>
+      env.DB.prepare(
+        `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < ?2)
+         INSERT INTO bookings (id, business_id, confirmation_code, customer_id, staff_id, service_id, service_name,
+                               price_agorot, duration_minutes, starts_at, ends_at, status, source, created_at, updated_at)
+         SELECT lower(hex(randomblob(16))), b.business_id, ?3 || n, b.customer_id, b.staff_id, b.service_id, b.service_name,
+                b.price_agorot, b.duration_minutes, ?4 + n * 3600000, ?4 + n * 3600000 + 1800000, 'confirmed', 'manual', ?5, ?5
+           FROM seq, bookings b WHERE b.id = ?1`,
+      )
+        .bind(seed, count, prefix, firstStart, updatedAt)
+        .run();
+    // 1,100 past appointments already on the calendar, oldest first in start order …
+    const past = Date.now() - 200 * 86_400_000;
+    await clone('H', 1100, past, 1);
+    await env.DB.prepare(
+      `INSERT INTO calendar_events (id, business_id, connection_id, booking_id, external_event_id, last_synced_at, state, synced_version)
+       SELECT lower(hex(randomblob(16))), business_id, ?2, id, 'nl' || id, 1, 'synced', updated_at
+         FROM bookings WHERE business_id = ?1 AND confirmation_code LIKE 'H%'`,
+    )
+      .bind(biz.businessId, conn?.id)
+      .run();
+    // … three of them edited while the connection was down, and 60 upcoming ones never synced.
+    await env.DB.prepare(
+      `UPDATE bookings SET updated_at = 2 WHERE business_id = ?1 AND confirmation_code IN ('H1', 'H500', 'H1100')`,
+    )
+      .bind(biz.businessId)
+      .run();
+    await clone('U', 60, tenAm(20), Date.now());
+
+    const res = await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/sync`);
+    expect(((await res.json()) as { queued: number }).queued).toBe(63);
+    await drain(50);
+
+    const left = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM bookings bk
+         LEFT JOIN calendar_events ce ON ce.booking_id = bk.id AND ce.connection_id = ?2
+        WHERE bk.business_id = ?1 AND (ce.id IS NULL OR ce.synced_version IS NOT bk.updated_at)`,
+    )
+      .bind(biz.businessId, conn?.id)
+      .first<{ n: number }>();
+    expect(left?.n).toBe(0);
+    // Every upcoming booking is on the calendar exactly once.
+    expect(fake.live()).toHaveLength(1 + 60 + 3);
+    expect(new Set(fake.live().map((e) => e.id)).size).toBe(64);
+    // Bounded pages: the first resync (calendar chosen) plus 63 writes at 25 a page → 3 jobs.
+    const pages = await env.DB.prepare(
+      `SELECT status, COUNT(*) AS n FROM notification_outbox WHERE business_id = ?1 AND template = 'google_resync' GROUP BY status`,
+    )
+      .bind(biz.businessId)
+      .all<{ status: string; n: number }>();
+    expect(pages.results).toEqual([{ status: 'sent', n: 1 + 3 }]);
+
+    // In sync now: a second resync writes nothing.
+    const calls = fake.calls.length;
+    const again = await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/sync`);
+    expect(((await again.json()) as { queued: number }).queued).toBe(0);
+    await drain();
+    expect(fake.calls.slice(calls).filter((c) => c.includes('/events'))).toEqual([]);
+  });
+
+  it('keeps its place when Google fails in the middle of a resync page', async () => {
+    const biz = await setupBusiness('gcal-resync-retry');
+    biz.client.env = SECRETS;
+    await (await connect(biz.client, biz.businessId, fake)).back();
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/calendar`, {
+      calendarId: 'team-id',
+    });
+    await drain();
+    // Bookings made while the job queue is not running.
+    for (let i = 0; i < 4; i++) await manualBooking(biz, tenAm(11 + i), `לקוח ${i}`);
+    await env.DB.prepare(`DELETE FROM notification_outbox WHERE business_id = ?1 AND channel = 'calendar'`)
+      .bind(biz.businessId)
+      .run();
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/integrations/google/sync`);
+    fake.failNext = 1;
+    await drain();
+    expect(fake.live()).toHaveLength(4);
+    expect(new Set(fake.live().map((e) => e.id)).size).toBe(4);
   });
 
   it('refreshes expired tokens, reports a revoked grant, reconnects and disconnects', async () => {

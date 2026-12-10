@@ -349,7 +349,9 @@ export async function syncBookingToGoogle(env: Bindings, bookingId: string): Pro
   if (map && map.synced_version === b.updated_at && map.state === (wantDeleted ? 'deleted' : 'synced')) {
     return 'sent';
   }
-  if (wantDeleted && !map) return 'sent';
+  // No mapping does not prove there is no event: Google may have created it and the response
+  // was lost before the mapping was saved. The event id is deterministic, so a canceled booking
+  // is always deleted by id; a 404/410 means there was nothing to delete.
 
   const eventId = map?.external_event_id ?? eventIdFor(b.id);
   const cal = encodeURIComponent(conn.external_calendar_id);

@@ -114,6 +114,57 @@ describe('page design: gallery limit, replace, draft and publish', () => {
     expect(after.draft).toBeNull();
   });
 
+  it('replacing a photo at the 5-photo limit keeps the saved draft, its order and other edits', async () => {
+    const a = await setupBusiness('design-replace-draft');
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const res = await rawUpload(a.client, a.businessId, { kind: 'gallery' });
+      ids.push(((await res.json()) as { id: string }).id);
+    }
+    const [p0, p1, p2, p3, p4] = ids as [string, string, string, string, string];
+    // A draft with a new colour and a custom order of all five photos.
+    const theme = { accent: '#1F5F4A', font: 'rubik', logoStyle: 'round' };
+    const draft = { theme, gallery: [p4, p2, p0, p1, p3] };
+    expect((await a.client.put(`/api/v1/biz/${a.businessId}/page-design/draft`, draft)).status).toBe(200);
+
+    // Replace the second photo in the draft's order: allowed even though five already exist.
+    const rep = await rawUpload(a.client, a.businessId, { kind: 'gallery', replace: p2 });
+    expect(rep.status).toBe(201);
+    const fresh = ((await rep.json()) as { id: string }).id;
+    expect(fresh).not.toBe(p2);
+
+    type DesignState = {
+      draft: { theme: { accent: string; font: string }; gallery: string[] } | null;
+      published: { gallery: string[] };
+    };
+    const got = (await (await a.client.get(`/api/v1/biz/${a.businessId}/page-design`)).json()) as DesignState;
+    // The new photo takes the old one's place in the draft; nothing else changed.
+    expect(got.draft?.gallery).toEqual([p4, fresh, p0, p1, p3]);
+    expect(got.draft?.theme.accent).toBe('#1f5f4a');
+    expect(got.draft?.theme.font).toBe('rubik');
+    // …and in the live page's order.
+    expect(got.published.gallery).toEqual([p0, p1, fresh, p3, p4]);
+
+    // The editor's state (old id swapped for the new one) saves and publishes.
+    const next = { theme, gallery: [p4, fresh, p0, p1, p3] };
+    expect((await a.client.put(`/api/v1/biz/${a.businessId}/page-design/draft`, next)).status).toBe(200);
+    // The stale id is refused, as before: it no longer exists.
+    expect(
+      (await a.client.put(`/api/v1/biz/${a.businessId}/page-design/draft`, { theme, gallery: [p4, p2] }))
+        .status,
+    ).toBe(400);
+    expect((await a.client.post(`/api/v1/biz/${a.businessId}/page-design/publish`, next)).status).toBe(200);
+    const page = await publicPage(a.slug);
+    expect(page.gallery.map((g) => g.id)).toEqual([p4, fresh, p0, p1, p3]);
+    expect(page.theme.accent).toBe('#1f5f4a');
+    // After a reload the editor starts from the published page.
+    const reloaded = (await (
+      await a.client.get(`/api/v1/biz/${a.businessId}/page-design`)
+    ).json()) as DesignState;
+    expect(reloaded.draft).toBeNull();
+    expect(reloaded.published.gallery).toEqual([p4, fresh, p0, p1, p3]);
+  });
+
   it('rejects invalid colours, fonts and other businesses’ photos', async () => {
     const a = await setupBusiness('design-guard-a');
     const b = await setupBusiness('design-guard-b');

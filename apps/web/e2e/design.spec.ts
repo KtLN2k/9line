@@ -58,6 +58,58 @@ test.describe('page editor: colours, fonts, photos, draft and publish', () => {
     await pub.close();
   });
 
+  test('replacing a shown photo at the limit keeps unsaved edits, then saves, publishes and reloads', async ({
+    page,
+  }) => {
+    test.slow();
+    const { slug } = await createStudio(page);
+    await page.goto('/app/page');
+    const preview = page.getByRole('figure', { name: 'תצוגה מקדימה בטלפון' });
+    await expect(preview.getByText('MILA סטודיו לציפורניים').first()).toBeVisible();
+    // An unsaved colour change first: it must survive the photo swap.
+    await page.getByRole('tab', { name: 'צבע' }).click();
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: 'ירוק בקבוק' }) })
+      .click();
+
+    await page.getByRole('tab', { name: 'תמונות' }).click();
+    await expect(page.getByText('5/5 מוצגות')).toBeVisible();
+    // Move the second photo up, so the order is unsaved too.
+    await page.getByRole('button', { name: 'הקדמה: בקבוקי לק בגוונים חמים' }).click();
+    await expect(page.getByText('מוצגת · מקום 1').locator('..')).toContainText('בקבוקי לק');
+
+    // Replace it: all five slots are taken, which must not block a replacement.
+    await page.getByLabel('החלפת התמונה: בקבוקי לק בגוונים חמים').setInputFiles('e2e/assets/studio.webp');
+    const crop = page.getByRole('dialog', { name: 'חיתוך תמונה לגלריה' });
+    await expect(crop).toBeVisible();
+    await crop.getByRole('button', { name: 'שמירת התמונה' }).click();
+    await expect(crop).toBeHidden();
+    await expect(page.getByText('התמונה נשמרה')).toBeVisible();
+    // Same place, still shown, five of five.
+    await expect(page.getByText('5/5 מוצגות')).toBeVisible();
+    await expect(page.getByText('מוצגת · מקום 1').locator('..')).toContainText('בקבוקי לק');
+    const accentOf = (el: ReturnType<typeof page.locator>) =>
+      el.evaluate((n) => getComputedStyle(n).getPropertyValue('--color-accent').trim());
+    expect(await accentOf(preview.locator('[data-business-page]'))).toBe('#1f5f4a');
+
+    await page.getByRole('button', { name: 'שמירת טיוטה' }).click();
+    await expect(page.getByText('טיוטה שמורה, עדיין לא פורסמה')).toBeVisible();
+    await page.getByRole('button', { name: 'פרסום השינויים' }).click();
+    await expect(page.getByText('העמוד מעודכן: כל השינויים פורסמו')).toBeVisible();
+
+    await page.reload();
+    await page.getByRole('tab', { name: 'תמונות' }).click();
+    await expect(page.getByText('5/5 מוצגות')).toBeVisible();
+    await expect(page.getByText('מוצגת · מקום 1').locator('..')).toContainText('בקבוקי לק');
+
+    const pub = await page.context().newPage();
+    await pub.goto(`/b/${slug}`);
+    await expect.poll(() => accentOf(pub.locator('[data-business-page]'))).toBe('#1f5f4a');
+    await expect(pub.getByRole('img', { name: 'בקבוקי לק בגוונים חמים' }).first()).toBeVisible();
+    await pub.close();
+  });
+
   test('the editor preview never books', async ({ page }) => {
     const { businessId } = await createStudio(page);
     const posts: string[] = [];

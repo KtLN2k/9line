@@ -1,4 +1,5 @@
 import { formatIsraeliPhone } from '@9line/shared';
+import { runResyncPage } from './calendar-sync';
 import { type EmailContent, emailConfigured, type SendResult, sendEmail } from './email';
 import {
   type BookingEmailData,
@@ -96,6 +97,7 @@ export async function processOutbox(env: AppEnv['Bindings'], limit = 20): Promis
 }
 
 async function syncCalendar(env: AppEnv['Bindings'], row: OutboxRow): Promise<string> {
+  if (row.template === 'google_resync') return runResyncPage(env, row, syncBookingToGoogle);
   const { bookingId } = JSON.parse(row.payload_json) as { bookingId?: string };
   if (!bookingId) return 'stale';
   return syncBookingToGoogle(env, bookingId);

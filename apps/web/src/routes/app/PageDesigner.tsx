@@ -106,6 +106,22 @@ export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; on
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  /**
+   * A replaced photo gets a new id on the server (the old one is deleted, the new one takes its
+   * place and visibility). Swap it in the editor's draft and in the saved baselines, so every
+   * other unsaved edit stays and the draft is not marked changed by the swap alone.
+   */
+  const onReplaced = (oldId: string, newId: string) => {
+    const swap = (d: PageDesignInput): PageDesignInput => ({
+      ...d,
+      gallery: d.gallery.map((id) => (id === oldId ? newId : id)),
+    });
+    setDesign((d) => (d ? swap(d) : d));
+    setState((s) =>
+      s ? { ...s, published: swap(s.published), draft: s.draft ? swap(s.draft) : s.draft } : s,
+    );
+  };
+
   const gallery = bundle.media.filter((m) => m.kind === 'gallery');
   const preview = useMemo<PublicBusiness | null>(() => {
     if (!design) return null;
@@ -287,6 +303,7 @@ export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; on
                 bundle={bundle}
                 shown={design.gallery}
                 onShown={(g) => setDesign({ ...design, gallery: g })}
+                onReplaced={onReplaced}
                 onChanged={onChanged}
               />
             )}
@@ -566,6 +583,7 @@ function useUploader(bundle: BusinessBundle, onChanged: () => void) {
     file: File | undefined,
     crop: Omit<PendingCrop, 'image' | 'upload'>,
     query: Record<string, string>,
+    after?: (id: string) => void,
   ) {
     if (!file) return;
     setError(null);
@@ -575,7 +593,7 @@ function useUploader(bundle: BusinessBundle, onChanged: () => void) {
         ...crop,
         image,
         upload: async ({ blob, width, height }) => {
-          await api(
+          const saved = await api<{ id: string }>(
             bizPath(
               bundle,
               `/media?${new URLSearchParams({ ...query, w: String(width), h: String(height) })}`,
@@ -586,6 +604,7 @@ function useUploader(bundle: BusinessBundle, onChanged: () => void) {
               contentType: blob.type,
             },
           );
+          after?.(saved.id);
           toast('התמונה נשמרה');
           onChanged();
         },
@@ -794,11 +813,13 @@ function PhotosPanel({
   bundle,
   shown,
   onShown,
+  onReplaced,
   onChanged,
 }: {
   bundle: BusinessBundle;
   shown: string[];
   onShown: (ids: string[]) => void;
+  onReplaced: (oldId: string, newId: string) => void;
   onChanged: () => void;
 }) {
   const toast = useToast();
@@ -958,11 +979,12 @@ function PhotosPanel({
                     accept="image/jpeg,image/png,image/webp"
                     className="sr-only"
                     onChange={(e) => {
-                      void choose(e.target.files?.[0], galleryCrop, {
-                        kind: 'gallery',
-                        alt: m.alt,
-                        replace: m.id,
-                      });
+                      void choose(
+                        e.target.files?.[0],
+                        galleryCrop,
+                        { kind: 'gallery', alt: m.alt, replace: m.id },
+                        (newId) => onReplaced(m.id, newId),
+                      );
                       e.target.value = '';
                     }}
                   />
