@@ -1,0 +1,1059 @@
+import {
+  addDays,
+  BlockInput,
+  BusinessDetailsInput,
+  CustomerNotesInput,
+  ExceptionInput,
+  getZonedParts,
+  type LocalDate,
+  ManualBookingInput,
+  NotificationSettingsInput,
+  occupiedTicks,
+  PolicyInput,
+  parseIsoDate,
+  ReorderInput,
+  RescheduleInput,
+  ServiceInput,
+  SlugInput,
+  StaffInput,
+  StatusInput,
+  startOfLocalDayUtc,
+  startOfWeek,
+  toIsoDate,
+  validateSlug,
+  WeeklyHoursInput,
+  wallTimeToUtc,
+} from '@9line/shared';
+import { type Context, Hono } from 'hono';
+import { z } from 'zod';
+import { auditStmt } from '../lib/audit';
+import {
+  BOOKING_ROW_COLUMNS,
+  type BookingBusiness,
+  type BookingRow,
+  BUSINESS_COLUMNS,
+  cancelBooking,
+  computeSlots,
+  createBooking,
+  eligibleStaff,
+  eventStmt,
+  loadService,
+  rescheduleBooking,
+  upsertCustomer,
+} from '../lib/bookings';
+import { newId } from '../lib/crypto';
+import { ApiError } from '../lib/errors';
+import { body, defer } from '../lib/http';
+import { processOutbox } from '../lib/notify';
+import { rateLimit } from '../lib/ratelimit';
+import { authRequired, businessMember, requireOwner, requireUser } from '../lib/session';
+import type { AppEnv } from '../lib/types';
+
+export const owner = new Hono<AppEnv>();
+owner.use('*', authRequired);
+
+const MAX_BUSINESSES_PER_USER = 5;
+const MAX_MEDIA_BYTES = 600 * 1024;
+const MAX_GALLERY = 12;
+
+function bid(c: Context<AppEnv>): string {
+  return c.get('membership').businessId;
+}
+
+async function loadBusiness(c: Context<AppEnv>): Promise<BookingBusiness> {
+  const b = await c.env.DB.prepare(`SELECT ${BUSINESS_COLUMNS} FROM businesses WHERE id = ?1`)
+    .bind(bid(c))
+    .first<BookingBusiness>();
+  if (!b) throw new ApiError('NOT_FOUND');
+  return b;
+}
+
+function slugCandidate(): string {
+  // Temporary, unpublished slug. The owner chooses the public address in the publish step.
+  return `biz-${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
+}
+
+// ───────────── Create business (onboarding step 1) ─────────────
+owner.post('/', async (c) => {
+  const user = requireUser(c);
+  await rateLimit(c, 'biz-create', { limit: 10, windowSeconds: 3600, key: user.id });
+  const input = await body(c, BusinessDetailsInput);
+  const count = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM memberships WHERE user_id = ?1 AND role = 'business_owner'`,
+  )
+    .bind(user.id)
+    .first<{ n: number }>();
+  if ((count?.n ?? 0) >= MAX_BUSINESSES_PER_USER) throw new ApiError('BUSINESS_RULE');
+  const id = newId();
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO businesses (id, slug, name, category, status, booking_enabled, onboarding_step, created_by, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, 'draft', 0, 1, ?5, ?6, ?6)`,
+    ).bind(id, slugCandidate(), input.name, input.category, user.id, now),
+    c.env.DB.prepare(
+      `INSERT INTO business_profiles (business_id, description, address, city, phone, whatsapp, public_email, instagram, website, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+    ).bind(
+      id,
+      input.description,
+      input.address,
+      input.city,
+      input.phone,
+      input.whatsapp,
+      input.publicEmail,
+      input.instagram,
+      input.website,
+      now,
+    ),
+    c.env.DB.prepare(
+      `INSERT INTO memberships (id, business_id, user_id, role, created_at) VALUES (?1, ?2, ?3, 'business_owner', ?4)`,
+    ).bind(newId(), id, user.id, now),
+    // Every business starts with one bookable resource (the owner's own calendar).
+    c.env.DB.prepare(
+      `INSERT INTO staff (id, business_id, user_id, display_name, sort_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5)`,
+    ).bind(newId(), id, user.id, user.name ?? input.name, now),
+    c.env.DB.prepare(`INSERT INTO notification_settings (business_id, updated_at) VALUES (?1, ?2)`).bind(
+      id,
+      now,
+    ),
+    auditStmt(c.env.DB, 'business.create', {
+      actorUserId: user.id,
+      businessId: id,
+      targetType: 'business',
+      targetId: id,
+    }),
+  ]);
+  return c.json({ id }, 201);
+});
+
+owner.use('/:businessId/*', businessMember);
+owner.use('/:businessId', businessMember);
+
+// ───────────── Business details ─────────────
+owner.get('/:businessId', async (c) => {
+  const id = bid(c);
+  const [biz, media, settings, staff] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.booking_enabled AS bookingEnabled, b.onboarding_step AS onboardingStep,
+              b.slot_interval_minutes AS slotIntervalMinutes, b.min_lead_minutes AS minLeadMinutes, b.horizon_days AS horizonDays,
+              b.cancel_window_minutes AS cancelWindowMinutes, b.published_at AS publishedAt, b.suspended_reason AS suspendedReason,
+              p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email AS publicEmail, p.instagram, p.website,
+              p.cancellation_policy AS cancellationPolicy, p.logo_media_id AS logoMediaId, p.cover_media_id AS coverMediaId
+         FROM businesses b LEFT JOIN business_profiles p ON p.business_id = b.id WHERE b.id = ?1`,
+    ).bind(id),
+    c.env.DB.prepare(
+      `SELECT id, kind, alt_he AS alt, width, height, sort_order AS sortOrder FROM media WHERE business_id = ?1 AND deleted_at IS NULL ORDER BY kind, sort_order, created_at`,
+    ).bind(id),
+    c.env.DB.prepare(
+      `SELECT email_new_booking AS emailNewBooking, email_canceled AS emailCanceled, email_rescheduled AS emailRescheduled, reminder_hours AS reminderHours
+         FROM notification_settings WHERE business_id = ?1`,
+    ).bind(id),
+    c.env.DB.prepare(
+      `SELECT id, display_name AS displayName, is_active AS isActive FROM staff WHERE business_id = ?1 AND archived_at IS NULL ORDER BY sort_order, created_at`,
+    ).bind(id),
+  ]);
+  const b = biz?.results?.[0];
+  if (!b) throw new ApiError('NOT_FOUND');
+  const s = settings?.results?.[0] as Record<string, number> | undefined;
+  return c.json({
+    business: { ...b, bookingEnabled: b.bookingEnabled === 1, role: c.get('membership').role },
+    media: media?.results ?? [],
+    notificationSettings: s
+      ? {
+          emailNewBooking: s.emailNewBooking === 1,
+          emailCanceled: s.emailCanceled === 1,
+          emailRescheduled: s.emailRescheduled === 1,
+          reminderHours: s.reminderHours,
+        }
+      : { emailNewBooking: true, emailCanceled: true, emailRescheduled: true, reminderHours: 24 },
+    staff: ((staff?.results ?? []) as { id: string; displayName: string; isActive: number }[]).map((x) => ({
+      ...x,
+      isActive: x.isActive === 1,
+    })),
+  });
+});
+
+owner.patch('/:businessId/details', async (c) => {
+  requireOwner(c);
+  const input = await body(c, BusinessDetailsInput);
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE businesses SET name = ?2, category = ?3, updated_at = ?4 WHERE id = ?1').bind(
+      bid(c),
+      input.name,
+      input.category,
+      now,
+    ),
+    c.env.DB.prepare(
+      `UPDATE business_profiles SET description = ?2, address = ?3, city = ?4, phone = ?5, whatsapp = ?6, public_email = ?7,
+              instagram = ?8, website = ?9, updated_at = ?10 WHERE business_id = ?1`,
+    ).bind(
+      bid(c),
+      input.description,
+      input.address,
+      input.city,
+      input.phone,
+      input.whatsapp,
+      input.publicEmail,
+      input.instagram,
+      input.website,
+      now,
+    ),
+  ]);
+  return c.json({ ok: true });
+});
+
+owner.patch('/:businessId/policy', async (c) => {
+  requireOwner(c);
+  const input = await body(c, PolicyInput);
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE businesses SET slot_interval_minutes = ?2, min_lead_minutes = ?3, horizon_days = ?4, cancel_window_minutes = ?5, updated_at = ?6 WHERE id = ?1`,
+    ).bind(
+      bid(c),
+      input.slotIntervalMinutes,
+      input.minLeadMinutes,
+      input.horizonDays,
+      input.cancelWindowMinutes,
+      now,
+    ),
+    c.env.DB.prepare(
+      'UPDATE business_profiles SET cancellation_policy = ?2, updated_at = ?3 WHERE business_id = ?1',
+    ).bind(bid(c), input.cancellationPolicy, now),
+  ]);
+  return c.json({ ok: true });
+});
+
+owner.patch('/:businessId/notification-settings', async (c) => {
+  requireOwner(c);
+  const s = await body(c, NotificationSettingsInput);
+  await c.env.DB.prepare(
+    `INSERT INTO notification_settings (business_id, email_new_booking, email_canceled, email_rescheduled, reminder_hours, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT (business_id) DO UPDATE SET email_new_booking = excluded.email_new_booking, email_canceled = excluded.email_canceled,
+       email_rescheduled = excluded.email_rescheduled, reminder_hours = excluded.reminder_hours, updated_at = excluded.updated_at`,
+  )
+    .bind(
+      bid(c),
+      s.emailNewBooking ? 1 : 0,
+      s.emailCanceled ? 1 : 0,
+      s.emailRescheduled ? 1 : 0,
+      s.reminderHours,
+      Date.now(),
+    )
+    .run();
+  return c.json({ ok: true });
+});
+
+owner.post('/:businessId/onboarding-step', async (c) => {
+  requireOwner(c);
+  const { step } = await body(c, z.object({ step: z.number().int().min(1).max(4) }));
+  await c.env.DB.prepare(
+    'UPDATE businesses SET onboarding_step = MAX(onboarding_step, ?2), updated_at = ?3 WHERE id = ?1',
+  )
+    .bind(bid(c), step, Date.now())
+    .run();
+  return c.json({ ok: true });
+});
+
+// ───────────── Publish ─────────────
+async function slugStatus(db: D1Database, raw: string, businessId: string) {
+  const v = validateSlug(raw);
+  if (!v.ok) return { ok: false as const, error: v.error, slug: v.normalized };
+  const taken = await db
+    .prepare('SELECT id FROM businesses WHERE slug = ?1 AND id != ?2')
+    .bind(v.slug, businessId)
+    .first();
+  return taken
+    ? { ok: false as const, error: 'taken' as const, slug: v.slug }
+    : { ok: true as const, slug: v.slug };
+}
+
+owner.get('/:businessId/slug-check', async (c) => {
+  await rateLimit(c, 'slug-check', { limit: 120, windowSeconds: 300, key: requireUser(c).id });
+  return c.json(await slugStatus(c.env.DB, c.req.query('slug') ?? '', bid(c)));
+});
+
+owner.post('/:businessId/publish', async (c) => {
+  requireOwner(c);
+  const user = requireUser(c);
+  const { slug } = await body(c, SlugInput);
+  const s = await slugStatus(c.env.DB, slug, bid(c));
+  if (!s.ok) throw new ApiError('VALIDATION_FAILED', undefined, { slug: s.error });
+  const biz = await loadBusiness(c);
+  if (biz.status === 'suspended') throw new ApiError('FORBIDDEN');
+  const [services, hours] = await c.env.DB.batch<{ n: number }>([
+    c.env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM services WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL',
+    ).bind(bid(c)),
+    c.env.DB.prepare('SELECT COUNT(*) AS n FROM weekly_hours WHERE business_id = ?1').bind(bid(c)),
+  ]);
+  const missing: Record<string, string> = {};
+  if (!services?.results?.[0]?.n) missing.services = 'required';
+  if (!hours?.results?.[0]?.n) missing.hours = 'required';
+  if (Object.keys(missing).length) throw new ApiError('BUSINESS_RULE', undefined, missing);
+  const now = Date.now();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE businesses SET slug = ?2, status = 'published', booking_enabled = 1, onboarding_step = 5,
+                published_at = COALESCE(published_at, ?3), updated_at = ?3 WHERE id = ?1`,
+      ).bind(bid(c), s.slug, now),
+      auditStmt(c.env.DB, 'business.publish', {
+        actorUserId: user.id,
+        businessId: bid(c),
+        targetType: 'business',
+        targetId: bid(c),
+      }),
+    ]);
+  } catch (err) {
+    if (String(err).includes('UNIQUE')) throw new ApiError('VALIDATION_FAILED', undefined, { slug: 'taken' });
+    throw err;
+  }
+  return c.json({ ok: true, slug: s.slug });
+});
+
+owner.post('/:businessId/unpublish', async (c) => {
+  requireOwner(c);
+  const user = requireUser(c);
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE businesses SET status = 'draft', booking_enabled = 0, updated_at = ?2 WHERE id = ?1 AND status = 'published'`,
+    ).bind(bid(c), Date.now()),
+    auditStmt(c.env.DB, 'business.unpublish', {
+      actorUserId: user.id,
+      businessId: bid(c),
+      targetType: 'business',
+      targetId: bid(c),
+    }),
+  ]);
+  return c.json({ ok: true });
+});
+
+owner.post('/:businessId/booking-enabled', async (c) => {
+  requireOwner(c);
+  const { enabled } = await body(c, z.object({ enabled: z.boolean() }));
+  await c.env.DB.prepare(
+    `UPDATE businesses SET booking_enabled = ?2, updated_at = ?3 WHERE id = ?1 AND status = 'published'`,
+  )
+    .bind(bid(c), enabled ? 1 : 0, Date.now())
+    .run();
+  return c.json({ ok: true });
+});
+
+// ───────────── Services ─────────────
+const SERVICE_SELECT = `SELECT id, name, description, duration_minutes AS durationMinutes, buffer_after_minutes AS bufferAfterMinutes,
+  price_agorot AS priceAgorot, price_is_from AS priceIsFrom, is_active AS isActive, sort_order AS sortOrder, image_media_id AS imageMediaId
+  FROM services`;
+
+function mapService(s: Record<string, unknown>) {
+  return { ...s, priceIsFrom: s.priceIsFrom === 1, isActive: s.isActive === 1 };
+}
+
+owner.get('/:businessId/services', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `${SERVICE_SELECT} WHERE business_id = ?1 AND archived_at IS NULL ORDER BY sort_order, created_at`,
+  )
+    .bind(bid(c))
+    .all();
+  return c.json({ services: results.map(mapService) });
+});
+
+owner.post('/:businessId/services', async (c) => {
+  requireOwner(c);
+  const s = await body(c, ServiceInput);
+  const count = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n, COALESCE(MAX(sort_order), 0) AS m FROM services WHERE business_id = ?1 AND archived_at IS NULL',
+  )
+    .bind(bid(c))
+    .first<{ n: number; m: number }>();
+  if ((count?.n ?? 0) >= 100) throw new ApiError('BUSINESS_RULE');
+  const id = newId();
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `INSERT INTO services (id, business_id, name, description, duration_minutes, buffer_after_minutes, price_agorot, price_is_from, is_active, sort_order, created_at, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)`,
+  )
+    .bind(
+      id,
+      bid(c),
+      s.name,
+      s.description,
+      s.durationMinutes,
+      s.bufferAfterMinutes,
+      s.priceAgorot,
+      s.priceIsFrom ? 1 : 0,
+      s.isActive ? 1 : 0,
+      (count?.m ?? 0) + 1,
+      now,
+    )
+    .run();
+  return c.json({ id }, 201);
+});
+
+owner.patch('/:businessId/services/:serviceId', async (c) => {
+  requireOwner(c);
+  const s = await body(c, ServiceInput);
+  const r = await c.env.DB.prepare(
+    `UPDATE services SET name = ?3, description = ?4, duration_minutes = ?5, buffer_after_minutes = ?6, price_agorot = ?7, price_is_from = ?8,
+            is_active = ?9, updated_at = ?10 WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL`,
+  )
+    .bind(
+      c.req.param('serviceId'),
+      bid(c),
+      s.name,
+      s.description,
+      s.durationMinutes,
+      s.bufferAfterMinutes,
+      s.priceAgorot,
+      s.priceIsFrom ? 1 : 0,
+      s.isActive ? 1 : 0,
+      Date.now(),
+    )
+    .run();
+  if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+owner.delete('/:businessId/services/:serviceId', async (c) => {
+  requireOwner(c);
+  // Archive, never hard-delete: past bookings keep their service snapshot and link.
+  const r = await c.env.DB.prepare(
+    'UPDATE services SET archived_at = ?3, is_active = 0, updated_at = ?3 WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL',
+  )
+    .bind(c.req.param('serviceId'), bid(c), Date.now())
+    .run();
+  if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+owner.post('/:businessId/services/reorder', async (c) => {
+  requireOwner(c);
+  const { ids } = await body(c, ReorderInput);
+  await c.env.DB.batch(
+    ids.map((id, i) =>
+      c.env.DB.prepare('UPDATE services SET sort_order = ?3 WHERE id = ?1 AND business_id = ?2').bind(
+        id,
+        bid(c),
+        i + 1,
+      ),
+    ),
+  );
+  return c.json({ ok: true });
+});
+
+// ───────────── Hours & exceptions ─────────────
+owner.get('/:businessId/hours', async (c) => {
+  const biz = await loadBusiness(c);
+  const [hours, exceptions] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT weekday, start_minute AS startMinute, end_minute AS endMinute FROM weekly_hours WHERE business_id = ?1 AND staff_id IS NULL ORDER BY weekday, start_minute`,
+    ).bind(bid(c)),
+    c.env.DB.prepare(
+      `SELECT id, kind, starts_at AS startsAt, ends_at AS endsAt, note FROM availability_exceptions
+        WHERE business_id = ?1 AND staff_id IS NULL AND ends_at > ?2 ORDER BY starts_at`,
+    ).bind(bid(c), Date.now() - 86_400_000),
+  ]);
+  return c.json({
+    timezone: biz.timezone,
+    hours: hours?.results ?? [],
+    exceptions: exceptions?.results ?? [],
+  });
+});
+
+owner.put('/:businessId/hours', async (c) => {
+  requireOwner(c);
+  const { hours } = await body(c, WeeklyHoursInput);
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM weekly_hours WHERE business_id = ?1 AND staff_id IS NULL').bind(bid(c)),
+    ...hours.map((h) =>
+      c.env.DB.prepare(
+        'INSERT INTO weekly_hours (id, business_id, staff_id, weekday, start_minute, end_minute) VALUES (?1, ?2, NULL, ?3, ?4, ?5)',
+      ).bind(newId(), bid(c), h.weekday, h.startMinute, h.endMinute),
+    ),
+    c.env.DB.prepare('UPDATE businesses SET updated_at = ?2 WHERE id = ?1').bind(bid(c), Date.now()),
+  ]);
+  return c.json({ ok: true });
+});
+
+function resolveLocal(date: LocalDate, minute: number, tz: string): number {
+  const r = wallTimeToUtc(date, minute, tz);
+  return r.kind === 'nonexistent' ? r.nextValidUtcMs : r.utcMs;
+}
+
+owner.post('/:businessId/exceptions', async (c) => {
+  requireOwner(c);
+  const input = await body(c, ExceptionInput);
+  const biz = await loadBusiness(c);
+  const from = parseIsoDate(input.fromDate);
+  const to = parseIsoDate(input.toDate);
+  if (!from || !to || toIsoDate(to) < toIsoDate(from))
+    throw new ApiError('VALIDATION_FAILED', undefined, { toDate: 'range' });
+  const partial = input.startMinute != null && input.endMinute != null;
+  if (
+    partial &&
+    (input.fromDate !== input.toDate || (input.endMinute as number) <= (input.startMinute as number))
+  ) {
+    throw new ApiError('VALIDATION_FAILED', undefined, { endMinute: 'range' });
+  }
+  if (input.kind === 'open' && !partial)
+    throw new ApiError('VALIDATION_FAILED', undefined, { startMinute: 'required' });
+  const startsAt = partial
+    ? resolveLocal(from, input.startMinute as number, biz.timezone)
+    : startOfLocalDayUtc(from, biz.timezone);
+  const endsAt = partial
+    ? resolveLocal(from, input.endMinute as number, biz.timezone)
+    : startOfLocalDayUtc(addDays(to, 1), biz.timezone);
+  if (endsAt - startsAt > 366 * 86_400_000)
+    throw new ApiError('VALIDATION_FAILED', undefined, { toDate: 'range' });
+  const id = newId();
+  await c.env.DB.prepare(
+    `INSERT INTO availability_exceptions (id, business_id, staff_id, kind, starts_at, ends_at, note, created_at) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7)`,
+  )
+    .bind(id, bid(c), input.kind, startsAt, endsAt, input.note, Date.now())
+    .run();
+  return c.json({ id }, 201);
+});
+
+owner.delete('/:businessId/exceptions/:exceptionId', async (c) => {
+  requireOwner(c);
+  const r = await c.env.DB.prepare('DELETE FROM availability_exceptions WHERE id = ?1 AND business_id = ?2')
+    .bind(c.req.param('exceptionId'), bid(c))
+    .run();
+  if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// ───────────── Staff ─────────────
+owner.post('/:businessId/staff', async (c) => {
+  requireOwner(c);
+  const s = await body(c, StaffInput);
+  const id = newId();
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `INSERT INTO staff (id, business_id, display_name, is_active, sort_order, created_at, updated_at)
+     VALUES (?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM staff WHERE business_id = ?2), ?5, ?5)`,
+  )
+    .bind(id, bid(c), s.displayName, s.isActive ? 1 : 0, now)
+    .run();
+  return c.json({ id }, 201);
+});
+
+owner.patch('/:businessId/staff/:staffId', async (c) => {
+  requireOwner(c);
+  const s = await body(c, StaffInput);
+  if (!s.isActive) {
+    const active = await c.env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM staff WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL AND id != ?2',
+    )
+      .bind(bid(c), c.req.param('staffId'))
+      .first<{ n: number }>();
+    if (!active?.n) throw new ApiError('BUSINESS_RULE');
+  }
+  const r = await c.env.DB.prepare(
+    'UPDATE staff SET display_name = ?3, is_active = ?4, updated_at = ?5 WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL',
+  )
+    .bind(c.req.param('staffId'), bid(c), s.displayName, s.isActive ? 1 : 0, Date.now())
+    .run();
+  if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// ───────────── Media (stored in D1 until R2 is configured) ─────────────
+const MediaKind = z.enum(['logo', 'cover', 'gallery']);
+const ALLOWED_TYPES = ['image/webp', 'image/jpeg', 'image/png', 'image/avif'] as const;
+
+function sniff(bytes: Uint8Array): (typeof ALLOWED_TYPES)[number] | null {
+  const hex = [...bytes.slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hex.startsWith('ffd8ff')) return 'image/jpeg';
+  if (hex.startsWith('89504e47')) return 'image/png';
+  if (hex.startsWith('52494646') && hex.slice(16, 24) === '57454250') return 'image/webp';
+  if (hex.slice(8, 24) === '6674797061766966') return 'image/avif';
+  return null;
+}
+
+owner.post('/:businessId/media', async (c) => {
+  requireOwner(c);
+  const user = requireUser(c);
+  await rateLimit(c, 'media-upload', { limit: 60, windowSeconds: 3600, key: user.id });
+  const kind = MediaKind.safeParse(c.req.query('kind'));
+  const alt = (c.req.query('alt') ?? '').trim().slice(0, 160);
+  const width = Number(c.req.query('w') ?? 0) || null;
+  const height = Number(c.req.query('h') ?? 0) || null;
+  if (!kind.success || !alt) throw new ApiError('VALIDATION_FAILED', undefined, { alt: 'required' });
+  const len = Number(c.req.header('content-length') ?? 0);
+  if (len > MAX_MEDIA_BYTES) throw new ApiError('VALIDATION_FAILED', undefined, { file: 'too_large' });
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_MEDIA_BYTES)
+    throw new ApiError('VALIDATION_FAILED', undefined, { file: 'too_large' });
+  // Trust the bytes, not the declared Content-Type.
+  const mime = sniff(bytes);
+  if (!mime) throw new ApiError('VALIDATION_FAILED', undefined, { file: 'type' });
+  if (kind.data === 'gallery') {
+    const n = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM media WHERE business_id = ?1 AND kind = 'gallery' AND deleted_at IS NULL`,
+    )
+      .bind(bid(c))
+      .first<{ n: number }>();
+    if ((n?.n ?? 0) >= MAX_GALLERY) throw new ApiError('BUSINESS_RULE');
+  }
+  const id = newId();
+  const now = Date.now();
+  const stmts: D1PreparedStatement[] = [];
+  if (kind.data !== 'gallery') {
+    // Replace the previous logo/cover.
+    stmts.push(
+      c.env.DB.prepare(`DELETE FROM media WHERE business_id = ?1 AND kind = ?2`).bind(bid(c), kind.data),
+    );
+  }
+  stmts.push(
+    c.env.DB.prepare(
+      `INSERT INTO media (id, business_id, kind, r2_key, mime_type, byte_size, width, height, alt_he, sort_order, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media WHERE business_id = ?2 AND kind = ?3), ?10)`,
+    ).bind(id, bid(c), kind.data, `d1:${id}`, mime, bytes.byteLength, width, height, alt, now),
+    c.env.DB.prepare('INSERT INTO media_blobs (media_id, business_id, bytes) VALUES (?1, ?2, ?3)').bind(
+      id,
+      bid(c),
+      bytes,
+    ),
+  );
+  if (kind.data === 'logo')
+    stmts.push(
+      c.env.DB.prepare('UPDATE business_profiles SET logo_media_id = ?2 WHERE business_id = ?1').bind(
+        bid(c),
+        id,
+      ),
+    );
+  if (kind.data === 'cover')
+    stmts.push(
+      c.env.DB.prepare('UPDATE business_profiles SET cover_media_id = ?2 WHERE business_id = ?1').bind(
+        bid(c),
+        id,
+      ),
+    );
+  await c.env.DB.batch(stmts);
+  return c.json({ id, kind: kind.data }, 201);
+});
+
+owner.delete('/:businessId/media/:mediaId', async (c) => {
+  requireOwner(c);
+  const r = await c.env.DB.prepare('DELETE FROM media WHERE id = ?1 AND business_id = ?2')
+    .bind(c.req.param('mediaId'), bid(c))
+    .run();
+  if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// ───────────── Overview ─────────────
+owner.get('/:businessId/overview', async (c) => {
+  const biz = await loadBusiness(c);
+  const now = Date.now();
+  const today = getZonedParts(now, biz.timezone);
+  const todayStart = startOfLocalDayUtc(today, biz.timezone);
+  const todayEnd = startOfLocalDayUtc(addDays(today, 1), biz.timezone);
+  const weekStartDate = startOfWeek(today);
+  const weekStart = startOfLocalDayUtc(weekStartDate, biz.timezone);
+  const weekEnd = startOfLocalDayUtc(addDays(weekStartDate, 7), biz.timezone);
+  const [todayRows, upcoming, week] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.service_name AS serviceName, c.name AS customerName
+         FROM bookings b JOIN customers c ON c.id = b.customer_id
+        WHERE b.business_id = ?1 AND b.starts_at >= ?2 AND b.starts_at < ?3 ORDER BY b.starts_at`,
+    ).bind(biz.id, todayStart, todayEnd),
+    c.env.DB.prepare(
+      `SELECT b.id, b.starts_at AS startsAt, b.service_name AS serviceName, c.name AS customerName
+         FROM bookings b JOIN customers c ON c.id = b.customer_id
+        WHERE b.business_id = ?1 AND b.status = 'confirmed' AND b.starts_at >= ?2 ORDER BY b.starts_at LIMIT 6`,
+    ).bind(biz.id, now),
+    c.env.DB.prepare(
+      `SELECT
+         SUM(CASE WHEN status != 'canceled' THEN 1 ELSE 0 END) AS booked,
+         SUM(CASE WHEN status = 'canceled' THEN 1 ELSE 0 END) AS canceled,
+         SUM(CASE WHEN status IN ('confirmed','completed') THEN price_agorot ELSE 0 END) AS estimate
+         FROM bookings WHERE business_id = ?1 AND starts_at >= ?2 AND starts_at < ?3`,
+    ).bind(biz.id, weekStart, weekEnd),
+  ]);
+  const w = (week?.results?.[0] ?? {}) as {
+    booked: number | null;
+    canceled: number | null;
+    estimate: number | null;
+  };
+  return c.json({
+    timezone: biz.timezone,
+    slug: biz.slug,
+    status: biz.status,
+    today: todayRows?.results ?? [],
+    upcoming: upcoming?.results ?? [],
+    week: { booked: w.booked ?? 0, canceled: w.canceled ?? 0, estimateAgorot: w.estimate ?? 0 },
+  });
+});
+
+// ───────────── Calendar & bookings ─────────────
+const RangeQuery = z.object({ from: z.coerce.number().int(), to: z.coerce.number().int() });
+
+owner.get('/:businessId/calendar', async (c) => {
+  const q = RangeQuery.safeParse(c.req.query());
+  if (!q.success || q.data.to <= q.data.from || q.data.to - q.data.from > 45 * 86_400_000)
+    throw new ApiError('VALIDATION_FAILED');
+  const biz = await loadBusiness(c);
+  const [bookings, blocks, hours, exceptions] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.service_name AS serviceName, b.staff_id AS staffId,
+              b.price_agorot AS priceAgorot, b.source, c.name AS customerName, c.phone_e164 AS customerPhone
+         FROM bookings b JOIN customers c ON c.id = b.customer_id
+        WHERE b.business_id = ?1 AND b.starts_at < ?3 AND b.ends_at > ?2 ORDER BY b.starts_at`,
+    ).bind(biz.id, q.data.from, q.data.to),
+    c.env.DB.prepare(
+      `SELECT id, staff_id AS staffId, starts_at AS startsAt, ends_at AS endsAt, reason FROM calendar_blocks
+        WHERE business_id = ?1 AND starts_at < ?3 AND ends_at > ?2 ORDER BY starts_at`,
+    ).bind(biz.id, q.data.from, q.data.to),
+    c.env.DB.prepare(
+      `SELECT weekday, start_minute AS startMinute, end_minute AS endMinute FROM weekly_hours WHERE business_id = ?1 AND staff_id IS NULL`,
+    ).bind(biz.id),
+    c.env.DB.prepare(
+      `SELECT kind, starts_at AS startsAt, ends_at AS endsAt, note FROM availability_exceptions WHERE business_id = ?1 AND starts_at < ?3 AND ends_at > ?2`,
+    ).bind(biz.id, q.data.from, q.data.to),
+  ]);
+  return c.json({
+    timezone: biz.timezone,
+    bookings: bookings?.results ?? [],
+    blocks: blocks?.results ?? [],
+    hours: hours?.results ?? [],
+    exceptions: exceptions?.results ?? [],
+  });
+});
+
+owner.get('/:businessId/bookings', async (c) => {
+  const q = z
+    .object({
+      scope: z.enum(['upcoming', 'past', 'all']).default('upcoming'),
+      status: z.enum(['confirmed', 'canceled', 'completed', 'no_show']).optional(),
+      q: z.string().trim().max(60).optional(),
+      offset: z.coerce.number().int().min(0).max(10_000).default(0),
+    })
+    .safeParse(c.req.query());
+  if (!q.success) throw new ApiError('VALIDATION_FAILED');
+  const now = Date.now();
+  const search = q.data.q ? `%${q.data.q.replace(/[%_]/g, '')}%` : null;
+  const digits = q.data.q?.replace(/\D/g, '') ?? '';
+  const phoneLike = digits.length >= 3 ? `%${digits.replace(/^0/, '')}%` : null;
+  const { results } = await c.env.DB.prepare(
+    `SELECT b.id, b.confirmation_code AS code, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.source,
+            b.service_name AS serviceName, b.price_agorot AS priceAgorot, c.id AS customerId, c.name AS customerName, c.phone_e164 AS customerPhone
+       FROM bookings b JOIN customers c ON c.id = b.customer_id
+      WHERE b.business_id = ?1
+        AND (?2 = 'all' OR (?2 = 'upcoming' AND b.starts_at >= ?3) OR (?2 = 'past' AND b.starts_at < ?3))
+        AND (?4 IS NULL OR b.status = ?4)
+        AND (?5 IS NULL OR c.name LIKE ?5 OR (?6 IS NOT NULL AND c.phone_e164 LIKE ?6))
+      ORDER BY CASE WHEN ?2 = 'past' THEN -b.starts_at ELSE b.starts_at END
+      LIMIT 50 OFFSET ?7`,
+  )
+    .bind(bid(c), q.data.scope, now, q.data.status ?? null, search, phoneLike, q.data.offset)
+    .all();
+  return c.json({ bookings: results });
+});
+
+owner.get('/:businessId/bookings/:bookingId', async (c) => {
+  const [booking, events] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT b.id, b.confirmation_code AS code, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.source, b.staff_id AS staffId,
+              b.service_id AS serviceId, b.service_name AS serviceName, b.price_agorot AS priceAgorot, b.duration_minutes AS durationMinutes,
+              b.customer_note AS customerNote, b.canceled_by AS canceledBy, b.created_at AS createdAt,
+              c.id AS customerId, c.name AS customerName, c.phone_e164 AS customerPhone, c.email AS customerEmail
+         FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.id = ?1 AND b.business_id = ?2`,
+    ).bind(c.req.param('bookingId'), bid(c)),
+    c.env.DB.prepare(
+      `SELECT type, actor_type AS actorType, data_json AS data, created_at AS createdAt FROM booking_events WHERE booking_id = ?1 AND business_id = ?2 ORDER BY created_at`,
+    ).bind(c.req.param('bookingId'), bid(c)),
+  ]);
+  const b = booking?.results?.[0];
+  if (!b) throw new ApiError('NOT_FOUND');
+  return c.json({ booking: b, events: events?.results ?? [] });
+});
+
+async function bookingRow(c: Context<AppEnv>): Promise<BookingRow> {
+  const b = await c.env.DB.prepare(
+    `SELECT ${BOOKING_ROW_COLUMNS} FROM bookings WHERE id = ?1 AND business_id = ?2`,
+  )
+    .bind(c.req.param('bookingId'), bid(c))
+    .first<BookingRow>();
+  if (!b) throw new ApiError('NOT_FOUND');
+  return b;
+}
+
+owner.get('/:businessId/availability', async (c) => {
+  const q = z
+    .object({
+      serviceId: z.string().max(64),
+      date: z.string(),
+      staffId: z.string().max(64).optional(),
+      excludeBookingId: z.string().max(64).optional(),
+    })
+    .safeParse(c.req.query());
+  const date = q.success ? parseIsoDate(q.data.date) : null;
+  if (!q.success || !date) throw new ApiError('VALIDATION_FAILED');
+  const biz = await loadBusiness(c);
+  const service = await loadService(c.env.DB, biz.id, q.data.serviceId, false);
+  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, q.data.staffId ?? null);
+  const slots = await computeSlots(
+    c.env.DB,
+    biz,
+    service,
+    staff.map((s) => s.id),
+    [date],
+    Date.now(),
+    {
+      excludeBookingId: q.data.excludeBookingId ?? null,
+      ignoreLead: true,
+    },
+  );
+  return c.json({ slots: slots.get(toIsoDate(date)) ?? [] });
+});
+
+/** Owner-created booking: conflicts are always refused; opening hours can be overridden explicitly. */
+owner.post('/:businessId/bookings', async (c) => {
+  const user = requireUser(c);
+  const input = await body(c, ManualBookingInput);
+  const biz = await loadBusiness(c);
+  const service = await loadService(c.env.DB, biz.id, input.serviceId, false);
+  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, input.staffId ?? null);
+  if (staff.length === 0) throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
+  let staffId = staff[0]?.id as string;
+  if (!input.allowOutsideHours) {
+    const date = getZonedParts(input.startsAt, biz.timezone);
+    const slots = await computeSlots(
+      c.env.DB,
+      biz,
+      service,
+      staff.map((s) => s.id),
+      [date],
+      Date.now(),
+      { ignoreLead: true },
+    );
+    const slot = slots.get(toIsoDate(date))?.find((s) => s.startsAt === input.startsAt);
+    if (!slot) throw new ApiError('SLOT_TAKEN');
+    staffId = slot.staffIds[0] as string;
+  }
+  let customerId = input.customerId ?? null;
+  if (customerId) {
+    const exists = await c.env.DB.prepare('SELECT 1 FROM customers WHERE id = ?1 AND business_id = ?2')
+      .bind(customerId, biz.id)
+      .first();
+    if (!exists) throw new ApiError('NOT_FOUND');
+  } else {
+    if (!input.name || !input.phone) {
+      throw new ApiError(
+        'VALIDATION_FAILED',
+        undefined,
+        input.name ? { phone: 'required' } : { name: 'required' },
+      );
+    }
+    customerId = await upsertCustomer(c.env.DB, biz.id, {
+      name: input.name,
+      phone: input.phone,
+      email: null,
+    });
+  }
+  if (input.startsAt % 300_000 !== 0)
+    throw new ApiError('VALIDATION_FAILED', undefined, { startsAt: 'alignment' });
+  const created = await createBooking(c.env.DB, {
+    business: biz,
+    service,
+    staffId,
+    startsAt: input.startsAt,
+    customerId,
+    source: 'manual',
+    note: input.note,
+    idempotencyKey: null,
+    actorUserId: user.id,
+    withManageToken: false,
+  });
+  defer(c, processOutbox(c.env, 10));
+  return c.json({ id: created.id, code: created.code }, 201);
+});
+
+owner.post('/:businessId/bookings/:bookingId/reschedule', async (c) => {
+  const user = requireUser(c);
+  const input = await body(c, RescheduleInput);
+  const booking = await bookingRow(c);
+  if (input.startsAt % 300_000 !== 0)
+    throw new ApiError('VALIDATION_FAILED', undefined, { startsAt: 'alignment' });
+  const staffId = input.staffId ?? booking.staff_id;
+  const staff = await c.env.DB.prepare(
+    'SELECT id FROM staff WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL',
+  )
+    .bind(staffId, bid(c))
+    .first();
+  if (!staff) throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
+  await rescheduleBooking(c.env.DB, booking, input.startsAt, staffId, { type: 'user', userId: user.id });
+  defer(c, processOutbox(c.env, 10));
+  return c.json({ ok: true });
+});
+
+owner.post('/:businessId/bookings/:bookingId/status', async (c) => {
+  const user = requireUser(c);
+  const { status } = await body(c, StatusInput);
+  const booking = await bookingRow(c);
+  if (status === 'canceled') {
+    await cancelBooking(c.env.DB, booking, 'business', user.id);
+    defer(c, processOutbox(c.env, 10));
+    return c.json({ ok: true });
+  }
+  if (booking.status !== 'confirmed' && booking.status !== 'completed' && booking.status !== 'no_show')
+    throw new ApiError('BUSINESS_RULE');
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE bookings SET status = ?3, updated_at = ?4 WHERE id = ?1 AND business_id = ?2',
+    ).bind(booking.id, bid(c), status, Date.now()),
+    eventStmt(c.env.DB, bid(c), booking.id, status, 'user', user.id),
+  ]);
+  return c.json({ ok: true });
+});
+
+// ───────────── Blocked time ─────────────
+owner.post('/:businessId/blocks', async (c) => {
+  const user = requireUser(c);
+  const input = await body(c, BlockInput);
+  if (input.endsAt <= input.startsAt || input.endsAt - input.startsAt > 14 * 86_400_000)
+    throw new ApiError('VALIDATION_FAILED', undefined, { endsAt: 'range' });
+  if (input.startsAt % 300_000 !== 0 || input.endsAt % 300_000 !== 0)
+    throw new ApiError('VALIDATION_FAILED', undefined, { startsAt: 'alignment' });
+  const staffRows = input.staffId
+    ? await c.env.DB.prepare(
+        'SELECT id FROM staff WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL',
+      )
+        .bind(input.staffId, bid(c))
+        .all<{ id: string }>()
+    : await c.env.DB.prepare(
+        'SELECT id FROM staff WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL',
+      )
+        .bind(bid(c))
+        .all<{ id: string }>();
+  if (staffRows.results.length === 0)
+    throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
+  const ticks = occupiedTicks(input.startsAt, input.endsAt);
+  const now = Date.now();
+  const stmts: D1PreparedStatement[] = [];
+  const ids: string[] = [];
+  for (const s of staffRows.results) {
+    const id = newId();
+    ids.push(id);
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO calendar_blocks (id, business_id, staff_id, starts_at, ends_at, reason, created_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+      ).bind(id, bid(c), s.id, input.startsAt, input.endsAt, input.reason, user.id, now),
+    );
+    for (let i = 0; i < ticks.length; i += 25) {
+      const chunk = ticks.slice(i, i + 25);
+      stmts.push(
+        c.env.DB.prepare(
+          `INSERT INTO booking_reservations (business_id, resource_id, tick, block_id) VALUES ${chunk.map((_, j) => `(?1, ?2, ?${j + 4}, ?3)`).join(',')}`,
+        ).bind(bid(c), s.id, id, ...chunk),
+      );
+    }
+  }
+  try {
+    await c.env.DB.batch(stmts);
+  } catch (err) {
+    if (String(err).includes('UNIQUE constraint failed')) throw new ApiError('CONFLICT');
+    throw err;
+  }
+  return c.json({ ids }, 201);
+});
+
+owner.delete('/:businessId/blocks/:blockId', async (c) => {
+  const blockId = c.req.param('blockId');
+  const block = await c.env.DB.prepare('SELECT id FROM calendar_blocks WHERE id = ?1 AND business_id = ?2')
+    .bind(blockId, bid(c))
+    .first();
+  if (!block) throw new ApiError('NOT_FOUND');
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM booking_reservations WHERE block_id = ?1 AND business_id = ?2').bind(
+      blockId,
+      bid(c),
+    ),
+    c.env.DB.prepare('DELETE FROM calendar_blocks WHERE id = ?1 AND business_id = ?2').bind(blockId, bid(c)),
+  ]);
+  return c.json({ ok: true });
+});
+
+// ───────────── Customers ─────────────
+owner.get('/:businessId/customers', async (c) => {
+  const q = (c.req.query('q') ?? '').trim().slice(0, 60);
+  const search = q ? `%${q.replace(/[%_]/g, '')}%` : null;
+  const digits = q.replace(/\D/g, '');
+  const phoneLike = digits.length >= 3 ? `%${digits.replace(/^0/, '')}%` : null;
+  const { results } = await c.env.DB.prepare(
+    `SELECT c.id, c.name, c.phone_e164 AS phone, c.email,
+            (SELECT COUNT(*) FROM bookings b WHERE b.customer_id = c.id AND b.status != 'canceled') AS visits,
+            (SELECT MAX(starts_at) FROM bookings b WHERE b.customer_id = c.id AND b.status != 'canceled' AND b.starts_at < ?4) AS lastVisit
+       FROM customers c
+      WHERE c.business_id = ?1 AND c.deleted_at IS NULL
+        AND (?2 IS NULL OR c.name LIKE ?2 OR (?3 IS NOT NULL AND c.phone_e164 LIKE ?3) OR c.email LIKE ?2)
+      ORDER BY c.name LIMIT 200`,
+  )
+    .bind(bid(c), search, phoneLike, Date.now())
+    .all();
+  return c.json({ customers: results });
+});
+
+owner.get('/:businessId/customers/:customerId', async (c) => {
+  const [customer, bookings] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT id, name, phone_e164 AS phone, email, notes, created_at AS createdAt FROM customers WHERE id = ?1 AND business_id = ?2 AND deleted_at IS NULL`,
+    ).bind(c.req.param('customerId'), bid(c)),
+    c.env.DB.prepare(
+      `SELECT id, starts_at AS startsAt, status, service_name AS serviceName, price_agorot AS priceAgorot FROM bookings
+        WHERE customer_id = ?1 AND business_id = ?2 ORDER BY starts_at DESC LIMIT 100`,
+    ).bind(c.req.param('customerId'), bid(c)),
+  ]);
+  const row = customer?.results?.[0];
+  if (!row) throw new ApiError('NOT_FOUND');
+  return c.json({ customer: row, bookings: bookings?.results ?? [] });
+});
+
+owner.patch('/:businessId/customers/:customerId/notes', async (c) => {
+  const { notes } = await body(c, CustomerNotesInput);
+  const r = await c.env.DB.prepare(
+    'UPDATE customers SET notes = ?3, updated_at = ?4 WHERE id = ?1 AND business_id = ?2 AND deleted_at IS NULL',
+  )
+    .bind(c.req.param('customerId'), bid(c), notes, Date.now())
+    .run();
+  if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// ───────────── In-app notifications ─────────────
+owner.get('/:businessId/notifications', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT n.id, n.type, n.title, n.booking_id AS bookingId, n.read_at AS readAt, n.created_at AS createdAt,
+            b.starts_at AS startsAt, b.service_name AS serviceName, cu.name AS customerName
+       FROM notifications n
+       LEFT JOIN bookings b ON b.id = n.booking_id
+       LEFT JOIN customers cu ON cu.id = b.customer_id
+      WHERE n.business_id = ?1 AND (n.user_id IS NULL OR n.user_id = ?2)
+      ORDER BY n.created_at DESC LIMIT 50`,
+  )
+    .bind(bid(c), requireUser(c).id)
+    .all();
+  const unread = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM notifications WHERE business_id = ?1 AND read_at IS NULL',
+  )
+    .bind(bid(c))
+    .first<{ n: number }>();
+  return c.json({ notifications: results, unread: unread?.n ?? 0 });
+});
+
+owner.post('/:businessId/notifications/read', async (c) => {
+  await c.env.DB.prepare('UPDATE notifications SET read_at = ?2 WHERE business_id = ?1 AND read_at IS NULL')
+    .bind(bid(c), Date.now())
+    .run();
+  return c.json({ ok: true });
+});
+
+/** Helper for the calendar UI: list of local dates as ISO strings for a week. */
+export function weekDates(start: LocalDate): string[] {
+  return Array.from({ length: 7 }, (_, i) => toIsoDate(addDays(start, i)));
+}

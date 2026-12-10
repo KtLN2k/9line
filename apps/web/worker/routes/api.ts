@@ -1,11 +1,27 @@
 import type { HealthResponse } from '@9line/shared';
 import { Hono } from 'hono';
-import { getPublishedBusiness } from '../lib/businesses';
 import { errorResponse } from '../lib/errors';
 import { log } from '../lib/log';
+import { csrfGuard, loadSession } from '../lib/session';
 import type { AppEnv } from '../lib/types';
+import { admin } from './admin';
+import { auth } from './auth';
+import { owner } from './owner';
+import { publicApi } from './public';
 
 export const api = new Hono<AppEnv>();
+
+api.use('*', async (c, next) => {
+  // Apple's form_post callback is a cross-site form POST by design (state + PKCE protect it).
+  if (c.req.path.endsWith('/auth/oauth/apple/callback')) return next();
+  return csrfGuard(c, next);
+});
+api.use('*', loadSession);
+api.use('*', async (c, next) => {
+  await next();
+  // Personal data must never be cached by shared caches.
+  if (!c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', 'no-store');
+});
 
 api.get('/health', async (c) => {
   let database: 'ok' | 'error' = 'ok';
@@ -25,11 +41,31 @@ api.get('/health', async (c) => {
   return c.json(body, database === 'ok' ? 200 : 503);
 });
 
-api.get('/public/businesses/:slug', async (c) => {
-  const business = await getPublishedBusiness(c.env.DB, c.req.param('slug'));
-  if (!business) return errorResponse(c, 'NOT_FOUND');
-  c.header('Cache-Control', 'public, max-age=30');
-  return c.json({ business });
+/** Business images. Ids are random UUIDs and change on replacement, so responses are immutable. */
+api.get('/media/:id', async (c) => {
+  const row = await c.env.DB.prepare(
+    `SELECT m.mime_type, mb.bytes FROM media m
+       JOIN media_blobs mb ON mb.media_id = m.id
+       JOIN businesses b ON b.id = m.business_id
+      WHERE m.id = ?1 AND m.deleted_at IS NULL AND b.status != 'closed'`,
+  )
+    .bind(c.req.param('id'))
+    .first<{ mime_type: string; bytes: ArrayBuffer | number[] }>();
+  if (!row) return errorResponse(c, 'NOT_FOUND');
+  const bytes = row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : new Uint8Array(row.bytes);
+  return new Response(bytes, {
+    headers: {
+      'content-type': row.mime_type,
+      'cache-control': 'public, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'",
+    },
+  });
 });
+
+api.route('/auth', auth);
+api.route('/biz', owner);
+api.route('/public', publicApi);
+api.route('/admin', admin);
 
 api.notFound((c) => errorResponse(c, 'NOT_FOUND'));

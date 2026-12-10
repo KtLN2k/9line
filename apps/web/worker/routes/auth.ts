@@ -1,0 +1,385 @@
+import { ForgotInput, LoginInput, RegisterInput, ResetInput, VerifyInput } from '@9line/shared';
+import { he } from '@9line/shared/i18n';
+import { type Context, Hono } from 'hono';
+import { z } from 'zod';
+import { auditStmt } from '../lib/audit';
+import { hashPassword, newId, randomToken, sha256, verifyPassword } from '../lib/crypto';
+import { emailConfigured, sendEmail } from '../lib/email';
+import { ApiError } from '../lib/errors';
+import { body, isLocalEnv } from '../lib/http';
+import {
+  callbackUrl,
+  consumeState,
+  exchangeCode,
+  type OAuthProvider,
+  providerConfigured,
+  startAuthorization,
+} from '../lib/oauth';
+import { rateLimit } from '../lib/ratelimit';
+import { createSession, destroySession, requireUser } from '../lib/session';
+import type { AppEnv, SessionUser } from '../lib/types';
+
+export const auth = new Hono<AppEnv>();
+
+const VERIFY_TTL = 48 * 3_600_000;
+const RESET_TTL = 3_600_000;
+
+function origin(c: Context<AppEnv>): string {
+  return c.env.APP_ENV === 'development' || (c.env.APP_ENV as string) === 'test'
+    ? new URL(c.req.url).origin
+    : c.env.PUBLIC_ORIGIN;
+}
+
+/** Issue a single-use token (only its hash is stored) and email the link. Local envs get the link back. */
+async function issueToken(
+  c: Context<AppEnv>,
+  user: { id: string; email: string },
+  purpose: 'email_verify' | 'password_reset',
+): Promise<{ emailSent: boolean; devLink?: string }> {
+  const token = randomToken();
+  const now = Date.now();
+  await c.env.DB.batch([
+    // One live token per purpose: issuing a new one revokes older ones.
+    c.env.DB.prepare('DELETE FROM auth_verifications WHERE user_id = ?1 AND purpose = ?2').bind(
+      user.id,
+      purpose,
+    ),
+    c.env.DB.prepare(
+      `INSERT INTO auth_verifications (id, identifier, value_hash, expires_at, created_at, purpose, user_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+    ).bind(
+      newId(),
+      purpose,
+      await sha256(token),
+      now + (purpose === 'email_verify' ? VERIFY_TTL : RESET_TTL),
+      now,
+      purpose,
+      user.id,
+    ),
+  ]);
+  const link = `${origin(c)}/${purpose === 'email_verify' ? 'verify-email' : 'reset-password'}#token=${token}`;
+  const a = he.auth;
+  const sent = await sendEmail(c.env, {
+    to: user.email,
+    subject: purpose === 'email_verify' ? a.emailVerifySubject : a.emailResetSubject,
+    lines: purpose === 'email_verify' ? [a.emailVerifyBody] : [a.emailResetBody, a.emailResetIgnore],
+    action: { label: purpose === 'email_verify' ? a.emailVerifyCta : a.emailResetCta, url: link },
+  });
+  return { emailSent: sent.ok, ...(isLocalEnv(c) ? { devLink: link } : {}) };
+}
+
+async function consumeToken(c: Context<AppEnv>, token: string, purpose: 'email_verify' | 'password_reset') {
+  return c.env.DB.prepare(
+    `UPDATE auth_verifications SET used_at = ?3
+      WHERE value_hash = ?1 AND purpose = ?2 AND used_at IS NULL AND expires_at > ?3
+     RETURNING user_id`,
+  )
+    .bind(await sha256(token), purpose, Date.now())
+    .first<{ user_id: string }>();
+}
+
+interface MeBusiness {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  role: string;
+  onboardingStep: number;
+}
+
+async function meBody(c: Context<AppEnv>, user: SessionUser) {
+  const { results } = await c.env.DB.prepare(
+    `SELECT b.id, b.name, b.slug, b.status, m.role, b.onboarding_step AS onboardingStep
+       FROM memberships m JOIN businesses b ON b.id = m.business_id
+      WHERE m.user_id = ?1 AND b.status != 'closed'
+      ORDER BY m.created_at`,
+  )
+    .bind(user.id)
+    .all<MeBusiness>();
+  return { user, businesses: results, emailConfigured: emailConfigured(c.env) };
+}
+
+auth.get('/providers', (c) =>
+  c.json({
+    email: true,
+    emailDelivery: emailConfigured(c.env),
+    google: providerConfigured(c.env, 'google'),
+    apple: providerConfigured(c.env, 'apple'),
+  }),
+);
+
+auth.get('/me', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const user = c.get('user');
+  if (!user) return c.json({ user: null, businesses: [] });
+  return c.json(await meBody(c, user));
+});
+
+auth.post('/register', async (c) => {
+  await rateLimit(c, 'register', { limit: 10, windowSeconds: 3600 });
+  const input = await body(c, RegisterInput);
+  const exists = await c.env.DB.prepare('SELECT 1 FROM users WHERE email = ?1').bind(input.email).first();
+  if (exists) throw new ApiError('CONFLICT', he.auth.errors.emailTaken, { email: 'taken' });
+  const id = newId();
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
+    ).bind(id, input.email, input.name, await hashPassword(input.password), now),
+    c.env.DB.prepare(
+      `INSERT INTO auth_accounts (id, user_id, provider_id, account_id, created_at, updated_at) VALUES (?1, ?2, 'email', ?3, ?4, ?4)`,
+    ).bind(newId(), id, input.email, now),
+    auditStmt(c.env.DB, 'user.register', { actorUserId: id, targetType: 'user', targetId: id }),
+  ]);
+  await createSession(c, id);
+  const verification = await issueToken(c, { id, email: input.email }, 'email_verify');
+  const user: SessionUser = {
+    id,
+    email: input.email,
+    name: input.name,
+    emailVerified: false,
+    isSuperAdmin: false,
+  };
+  return c.json({ ...(await meBody(c, user)), verification }, 201);
+});
+
+auth.post('/login', async (c) => {
+  await rateLimit(c, 'login-ip', { limit: 30, windowSeconds: 900 });
+  const input = await body(c, LoginInput);
+  await rateLimit(c, 'login-email', { limit: 10, windowSeconds: 900, key: input.email });
+  const row = await c.env.DB.prepare(
+    'SELECT id, password_hash FROM users WHERE email = ?1 AND deleted_at IS NULL',
+  )
+    .bind(input.email)
+    .first<{ id: string; password_hash: string | null }>();
+  const ok = await verifyPassword(input.password, row?.password_hash ?? null);
+  if (!row || !ok) throw new ApiError('UNAUTHENTICATED', he.auth.errors.invalidCredentials);
+  await createSession(c, row.id);
+  const user = await c.env.DB.prepare(
+    'SELECT id, email, name, email_verified, is_super_admin FROM users WHERE id = ?1',
+  )
+    .bind(row.id)
+    .first<{
+      id: string;
+      email: string;
+      name: string | null;
+      email_verified: number;
+      is_super_admin: number;
+    }>();
+  if (!user) throw new ApiError('INTERNAL');
+  return c.json(
+    await meBody(c, {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      emailVerified: user.email_verified === 1,
+      isSuperAdmin: user.is_super_admin === 1,
+    }),
+  );
+});
+
+auth.post('/logout', async (c) => {
+  await destroySession(c);
+  return c.json({ ok: true });
+});
+
+auth.post('/verify', async (c) => {
+  await rateLimit(c, 'verify', { limit: 20, windowSeconds: 900 });
+  const { token } = await body(c, VerifyInput);
+  const row = await consumeToken(c, token, 'email_verify');
+  if (!row) throw new ApiError('BUSINESS_RULE', he.auth.verifyInvalid);
+  await c.env.DB.prepare('UPDATE users SET email_verified = 1, updated_at = ?2 WHERE id = ?1')
+    .bind(row.user_id, Date.now())
+    .run();
+  return c.json({ ok: true });
+});
+
+auth.post('/verify/resend', async (c) => {
+  const user = requireUser(c);
+  await rateLimit(c, 'verify-resend', { limit: 3, windowSeconds: 3600, key: user.id });
+  if (user.emailVerified) return c.json({ ok: true, emailSent: false });
+  return c.json({ ok: true, ...(await issueToken(c, user, 'email_verify')) });
+});
+
+auth.post('/forgot', async (c) => {
+  await rateLimit(c, 'forgot-ip', { limit: 10, windowSeconds: 3600 });
+  const { email } = await body(c, ForgotInput);
+  await rateLimit(c, 'forgot-email', { limit: 3, windowSeconds: 3600, key: email });
+  const user = await c.env.DB.prepare('SELECT id, email FROM users WHERE email = ?1 AND deleted_at IS NULL')
+    .bind(email)
+    .first<{ id: string; email: string }>();
+  // Same answer whether or not the account exists.
+  const result = user ? await issueToken(c, user, 'password_reset') : { emailSent: false };
+  return c.json({
+    ok: true,
+    emailDelivery: emailConfigured(c.env),
+    ...('devLink' in result ? { devLink: result.devLink } : {}),
+  });
+});
+
+auth.post('/reset', async (c) => {
+  await rateLimit(c, 'reset', { limit: 10, windowSeconds: 900 });
+  const input = await body(c, ResetInput);
+  const row = await consumeToken(c, input.token, 'password_reset');
+  if (!row) throw new ApiError('BUSINESS_RULE', he.auth.resetInvalid);
+  const now = Date.now();
+  await c.env.DB.batch([
+    // A reset link proves control of the inbox, so the address counts as verified.
+    c.env.DB.prepare(
+      'UPDATE users SET password_hash = ?2, email_verified = 1, updated_at = ?3 WHERE id = ?1',
+    ).bind(row.user_id, await hashPassword(input.password), now),
+    // Sign out everywhere.
+    c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(row.user_id),
+    auditStmt(c.env.DB, 'user.password_reset', {
+      actorUserId: row.user_id,
+      targetType: 'user',
+      targetId: row.user_id,
+    }),
+  ]);
+  await createSession(c, row.user_id);
+  return c.json({ ok: true });
+});
+
+auth.post('/account/delete', async (c) => {
+  const user = requireUser(c);
+  const { confirmEmail } = await body(
+    c,
+    z.object({ confirmEmail: z.string().trim().toLowerCase().max(254) }),
+  );
+  if (confirmEmail !== user.email)
+    throw new ApiError('VALIDATION_FAILED', undefined, { confirmEmail: 'mismatch' });
+  // Businesses where this user is the only owner are deleted with the account (bookings and customers included).
+  const { results } = await c.env.DB.prepare(
+    `SELECT m.business_id FROM memberships m
+      WHERE m.user_id = ?1 AND m.role = 'business_owner'
+        AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.business_id = m.business_id AND o.role = 'business_owner' AND o.user_id != ?1)`,
+  )
+    .bind(user.id)
+    .all<{ business_id: string }>();
+  await c.env.DB.batch([
+    ...results.map((r) => c.env.DB.prepare('DELETE FROM businesses WHERE id = ?1').bind(r.business_id)),
+    auditStmt(c.env.DB, 'user.delete', {
+      targetType: 'user',
+      targetId: user.id,
+      data: { businesses: results.length },
+    }),
+    c.env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(user.id),
+  ]);
+  await destroySession(c);
+  return c.json({ ok: true });
+});
+
+// ───────────── OAuth (Google / Apple) ─────────────
+const Provider = z.enum(['google', 'apple']);
+
+function safeReturnTo(value: string | undefined | null): string | null {
+  return value && /^\/[A-Za-z0-9/_\-?=&#.]*$/.test(value) && !value.startsWith('//') ? value : null;
+}
+
+auth.get('/oauth/:provider/start', async (c) => {
+  const parsed = Provider.safeParse(c.req.param('provider'));
+  if (!parsed.success) throw new ApiError('NOT_FOUND');
+  const p = parsed.data;
+  if (!providerConfigured(c.env, p)) return c.redirect('/login?oauth=not_configured', 302);
+  await rateLimit(c, 'oauth-start', { limit: 30, windowSeconds: 900 });
+  const { url } = await startAuthorization(
+    c.env,
+    p,
+    callbackUrl(c.env, new URL(c.req.url).origin, p),
+    safeReturnTo(c.req.query('returnTo')),
+  );
+  return c.redirect(url, 302);
+});
+
+async function finishOAuth(
+  c: Context<AppEnv>,
+  p: OAuthProvider,
+  code: string | undefined,
+  state: string | undefined,
+  appleName: string | null,
+) {
+  if (!code || !state) return c.redirect('/login?oauth=failed', 302);
+  const stored = await consumeState(c.env, p, state);
+  if (!stored) return c.redirect('/login?oauth=expired', 302);
+  const identity = await exchangeCode(
+    c.env,
+    p,
+    code,
+    callbackUrl(c.env, new URL(c.req.url).origin, p),
+    stored.verifier,
+    stored.nonce,
+  );
+  if (!identity) return c.redirect('/login?oauth=failed', 302);
+
+  const now = Date.now();
+  const linked = await c.env.DB.prepare(
+    `SELECT u.id FROM auth_accounts a JOIN users u ON u.id = a.user_id
+      WHERE a.provider_id = ?1 AND a.account_id = ?2 AND u.deleted_at IS NULL`,
+  )
+    .bind(p, identity.subject)
+    .first<{ id: string }>();
+  let userId = linked?.id;
+  if (!userId) {
+    const byEmail = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?1 AND deleted_at IS NULL')
+      .bind(identity.email)
+      .first<{ id: string }>();
+    // Link to an existing account only when the provider vouches for the address.
+    if (byEmail && !identity.emailVerified) return c.redirect('/login?oauth=email_unverified', 302);
+    const stmts: D1PreparedStatement[] = [];
+    if (byEmail) {
+      userId = byEmail.id;
+      stmts.push(
+        c.env.DB.prepare('UPDATE users SET email_verified = 1, updated_at = ?2 WHERE id = ?1').bind(
+          userId,
+          now,
+        ),
+      );
+    } else {
+      userId = newId();
+      stmts.push(
+        c.env.DB.prepare(
+          `INSERT INTO users (id, email, email_verified, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
+        ).bind(userId, identity.email, identity.emailVerified ? 1 : 0, identity.name ?? appleName, now),
+      );
+    }
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO auth_accounts (id, user_id, provider_id, account_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
+      ).bind(newId(), userId, p, identity.subject, now),
+      auditStmt(c.env.DB, `user.oauth_${byEmail ? 'link' : 'register'}`, {
+        actorUserId: userId,
+        targetType: 'user',
+        targetId: userId,
+        data: { provider: p },
+      }),
+    );
+    await c.env.DB.batch(stmts);
+  }
+  await createSession(c, userId);
+  return c.redirect(stored.returnTo ?? '/app', 302);
+}
+
+auth.get('/oauth/google/callback', (c) =>
+  finishOAuth(c, 'google', c.req.query('code'), c.req.query('state'), null),
+);
+
+/** Apple posts the result as a form (response_mode=form_post); exempt from the JSON-only CSRF rule. */
+auth.post('/oauth/apple/callback', async (c) => {
+  const form = await c.req.parseBody();
+  let name: string | null = null;
+  if (typeof form.user === 'string') {
+    try {
+      const u = JSON.parse(form.user) as { name?: { firstName?: string; lastName?: string } };
+      name = [u.name?.firstName, u.name?.lastName].filter(Boolean).join(' ') || null;
+    } catch {
+      name = null;
+    }
+  }
+  return finishOAuth(
+    c,
+    'apple',
+    typeof form.code === 'string' ? form.code : undefined,
+    typeof form.state === 'string' ? form.state : undefined,
+    name,
+  );
+});

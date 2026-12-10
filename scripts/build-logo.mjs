@@ -10,7 +10,7 @@ const fontPath = new URL(
 const buf = readFileSync(fontPath);
 const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 
-const ORANGE = '#FF7A32';
+const ORANGE = '#FF701F';
 const SIZE = 100;
 const TRACKING = -0.055 * SIZE; // tight editorial tracking
 

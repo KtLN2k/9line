@@ -1,0 +1,408 @@
+import {
+  addDays,
+  formatPrice,
+  getZonedParts,
+  type LocalDate,
+  PublicBookingInput,
+  parseIsoDate,
+  ReportInput,
+  RescheduleInput,
+  toIsoDate,
+} from '@9line/shared';
+import { he } from '@9line/shared/i18n';
+import { type Context, Hono } from 'hono';
+import { z } from 'zod';
+import {
+  BOOKING_ROW_COLUMNS,
+  type BookingBusiness,
+  type BookingRow,
+  BUSINESS_COLUMNS,
+  cancelBooking,
+  computeSlots,
+  createBooking,
+  eligibleStaff,
+  loadService,
+  rescheduleBooking,
+  upsertCustomer,
+} from '../lib/bookings';
+import { getPublishedBusiness } from '../lib/businesses';
+import { newId, sha256 } from '../lib/crypto';
+import { ApiError, errorResponse } from '../lib/errors';
+import { body, clientIp, defer } from '../lib/http';
+import { bookingIcs } from '../lib/ics';
+import { processOutbox } from '../lib/notify';
+import { rateLimit } from '../lib/ratelimit';
+import type { AppEnv } from '../lib/types';
+
+export const publicApi = new Hono<AppEnv>();
+
+const MAX_DAYS = 14;
+
+async function bookableBusiness(
+  c: Context<AppEnv>,
+  slug: string,
+): Promise<BookingBusiness & { is_demo: number }> {
+  const b = await c.env.DB.prepare(
+    `SELECT ${BUSINESS_COLUMNS}, is_demo FROM businesses WHERE slug = ?1 AND status = 'published'`,
+  )
+    .bind(slug.toLowerCase())
+    .first<BookingBusiness & { is_demo: number }>();
+  if (!b) throw new ApiError('NOT_FOUND');
+  return b;
+}
+
+function dateRange(from: LocalDate, days: number): LocalDate[] {
+  return Array.from({ length: days }, (_, i) => addDays(from, i));
+}
+
+function slotsJson(map: Map<string, { startsAt: number; staffIds: string[] }[]>) {
+  return [...map.entries()].map(([date, slots]) => ({ date, slots }));
+}
+
+publicApi.get('/businesses/:slug', async (c) => {
+  const business = await getPublishedBusiness(c.env.DB, c.req.param('slug'));
+  if (!business) return errorResponse(c, 'NOT_FOUND');
+  c.header('Cache-Control', 'public, max-age=30');
+  return c.json({ business });
+});
+
+publicApi.get('/businesses/:slug/availability', async (c) => {
+  await rateLimit(c, 'availability', { limit: 240, windowSeconds: 300 });
+  const q = z
+    .object({
+      serviceId: z.string().max(64),
+      staffId: z.string().max(64).optional(),
+      from: z.string(),
+      days: z.coerce.number().int().min(1).max(MAX_DAYS).default(7),
+    })
+    .safeParse(c.req.query());
+  const from = q.success ? parseIsoDate(q.data.from) : null;
+  if (!q.success || !from) throw new ApiError('VALIDATION_FAILED');
+  const biz = await bookableBusiness(c, c.req.param('slug'));
+  if (!biz.booking_enabled || biz.is_demo) throw new ApiError('BUSINESS_RULE', he.business.bookingSoon);
+  const service = await loadService(c.env.DB, biz.id, q.data.serviceId);
+  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, q.data.staffId ?? null);
+  const now = Date.now();
+  // Never earlier than the business's "today".
+  const today = getZonedParts(now, biz.timezone);
+  const start = toIsoDate(from) < toIsoDate(today) ? today : from;
+  const slots = await computeSlots(
+    c.env.DB,
+    biz,
+    service,
+    staff.map((s) => s.id),
+    dateRange(start, q.data.days),
+    now,
+  );
+  c.header('Cache-Control', 'no-store');
+  return c.json({ timezone: biz.timezone, days: slotsJson(slots) });
+});
+
+publicApi.post('/businesses/:slug/bookings', async (c) => {
+  await rateLimit(c, 'booking-ip', { limit: 20, windowSeconds: 3600 });
+  const input = await body(c, PublicBookingInput);
+  await rateLimit(c, 'booking-phone', { limit: 6, windowSeconds: 3600, key: input.phone });
+  const biz = await bookableBusiness(c, c.req.param('slug'));
+  if (!biz.booking_enabled || biz.is_demo) throw new ApiError('BUSINESS_RULE', he.business.bookingSoon);
+  const service = await loadService(c.env.DB, biz.id, input.serviceId);
+  // A retried submission (double tap, flaky network) returns the booking it already created.
+  const replay = await c.env.DB.prepare(
+    'SELECT id, confirmation_code AS code, starts_at AS startsAt, ends_at AS endsAt, service_name AS serviceName, price_agorot AS priceAgorot FROM bookings WHERE business_id = ?1 AND idempotency_key = ?2',
+  )
+    .bind(biz.id, input.idempotencyKey)
+    .first();
+  if (replay) return c.json({ booking: replay, manageToken: null, replay: true }, 200);
+  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, input.staffId ?? null);
+  if (staff.length === 0) throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
+
+  // Server-side availability check — the client's slot list is never trusted.
+  const date = getZonedParts(input.startsAt, biz.timezone);
+  const slots = await computeSlots(
+    c.env.DB,
+    biz,
+    service,
+    staff.map((s) => s.id),
+    [date],
+    Date.now(),
+  );
+  const slot = slots.get(toIsoDate(date))?.find((s) => s.startsAt === input.startsAt);
+  if (!slot) throw new ApiError('SLOT_TAKEN');
+
+  const customerId = await upsertCustomer(c.env.DB, biz.id, {
+    name: input.name,
+    phone: input.phone,
+    email: input.email,
+  });
+  // Try each free staff member in order; the reservation constraint arbitrates concurrent requests.
+  let created: Awaited<ReturnType<typeof createBooking>> | null = null;
+  for (const staffId of slot.staffIds) {
+    try {
+      created = await createBooking(c.env.DB, {
+        business: biz,
+        service,
+        staffId,
+        startsAt: input.startsAt,
+        customerId,
+        source: 'online',
+        note: input.note,
+        idempotencyKey: input.idempotencyKey,
+        actorUserId: null,
+        withManageToken: true,
+      });
+      break;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'SLOT_TAKEN') continue;
+      throw err;
+    }
+  }
+  if (!created) throw new ApiError('SLOT_TAKEN');
+  defer(c, processOutbox(c.env, 10));
+  return c.json(
+    {
+      booking: {
+        id: created.id,
+        code: created.code,
+        startsAt: input.startsAt,
+        endsAt: input.startsAt + service.duration_minutes * 60_000,
+        serviceName: service.name,
+        priceAgorot: service.price_agorot,
+      },
+      manageToken: created.manageToken,
+      replay: created.replay,
+    },
+    created.replay ? 200 : 201,
+  );
+});
+
+publicApi.post('/businesses/:slug/report', async (c) => {
+  await rateLimit(c, 'report', { limit: 5, windowSeconds: 3600 });
+  const input = await body(c, ReportInput);
+  const biz = await bookableBusiness(c, c.req.param('slug'));
+  await c.env.DB.prepare(
+    `INSERT INTO business_reports (id, business_id, reason, details, reporter_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+  )
+    .bind(newId(), biz.id, input.reason, input.details, await sha256(`report:${clientIp(c)}`), Date.now())
+    .run();
+  return c.json({ ok: true }, 201);
+});
+
+// ───────────── Customer manage link (/m/:token) ─────────────
+interface ManageRow extends BookingRow {
+  code: string;
+  service_name: string;
+  price_agorot: number;
+  customer_name: string;
+  b_slug: string;
+  b_name: string;
+  b_timezone: string;
+  b_cancel_window: number;
+  b_address: string | null;
+  b_city: string | null;
+  b_phone: string | null;
+  b_policy: string | null;
+}
+
+async function manageBooking(c: Context<AppEnv>): Promise<ManageRow> {
+  await rateLimit(c, 'manage', { limit: 120, windowSeconds: 300 });
+  const token = c.req.param('token') ?? '';
+  if (token.length < 20 || token.length > 100) throw new ApiError('NOT_FOUND');
+  const row = await c.env.DB.prepare(
+    `SELECT ${BOOKING_ROW_COLUMNS.split(', ')
+      .map((col) => `bk.${col}`)
+      .join(', ')}, bk.confirmation_code AS code, bk.service_name, bk.price_agorot, cu.name AS customer_name,
+            biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone, biz.cancel_window_minutes AS b_cancel_window,
+            p.address AS b_address, p.city AS b_city, p.phone AS b_phone, p.cancellation_policy AS b_policy
+       FROM booking_tokens t
+       JOIN bookings bk ON bk.id = t.booking_id
+       JOIN customers cu ON cu.id = bk.customer_id
+       JOIN businesses biz ON biz.id = bk.business_id
+       LEFT JOIN business_profiles p ON p.business_id = biz.id
+      WHERE t.token_hash = ?1 AND t.revoked_at IS NULL AND t.expires_at > ?2`,
+  )
+    .bind(await sha256(token), Date.now())
+    .first<ManageRow>();
+  if (!row) throw new ApiError('NOT_FOUND');
+  return row;
+}
+
+function canChange(b: ManageRow): boolean {
+  return b.status === 'confirmed' && Date.now() <= b.starts_at - b.b_cancel_window * 60_000;
+}
+
+publicApi.get('/manage/:token', async (c) => {
+  const b = await manageBooking(c);
+  c.header('Cache-Control', 'no-store');
+  return c.json({
+    booking: {
+      code: b.code,
+      status: b.status,
+      startsAt: b.starts_at,
+      endsAt: b.ends_at,
+      serviceId: b.service_id,
+      serviceName: b.service_name,
+      priceAgorot: b.price_agorot,
+      customerName: b.customer_name,
+      canChange: canChange(b),
+      changeDeadline: b.starts_at - b.b_cancel_window * 60_000,
+    },
+    business: {
+      slug: b.b_slug,
+      name: b.b_name,
+      timezone: b.b_timezone,
+      address: [b.b_address, b.b_city].filter(Boolean).join(', ') || null,
+      phone: b.b_phone,
+      cancellationPolicy: b.b_policy,
+    },
+  });
+});
+
+publicApi.post('/manage/:token/cancel', async (c) => {
+  const b = await manageBooking(c);
+  if (!canChange(b)) throw new ApiError('BUSINESS_RULE', he.manage.tooLate);
+  await cancelBooking(c.env.DB, b, 'customer', null);
+  defer(c, processOutbox(c.env, 10));
+  return c.json({ ok: true });
+});
+
+publicApi.get('/manage/:token/availability', async (c) => {
+  const b = await manageBooking(c);
+  const from = parseIsoDate(c.req.query('from') ?? '');
+  const days = Math.min(MAX_DAYS, Math.max(1, Number(c.req.query('days') ?? 7) || 7));
+  if (!from || !b.service_id) throw new ApiError('VALIDATION_FAILED');
+  const biz = await c.env.DB.prepare(`SELECT ${BUSINESS_COLUMNS} FROM businesses WHERE id = ?1`)
+    .bind(b.business_id)
+    .first<BookingBusiness>();
+  if (!biz) throw new ApiError('NOT_FOUND');
+  const service = await loadService(c.env.DB, biz.id, b.service_id, false);
+  // Reschedule keeps the snapshot duration the customer booked.
+  service.duration_minutes = b.duration_minutes;
+  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, null);
+  const now = Date.now();
+  const today = getZonedParts(now, biz.timezone);
+  const start = toIsoDate(from) < toIsoDate(today) ? today : from;
+  const slots = await computeSlots(
+    c.env.DB,
+    biz,
+    service,
+    staff.map((s) => s.id),
+    dateRange(start, days),
+    now,
+    { excludeBookingId: b.id },
+  );
+  return c.json({ timezone: biz.timezone, days: slotsJson(slots) });
+});
+
+publicApi.post('/manage/:token/reschedule', async (c) => {
+  const b = await manageBooking(c);
+  if (!canChange(b)) throw new ApiError('BUSINESS_RULE', he.manage.tooLate);
+  const input = await body(c, RescheduleInput);
+  const biz = await c.env.DB.prepare(`SELECT ${BUSINESS_COLUMNS} FROM businesses WHERE id = ?1`)
+    .bind(b.business_id)
+    .first<BookingBusiness>();
+  if (!biz || !b.service_id) throw new ApiError('NOT_FOUND');
+  const service = await loadService(c.env.DB, biz.id, b.service_id, false);
+  service.duration_minutes = b.duration_minutes;
+  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, null);
+  const date = getZonedParts(input.startsAt, biz.timezone);
+  const slots = await computeSlots(
+    c.env.DB,
+    biz,
+    service,
+    staff.map((s) => s.id),
+    [date],
+    Date.now(),
+    { excludeBookingId: b.id },
+  );
+  const slot = slots.get(toIsoDate(date))?.find((s) => s.startsAt === input.startsAt);
+  if (!slot) throw new ApiError('SLOT_TAKEN');
+  const staffId = slot.staffIds.includes(b.staff_id) ? b.staff_id : (slot.staffIds[0] as string);
+  await rescheduleBooking(c.env.DB, b, input.startsAt, staffId, { type: 'customer', userId: null });
+  defer(c, processOutbox(c.env, 10));
+  return c.json({ ok: true });
+});
+
+publicApi.get('/manage/:token/ics', async (c) => {
+  const b = await manageBooking(c);
+  const origin = c.env.APP_ENV === 'development' ? new URL(c.req.url).origin : c.env.PUBLIC_ORIGIN;
+  const ics = bookingIcs({
+    id: b.id,
+    startsAt: b.starts_at,
+    endsAt: b.ends_at,
+    title: `${b.service_name} · ${b.b_name}`,
+    location: [b.b_address, b.b_city].filter(Boolean).join(', ') || null,
+    description: `${he.manage.icsDescription} ${b.code} · ${formatPrice(b.price_agorot)}`,
+    url: `${origin}/b/${b.b_slug}`,
+    canceled: b.status === 'canceled',
+  });
+  return new Response(ics, {
+    headers: {
+      'content-type': 'text/calendar; charset=utf-8',
+      'content-disposition': `attachment; filename="9line-${b.code}.ics"`,
+      'cache-control': 'no-store',
+    },
+  });
+});
+
+// ───────────── Ads (house ads only; external networks are not wired) ─────────────
+const Placement = z.enum(['business_after_services', 'booking_confirmation']);
+
+/**
+ * Returns at most one approved house creative for a placement, chosen by business CATEGORY only.
+ * Nothing about the visitor or their booking is read or sent anywhere.
+ */
+publicApi.get('/ads', async (c) => {
+  const placement = Placement.safeParse(c.req.query('placement'));
+  const category = z.string().max(30).safeParse(c.req.query('category'));
+  if (!placement.success || !category.success) throw new ApiError('VALIDATION_FAILED');
+  const now = Date.now();
+  const gate = await c.env.DB.prepare(
+    `SELECT (SELECT enabled FROM feature_flags WHERE key = 'ads_house') AS flag,
+            (SELECT is_enabled FROM ad_placements WHERE key = ?1) AS placement`,
+  )
+    .bind(placement.data)
+    .first<{ flag: number | null; placement: number | null }>();
+  c.header('Cache-Control', 'public, max-age=60');
+  if (!gate?.flag || !gate.placement) return c.json({ ad: null });
+  const { results } = await c.env.DB.prepare(
+    `SELECT cr.id, cr.headline, cr.body, cr.target_url AS url, ca.advertiser_name AS advertiser, ca.weight, ca.categories_json
+       FROM creatives cr JOIN campaigns ca ON ca.id = cr.campaign_id
+      WHERE ca.status = 'active' AND ca.starts_at <= ?1 AND ca.ends_at > ?1 AND cr.approved_at IS NOT NULL
+      LIMIT 50`,
+  )
+    .bind(now)
+    .all<{
+      id: string;
+      headline: string;
+      body: string | null;
+      url: string;
+      advertiser: string;
+      weight: number;
+      categories_json: string;
+    }>();
+  const eligible = results.filter((r) => {
+    try {
+      const cats = JSON.parse(r.categories_json) as string[];
+      return cats.length === 0 || cats.includes(category.data);
+    } catch {
+      return false;
+    }
+  });
+  if (eligible.length === 0) return c.json({ ad: null });
+  const total = eligible.reduce((s, r) => s + r.weight, 0);
+  let pick = Math.random() * total;
+  const chosen =
+    eligible.find((r) => {
+      pick -= r.weight;
+      return pick < 0;
+    }) ?? eligible[0];
+  if (!chosen) return c.json({ ad: null });
+  return c.json({
+    ad: {
+      id: chosen.id,
+      headline: chosen.headline,
+      body: chosen.body,
+      url: chosen.url,
+      advertiser: chosen.advertiser,
+    },
+  });
+});

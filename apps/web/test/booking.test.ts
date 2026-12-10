@@ -1,0 +1,312 @@
+import { env } from 'cloudflare:workers';
+import type { ApiErrorBody } from '@9line/shared';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Client, localDatePlus, setupBusiness } from './helpers';
+
+type Days = { days: { date: string; slots: { startsAt: number; staffIds: string[] }[] }[] };
+
+async function slotsFor(slug: string, serviceId: string, date: string) {
+  const res = await new Client().get(
+    `/api/v1/public/businesses/${slug}/availability?serviceId=${serviceId}&from=${date}&days=1`,
+  );
+  expect(res.status).toBe(200);
+  return ((await res.json()) as Days).days[0]?.slots ?? [];
+}
+
+let n = 0;
+function booking(serviceId: string, startsAt: number, extra: Record<string, unknown> = {}) {
+  n += 1;
+  return {
+    serviceId,
+    startsAt,
+    name: 'לקוח בדיקה',
+    phone: `05${String(20000000 + n).padStart(8, '0')}`,
+    idempotencyKey: `key-${Date.now()}-${n}`,
+    consent: true,
+    ...extra,
+  };
+}
+
+describe('public booking engine', () => {
+  let biz: Awaited<ReturnType<typeof setupBusiness>>;
+  const date = localDatePlus(3);
+
+  beforeAll(async () => {
+    biz = await setupBusiness('engine-test');
+  });
+
+  it('offers hourly starts inside opening hours (09:00–16:00 for a 60-minute service)', async () => {
+    const slots = await slotsFor(biz.slug, biz.serviceId, date);
+    const times = slots.map((s) =>
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Jerusalem',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(s.startsAt),
+    );
+    expect(times[0]).toBe('09:00');
+    expect(times.at(-1)).toBe('16:00');
+    expect(times).not.toContain('16:15');
+  });
+
+  it('books a slot, removes overlapping starts, and refuses a second booking for the same time', async () => {
+    const slots = await slotsFor(biz.slug, biz.serviceId, date);
+    const target = slots.find(
+      (s) => new Date(s.startsAt).getUTCMinutes() === 0 && s.startsAt > (slots[4]?.startsAt ?? 0),
+    );
+    if (!target) throw new Error('no slot');
+    const res = await new Client().post(
+      `/api/v1/public/businesses/${biz.slug}/bookings`,
+      booking(biz.serviceId, target.startsAt, { email: 'guest@example.test' }),
+    );
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as { booking: { code: string }; manageToken: string };
+    expect(created.booking.code).toMatch(/^[A-Z0-9]{6}$/);
+    expect(created.manageToken.length).toBeGreaterThan(30);
+
+    const after = (await slotsFor(biz.slug, biz.serviceId, date)).map((s) => s.startsAt);
+    // 60-minute service: anything starting within the hour before or during the booking is gone.
+    expect(after).not.toContain(target.startsAt);
+    expect(after).not.toContain(target.startsAt - 30 * 60_000);
+    expect(after).not.toContain(target.startsAt + 30 * 60_000);
+    expect(after).toContain(target.startsAt + 60 * 60_000);
+
+    const again = await new Client().post(
+      `/api/v1/public/businesses/${biz.slug}/bookings`,
+      booking(biz.serviceId, target.startsAt),
+    );
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as ApiErrorBody).error.code).toBe('SLOT_TAKEN');
+  });
+
+  it('lets exactly one of many simultaneous requests win the same time', async () => {
+    const slots = await slotsFor(biz.slug, biz.serviceId, localDatePlus(4));
+    const target = slots[2];
+    if (!target) throw new Error('no slot');
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        new Client().post(
+          `/api/v1/public/businesses/${biz.slug}/bookings`,
+          booking(biz.serviceId, target.startsAt),
+        ),
+      ),
+    );
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 409)).toHaveLength(7);
+    const rows = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM bookings WHERE starts_at = ?1 AND status = 'confirmed'`,
+    )
+      .bind(target.startsAt)
+      .first<{ n: number }>();
+    expect(rows?.n).toBe(1);
+  });
+
+  it('is idempotent for retried submissions', async () => {
+    const slots = await slotsFor(biz.slug, biz.serviceId, localDatePlus(5));
+    const body = booking(biz.serviceId, (slots[0] as { startsAt: number }).startsAt);
+    const c = new Client();
+    const a = (await (await c.post(`/api/v1/public/businesses/${biz.slug}/bookings`, body)).json()) as {
+      booking: { id: string };
+    };
+    const b = await c.post(`/api/v1/public/businesses/${biz.slug}/bookings`, body);
+    expect(b.status).toBe(200);
+    expect(((await b.json()) as { booking: { id: string } }).booking.id).toBe(a.booking.id);
+  });
+
+  it('refuses times in the past, outside hours, or not on the grid', async () => {
+    const c = new Client();
+    const past = await c.post(
+      `/api/v1/public/businesses/${biz.slug}/bookings`,
+      booking(biz.serviceId, Date.now() - 3_600_000),
+    );
+    expect(past.status).toBe(409);
+    const slots = await slotsFor(biz.slug, biz.serviceId, localDatePlus(6));
+    const first = (slots[0] as { startsAt: number }).startsAt;
+    expect(
+      (
+        await c.post(
+          `/api/v1/public/businesses/${biz.slug}/bookings`,
+          booking(biz.serviceId, first - 3_600_000),
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await c.post(
+          `/api/v1/public/businesses/${biz.slug}/bookings`,
+          booking(biz.serviceId, first + 7 * 60_000),
+        )
+      ).status,
+    ).toBe(409);
+  });
+
+  it('validates contact details without echoing them', async () => {
+    const res = await new Client().post(
+      `/api/v1/public/businesses/${biz.slug}/bookings`,
+      booking(biz.serviceId, Date.now(), { phone: '12345' }),
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as ApiErrorBody;
+    expect(body.error.fields?.phone).toBe('phone');
+    expect(JSON.stringify(body)).not.toContain('12345');
+  });
+
+  it('never accepts bookings for the demo business', async () => {
+    const res = await new Client().get(
+      '/api/v1/public/businesses/demo-barber/availability?serviceId=demo-svc-1&from=2030-01-01',
+    );
+    expect(res.status).toBe(422);
+  });
+
+  it('manage link: details, ICS, reschedule, cancel — and the slot frees up', async () => {
+    const day = localDatePlus(7);
+    const slots = await slotsFor(biz.slug, biz.serviceId, day);
+    const first = (slots[1] as { startsAt: number }).startsAt;
+    const created = (await (
+      await new Client().post(`/api/v1/public/businesses/${biz.slug}/bookings`, booking(biz.serviceId, first))
+    ).json()) as {
+      manageToken: string;
+    };
+    const c = new Client();
+    const base = `/api/v1/public/manage/${created.manageToken}`;
+    const details = (await (await c.get(base)).json()) as {
+      booking: { startsAt: number; canChange: boolean };
+    };
+    expect(details.booking).toMatchObject({ startsAt: first, canChange: true });
+
+    const ics = await c.get(`${base}/ics`);
+    expect(ics.headers.get('content-type')).toContain('text/calendar');
+    const text = await ics.text();
+    expect(text).toContain('BEGIN:VEVENT');
+    expect(text).toMatch(/DTSTART:\d{8}T\d{6}Z/);
+
+    const target = first + 3 * 3_600_000;
+    expect((await c.post(`${base}/reschedule`, { startsAt: target })).status).toBe(200);
+    let free = (await slotsFor(biz.slug, biz.serviceId, day)).map((s) => s.startsAt);
+    expect(free).toContain(first);
+    expect(free).not.toContain(target);
+
+    expect((await c.post(`${base}/cancel`)).status).toBe(200);
+    free = (await slotsFor(biz.slug, biz.serviceId, day)).map((s) => s.startsAt);
+    expect(free).toContain(target);
+    expect((await c.post(`${base}/cancel`)).status).toBe(422);
+    expect((await c.get('/api/v1/public/manage/not-a-real-token-but-long-enough')).status).toBe(404);
+  });
+
+  it('records the booking in the owner calendar, customers and notifications', async () => {
+    const from = Date.now();
+    const cal = (await (
+      await biz.client.get(`/api/v1/biz/${biz.businessId}/calendar?from=${from}&to=${from + 30 * 86_400_000}`)
+    ).json()) as {
+      bookings: { customerName: string; status: string }[];
+    };
+    expect(cal.bookings.length).toBeGreaterThan(0);
+    expect(cal.bookings[0]?.customerName).toBe('לקוח בדיקה');
+    const customers = (await (await biz.client.get(`/api/v1/biz/${biz.businessId}/customers`)).json()) as {
+      customers: unknown[];
+    };
+    expect(customers.customers.length).toBeGreaterThan(0);
+    const inbox = (await (await biz.client.get(`/api/v1/biz/${biz.businessId}/notifications`)).json()) as {
+      unread: number;
+    };
+    expect(inbox.unread).toBeGreaterThan(0);
+    const outbox = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM notification_outbox WHERE status = 'sent'`,
+    ).first<{ n: number }>();
+    expect(outbox?.n).toBe(0); // no provider in tests → nothing claims to be sent
+  });
+
+  it('owner blocks time and manual bookings respect conflicts', async () => {
+    const day = localDatePlus(8);
+    const slots = await slotsFor(biz.slug, biz.serviceId, day);
+    const s0 = (slots[0] as { startsAt: number }).startsAt;
+    const block = await biz.client.post(`/api/v1/biz/${biz.businessId}/blocks`, {
+      startsAt: s0,
+      endsAt: s0 + 2 * 3_600_000,
+      reason: 'פגישה',
+    });
+    expect(block.status).toBe(201);
+    const after = (await slotsFor(biz.slug, biz.serviceId, day)).map((s) => s.startsAt);
+    expect(after).not.toContain(s0);
+    expect(after).not.toContain(s0 + 3_600_000);
+    const manual = await biz.client.post(`/api/v1/biz/${biz.businessId}/bookings`, {
+      serviceId: biz.serviceId,
+      startsAt: s0,
+      name: 'לקוח טלפוני',
+      phone: '052-7654320',
+      allowOutsideHours: true,
+    });
+    expect(manual.status).toBe(409);
+    const ok = await biz.client.post(`/api/v1/biz/${biz.businessId}/bookings`, {
+      serviceId: biz.serviceId,
+      startsAt: s0 + 2 * 3_600_000,
+      name: 'לקוח טלפוני',
+      phone: '052-7654321',
+    });
+    expect(ok.status).toBe(201);
+  });
+});
+
+describe('tenant isolation', () => {
+  it('an owner cannot read or change another business', async () => {
+    const a = await setupBusiness('tenant-a');
+    const b = await setupBusiness('tenant-b');
+    const paths = [
+      `/api/v1/biz/${b.businessId}`,
+      `/api/v1/biz/${b.businessId}/services`,
+      `/api/v1/biz/${b.businessId}/customers`,
+      `/api/v1/biz/${b.businessId}/bookings`,
+      `/api/v1/biz/${b.businessId}/overview`,
+    ];
+    for (const p of paths) expect((await a.client.get(p)).status, p).toBe(404);
+    expect(
+      (
+        await a.client.patch(`/api/v1/biz/${b.businessId}/services/${b.serviceId}`, {
+          name: 'x',
+          durationMinutes: 30,
+          priceAgorot: 1,
+        })
+      ).status,
+    ).toBe(404);
+    // Using their own business id with the other tenant's service id must not touch it either.
+    expect(
+      (
+        await a.client.patch(`/api/v1/biz/${a.businessId}/services/${b.serviceId}`, {
+          name: 'x',
+          durationMinutes: 30,
+          priceAgorot: 1,
+        })
+      ).status,
+    ).toBe(404);
+    expect((await a.client.del(`/api/v1/biz/${a.businessId}/services/${b.serviceId}`)).status).toBe(404);
+    const svc = await env.DB.prepare('SELECT name, archived_at FROM services WHERE id = ?1')
+      .bind(b.serviceId)
+      .first<{ name: string; archived_at: number | null }>();
+    expect(svc).toMatchObject({ name: 'תספורת', archived_at: null });
+  });
+
+  it('a customer of one business is invisible to another', async () => {
+    const a = await setupBusiness('iso-a');
+    const b = await setupBusiness('iso-b');
+    const slots = await slotsFor(b.slug, b.serviceId, localDatePlus(3));
+    await new Client().post(
+      `/api/v1/public/businesses/${b.slug}/bookings`,
+      booking(b.serviceId, (slots[0] as { startsAt: number }).startsAt),
+    );
+    const bCustomers = (await (await b.client.get(`/api/v1/biz/${b.businessId}/customers`)).json()) as {
+      customers: { id: string }[];
+    };
+    const customerId = bCustomers.customers[0]?.id;
+    expect(customerId).toBeDefined();
+    expect((await a.client.get(`/api/v1/biz/${a.businessId}/customers/${customerId}`)).status).toBe(404);
+    expect(
+      (await a.client.patch(`/api/v1/biz/${a.businessId}/customers/${customerId}/notes`, { notes: 'x' }))
+        .status,
+    ).toBe(404);
+    const aCustomers = (await (await a.client.get(`/api/v1/biz/${a.businessId}/customers`)).json()) as {
+      customers: unknown[];
+    };
+    expect(aCustomers.customers).toHaveLength(0);
+  });
+});

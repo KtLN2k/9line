@@ -55,9 +55,24 @@ export const PublicBusiness = z.object({
   instagram: z.string().nullable(),
   website: z.string().nullable(),
   isDemo: z.boolean(),
+  whatsapp: z.string().nullable(),
+  publicEmail: z.string().nullable(),
+  cancellationPolicy: z.string().nullable(),
+  cancelWindowMinutes: z.number().int(),
+  logo: z.object({ id: z.string(), alt: z.string() }).nullable(),
+  cover: z.object({ id: z.string(), alt: z.string() }).nullable(),
+  gallery: z.array(
+    z.object({
+      id: z.string(),
+      alt: z.string(),
+      width: z.number().nullable(),
+      height: z.number().nullable(),
+    }),
+  ),
+  staff: z.array(z.object({ id: z.string(), name: z.string() })),
   services: z.array(PublicService),
   hours: z.array(WeeklyHoursEntry),
-  /** Online booking accepted? (false until Stage 3 ships or if the owner pauses it). */
+  /** Online booking accepted (owner can pause it; demo businesses never accept bookings). */
   bookingEnabled: z.boolean(),
 });
 export type PublicBusiness = z.infer<typeof PublicBusiness>;
