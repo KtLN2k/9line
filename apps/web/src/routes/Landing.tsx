@@ -39,7 +39,11 @@ export function Landing() {
                 {t.heroSubtitle}
               </p>
               <div className="mt-7 flex flex-col items-start gap-3">
-                <LinkButton to="/register" size="xl" className="w-full max-w-[26rem] rounded-lg! text-[1.45rem]! sm:text-[1.7rem]!">
+                <LinkButton
+                  to="/register"
+                  size="xl"
+                  className="w-full max-w-[26rem] rounded-lg! text-[1.45rem]! sm:text-[1.7rem]!"
+                >
                   {he.nav.startFree}
                 </LinkButton>
                 <Link
@@ -61,7 +65,11 @@ export function Landing() {
         </section>
 
         {/* 2 — Benefits strip */}
-        <section id="benefits" aria-labelledby="benefits-title" className="landing-benefits bg-ink text-white">
+        <section
+          id="benefits"
+          aria-labelledby="benefits-title"
+          className="landing-benefits bg-ink text-white"
+        >
           <h2 id="benefits-title" className="sr-only">
             {t.valueTitle}
           </h2>
@@ -78,7 +86,6 @@ export function Landing() {
                     <div>
                       <p className="text-[1.15rem] font-extrabold sm:text-[1.4rem]">{v.title}</p>
                       {i === 0 && <p className="text-xs text-white/80">{t.values[3]?.title}</p>}
-
                     </div>
                   </li>
                 );
@@ -101,11 +108,7 @@ export function Landing() {
                 {t.steps.map((s, i) => {
                   const Icon = stepIcons[i] ?? Store;
                   return (
-                    <Reveal
-                      as="li"
-                      key={s.title}
-                      className="flex items-center gap-4 py-4"
-                    >
+                    <Reveal as="li" key={s.title} className="flex items-center gap-4 py-4">
                       <span
                         dir="ltr"
                         className="w-14 shrink-0 border-e border-line pe-3 text-[2.25rem] leading-none font-black text-accent"
