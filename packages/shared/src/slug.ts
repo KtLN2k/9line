@@ -21,6 +21,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'customers',
   'dashboard',
   'demo-admin',
+  'demo-mila',
   'docs',
   'help',
   'login',

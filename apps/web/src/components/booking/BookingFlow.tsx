@@ -11,34 +11,21 @@ import {
   weekdayOf,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarPlus, Check, ChevronLeft, Copy, Download, Link2 } from 'lucide-react';
+import { CalendarPlus, Check, ChevronLeft, Copy, Download, Info, Link2 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ApiFailure, api } from '../../lib/api';
+import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
 import { AdSlot } from '../AdSlot';
+import { Heading } from '../business/heading';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
 import { Button, buttonClass, Field, FormError, Input, Ltr, Skeleton, Textarea } from '../ui';
+import { bookingBackend, type CreatedBooking, type DaySlots } from './backend';
 
 const tb = he.booking;
 type Step = 'service' | 'staff' | 'time' | 'details' | 'confirm' | 'success';
 
-interface DaySlots {
-  date: string;
-  slots: { startsAt: number; staffIds: string[] }[];
-}
-interface Created {
-  booking: {
-    id?: string;
-    code: string;
-    startsAt: number;
-    endsAt: number;
-    serviceName: string;
-    priceAgorot: number;
-  };
-  manageToken: string | null;
-  confirmationEmail?: boolean;
-}
+type Created = CreatedBooking;
 
 function newKey(): string {
   return typeof crypto.randomUUID === 'function'
@@ -124,19 +111,15 @@ export function BookingFlow({
     setBusy(true);
     setFormError(null);
     try {
-      const r = await api<Created>(`/public/businesses/${encodeURIComponent(b.slug)}/bookings`, {
-        method: 'POST',
-        json: {
-          serviceId: service.id,
-          staffId,
-          startsAt,
-          name: details.name,
-          phone: details.phone,
-          email: details.email || null,
-          note: details.note || null,
-          consent: true,
-          idempotencyKey: idem.current,
-        },
+      const r = await bookingBackend(b).create(b, {
+        serviceId: service.id,
+        staffId,
+        startsAt,
+        name: details.name,
+        phone: details.phone,
+        email: details.email || null,
+        note: details.note || null,
+        idempotencyKey: idem.current,
       });
       setCreated(r);
       setStep('success');
@@ -215,9 +198,14 @@ export function BookingFlow({
           <span className="text-[13px] font-bold text-muted">{tb.stepOf(index + 1, order.length)}</span>
         </div>
       )}
-      <h2 ref={headingRef} tabIndex={-1} className="text-[1.25rem] font-extrabold outline-none">
+      <Heading
+        level={2}
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-[1.25rem] font-extrabold outline-none"
+      >
         {heading}
-      </h2>
+      </Heading>
       {formError && step !== 'details' && <FormError message={formError} />}
 
       {step === 'service' && (
@@ -376,7 +364,7 @@ export function BookingFlow({
               </p>
             )}
           </div>
-          <Button type="submit" size="lg" className="w-full">
+          <Button type="submit" size="lg" className="w-full" data-demo="details-next">
             {tb.next}
           </Button>
         </form>
@@ -414,7 +402,13 @@ export function BookingFlow({
             </dd>
           </dl>
           <p className="text-[13px] text-muted">{tb.payAtBusiness}</p>
-          <Button size="xl" className="w-full" loading={busy} onClick={() => void submit()}>
+          <Button
+            size="xl"
+            className="w-full"
+            loading={busy}
+            onClick={() => void submit()}
+            data-demo="confirm"
+          >
             {busy ? tb.confirming : tb.confirm}
           </Button>
         </div>
@@ -447,32 +441,26 @@ export function useWeekSlots(
     const ctrl = new AbortController();
     setDays(null);
     setError(null);
-    const qs = new URLSearchParams({
-      serviceId,
-      from: toIsoDate(start),
-      days: '7',
-      ...(staffId ? { staffId } : {}),
-    });
-    api<{ days: DaySlots[] }>(`/public/businesses/${encodeURIComponent(b.slug)}/availability?${qs}`, {
-      signal: ctrl.signal,
-    }).then(
-      (r) => {
-        setDays(r.days);
-        const first = r.days.find((d) => d.slots.length > 0);
-        setSelectedDay((cur) =>
-          cur && r.days.some((d) => d.date === cur && d.slots.length) ? cur : (first?.date ?? null),
-        );
-        // Nothing this week on first load: jump ahead once.
-        if (!first && page === 0 && !autoAdvanced.current) {
-          autoAdvanced.current = true;
-          setPage(1);
-        }
-      },
-      (err) => {
-        if ((err as Error).name !== 'AbortError')
-          setError(err instanceof ApiFailure ? err.message : tb.genericError);
-      },
-    );
+    bookingBackend(b)
+      .weekSlots(b, { serviceId, staffId, from: start, days: 7 }, ctrl.signal)
+      .then(
+        (rd) => {
+          setDays(rd);
+          const first = rd.find((d) => d.slots.length > 0);
+          setSelectedDay((cur) =>
+            cur && rd.some((d) => d.date === cur && d.slots.length) ? cur : (first?.date ?? null),
+          );
+          // Nothing this week on first load: jump ahead once.
+          if (!first && page === 0 && !autoAdvanced.current) {
+            autoAdvanced.current = true;
+            setPage(1);
+          }
+        },
+        (err) => {
+          if ((err as Error).name !== 'AbortError')
+            setError(err instanceof ApiFailure ? err.message : tb.genericError);
+        },
+      );
     return () => ctrl.abort();
   }, [page, serviceId, staffId, b.slug, refreshKey]);
 
@@ -551,7 +539,7 @@ function TimeStep({
       )}
       {days && anyThisWeek && slots.length > 0 && (
         <>
-          <h3 className="text-[15px] font-bold">
+          <Heading level={3} className="text-[15px] font-bold">
             {tb.chooseTime}
             {sel && (
               <span className="font-normal text-muted">
@@ -559,7 +547,7 @@ function TimeStep({
                 · {he.weekdays[weekdayOf(sel)]} {sel.day}.{sel.month}
               </span>
             )}
-          </h3>
+          </Heading>
           <TimeSlots
             label={tb.chooseTime}
             columns={4}
@@ -570,7 +558,7 @@ function TimeStep({
         </>
       )}
       <div className="pb-safe sticky bottom-0 -mx-5 border-t border-line bg-white px-5 pt-3">
-        <Button size="lg" className="w-full" disabled={!value} onClick={onNext}>
+        <Button size="lg" className="w-full" disabled={!value} onClick={onNext} data-demo="time-next">
           {value ? `${tb.next} · ${fmtTime(value, b.timezone)}` : tb.chooseTime}
         </Button>
       </div>
@@ -587,11 +575,15 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
     <div className="flex flex-col gap-5" role="status">
       <div className="flex items-center gap-3">
         <span className="flex size-12 items-center justify-center rounded-full bg-accent" aria-hidden>
-          <Check className="size-6 text-ink" strokeWidth={3} />
+          <Check className="size-6 text-on-accent" strokeWidth={3} />
         </span>
         <div>
           <p className="font-bold">
-            {created.confirmationEmail ? tb.successBody : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
+            {created.sandbox
+              ? 'כך ייראה אישור התור אצל הלקוחות שלכם.'
+              : created.confirmationEmail
+                ? tb.successBody
+                : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
           </p>
           <p className="text-[14px] text-muted">
             {tb.confirmationNumber}: <Ltr className="font-extrabold text-ink">{c.code}</Ltr>
@@ -609,40 +601,48 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           {b.address && ` · ${b.address}`}
         </p>
       </div>
-      <div>
-        <h3 className="mb-2 flex items-center gap-2 text-[15px] font-bold">
-          <CalendarPlus className="size-5" aria-hidden />
-          {tb.addToCalendar}
-        </h3>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <a
-            className={buttonClass('secondary', 'md')}
-            href={links.google}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Google
-          </a>
-          {created.manageToken && (
+      {created.sandbox && (
+        <p className="flex items-start gap-2 rounded-xl border border-dashed border-ink/25 p-3 text-[14px]">
+          <Info className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
+          זו הדגמה: לא נקבע תור, לא נשמרו פרטים ולא נשלחה הודעה.
+        </p>
+      )}
+      {!created.sandbox && (
+        <div>
+          <Heading level={3} className="mb-2 flex items-center gap-2 text-[15px] font-bold">
+            <CalendarPlus className="size-5" aria-hidden />
+            {tb.addToCalendar}
+          </Heading>
+          <div className="grid gap-2 @min-[40rem]:grid-cols-3">
             <a
               className={buttonClass('secondary', 'md')}
-              href={`/api/v1/public/manage/${encodeURIComponent(created.manageToken)}/ics`}
-              download
+              href={links.google}
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              <Download className="size-4" aria-hidden />
-              Apple / ICS
+              Google
             </a>
-          )}
-          <a
-            className={buttonClass('secondary', 'md')}
-            href={links.outlook}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Outlook
-          </a>
+            {created.manageToken && (
+              <a
+                className={buttonClass('secondary', 'md')}
+                href={`/api/v1/public/manage/${encodeURIComponent(created.manageToken)}/ics`}
+                download
+              >
+                <Download className="size-4" aria-hidden />
+                Apple / ICS
+              </a>
+            )}
+            <a
+              className={buttonClass('secondary', 'md')}
+              href={links.outlook}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Outlook
+            </a>
+          </div>
         </div>
-      </div>
+      )}
       {manageUrl && (
         <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
           <p className="flex items-center gap-2 text-[15px] font-bold">
@@ -670,7 +670,7 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           </div>
         </div>
       )}
-      <AdSlot placement="booking_confirmation" category={b.category} />
+      {!created.sandbox && <AdSlot placement="booking_confirmation" category={b.category} />}
     </div>
   );
 }

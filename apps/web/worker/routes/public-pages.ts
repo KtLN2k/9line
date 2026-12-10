@@ -1,3 +1,4 @@
+import { SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
 import { getPublishedBusiness } from '../lib/businesses';
@@ -16,7 +17,8 @@ publicPages.get('/b/:slug', (c) => renderBusinessShell(c.req.param('slug'), c));
 async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
   const [shell, business] = await Promise.all([
     c.env.ASSETS.fetch(new URL('/', c.req.url)),
-    getPublishedBusiness(c.env.DB, slug),
+    // The sample page ships with the app; it never touches the database.
+    slug === SAMPLE_SLUG ? SAMPLE_BUSINESS : getPublishedBusiness(c.env.DB, slug),
   ]);
   const origin = c.env.PUBLIC_ORIGIN;
 

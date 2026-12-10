@@ -125,10 +125,11 @@ function DayChip({
       type="button"
       aria-pressed={selected}
       disabled={!d.available}
+      data-demo="day"
       onClick={() => onSelect(d.key)}
       className={`press flex min-h-14 flex-col items-center justify-center rounded-[var(--radius-control)] border text-[13px] leading-tight transition-colors duration-[var(--duration-fast)] ${
         selected
-          ? 'pick-in border-accent bg-accent font-bold text-ink'
+          ? 'pick-in border-accent bg-accent font-bold text-on-accent'
           : d.available
             ? 'border-line bg-white hover:border-ink/40'
             : 'border-transparent bg-transparent text-muted/60'
@@ -137,7 +138,7 @@ function DayChip({
       <span className="font-bold">{d.weekday}</span>
       <span
         dir="ltr"
-        className={selected ? 'text-ink' : d.isToday ? 'font-bold text-accent-hover' : 'text-muted'}
+        className={selected ? 'text-on-accent' : d.isToday ? 'font-bold text-accent-ink' : 'text-muted'}
       >
         {d.date}
       </span>
@@ -160,7 +161,9 @@ export function TimeSlots({
   columns?: 3 | 4;
 }) {
   return (
-    <fieldset className={`grid gap-2 ${columns === 4 ? 'grid-cols-3 sm:grid-cols-4' : 'grid-cols-3'}`}>
+    <fieldset
+      className={`grid gap-2 ${columns === 4 ? 'grid-cols-3 @min-[40rem]:grid-cols-4' : 'grid-cols-3'}`}
+    >
       <legend className="sr-only">{label}</legend>
       {slots.map((s) => {
         const isSel = s.key === selected;
@@ -169,6 +172,7 @@ export function TimeSlots({
             key={s.key}
             type="button"
             aria-pressed={isSel}
+            data-demo="slot"
             onClick={() => onSelect(s.key)}
             className={`press min-h-11 rounded-[var(--radius-control)] border text-[15px] font-bold transition-colors duration-[var(--duration-fast)] ${
               isSel

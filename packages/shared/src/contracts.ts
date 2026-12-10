@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PageTheme } from './theme';
 
 /** Shared API contracts. The Worker validates its output against these in tests; the SPA parses with them. */
 
@@ -14,6 +15,13 @@ export const BUSINESS_CATEGORIES = [
 ] as const;
 export const BusinessCategory = z.enum(BUSINESS_CATEGORIES);
 export type BusinessCategory = z.infer<typeof BusinessCategory>;
+
+/**
+ * A media reference. `src` is set only for static assets bundled with the app (the sandbox demo
+ * page); otherwise the image is served from /api/v1/media/:id.
+ */
+export const MediaRef = z.object({ id: z.string(), alt: z.string(), src: z.string().optional() });
+export type MediaRef = z.infer<typeof MediaRef>;
 
 /** Durations and buffers are multiples of 5 minutes (booking reservation tick, ADR-0002). */
 export const RESERVATION_TICK_MINUTES = 5;
@@ -33,7 +41,7 @@ export const PublicService = z.object({
   /** True when price is "starting from". */
   priceIsFrom: z.boolean(),
   /** Optional photo, one of the business's own uploaded images. */
-  image: z.object({ id: z.string(), alt: z.string() }).nullable().default(null),
+  image: MediaRef.nullable().default(null),
 });
 export type PublicService = z.infer<typeof PublicService>;
 
@@ -61,12 +69,10 @@ export const PublicBusiness = z.object({
   publicEmail: z.string().nullable(),
   cancellationPolicy: z.string().nullable(),
   cancelWindowMinutes: z.number().int(),
-  logo: z.object({ id: z.string(), alt: z.string() }).nullable(),
-  cover: z.object({ id: z.string(), alt: z.string() }).nullable(),
+  logo: MediaRef.nullable(),
+  cover: MediaRef.nullable(),
   gallery: z.array(
-    z.object({
-      id: z.string(),
-      alt: z.string(),
+    MediaRef.extend({
       width: z.number().nullable(),
       height: z.number().nullable(),
     }),
@@ -78,6 +84,13 @@ export const PublicBusiness = z.object({
   bookingEnabled: z.boolean(),
   /** Draft page shown only to its own members. */
   isPreview: z.boolean().default(false),
+  /**
+   * Sandbox page (the 9line sample page and the landing-page phone demo): the whole booking flow
+   * runs in the browser, nothing is sent, stored or reserved.
+   */
+  sandbox: z.boolean().default(false),
+  /** Page look chosen by the owner: accent colour, font and logo style. */
+  theme: PageTheme.default({ accent: null, font: null, logoStyle: 'horizontal' }),
 });
 export type PublicBusiness = z.infer<typeof PublicBusiness>;
 
