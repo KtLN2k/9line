@@ -77,6 +77,7 @@ export function Landing() {
                     <Icon className="size-9 shrink-0 text-white" strokeWidth={1.75} aria-hidden />
                     <div>
                       <p className="text-[1.15rem] font-extrabold sm:text-[1.4rem]">{v.title}</p>
+                      {i === 0 && <p className="text-xs text-white/80">{t.values[3]?.title}</p>}
 
                     </div>
                   </li>
