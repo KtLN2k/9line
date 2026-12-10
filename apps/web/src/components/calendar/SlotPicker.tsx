@@ -82,7 +82,7 @@ export function DayStrip({
           <ChevronLeft className="icon-dir size-5" aria-hidden />
         </button>
       )}
-      <fieldset className="no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
+      <fieldset className="no-scrollbar relative flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
         <legend className="sr-only">{label}</legend>
         {days.map((d) => (
           <DayChip

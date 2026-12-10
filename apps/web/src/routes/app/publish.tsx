@@ -1,6 +1,6 @@
-import { normalizeSlug, validateSlug } from '@9line/shared';
+import { suggestSlug, validateSlug } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Check, Copy, Download, ExternalLink, MessageCircle } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, MessageCircle, Share2 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { QrCode, qrSvgString } from '../../components/QrCode';
 import { Button, buttonClass, Field, FormError, Ltr } from '../../components/ui';
@@ -27,6 +27,14 @@ export function ShareLink({ slug }: { slug: string }) {
       toast('לא הצלחנו להעתיק. סמנו את הקישור והעתיקו ידנית.', 'error');
     }
   }
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  async function share() {
+    try {
+      await navigator.share({ title: 'לקביעת תור', url });
+    } catch {
+      // Closed by the user: nothing to do.
+    }
+  }
   function downloadQr() {
     const blob = new Blob([qrSvgString(url)], { type: 'image/svg+xml' });
     const a = document.createElement('a');
@@ -47,6 +55,12 @@ export function ShareLink({ slug }: { slug: string }) {
             <Copy className="size-4" aria-hidden />
             {tp.copy}
           </Button>
+          {canShare && (
+            <Button variant="secondary" onClick={() => void share()}>
+              <Share2 className="size-4" aria-hidden />
+              שיתוף
+            </Button>
+          )}
           <a
             className={buttonClass('secondary')}
             href={`https://wa.me/?text=${encodeURIComponent(`לקביעת תור: ${url}`)}`}
@@ -76,8 +90,12 @@ export function ShareLink({ slug }: { slug: string }) {
 export function PublishPanel({ bundle, onPublished }: { bundle: BusinessBundle; onPublished: () => void }) {
   const b = bundle.business;
   const toast = useToast();
-  const initial = b.slug.startsWith('biz-') ? normalizeSlug(b.name).replace(/^-+|-+$/g, '') : b.slug;
-  const [slug, setSlug] = useState(initial);
+  // A new business gets a valid address suggested from its name (Hebrew is spelled in Latin).
+  const suggested = b.slug.startsWith('biz-') ? suggestSlug(b.name) : null;
+  const [slug, setSlug] = useState(suggested ?? b.slug);
+  // While the owner has not typed, a taken suggestion moves on to name-2, name-3 …
+  const [edited, setEdited] = useState(!suggested);
+  const [attempt, setAttempt] = useState(1);
   const [status, setStatus] = useState<{ ok: boolean; error?: string } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
@@ -93,13 +111,24 @@ export function PublishPanel({ bundle, onPublished }: { bundle: BusinessBundle; 
     const t = setTimeout(() => {
       api<{ ok: boolean; error?: string }>(bizPath(bundle, `/slug-check?slug=${encodeURIComponent(slug)}`), {
         signal: ctrl.signal,
-      }).then(setStatus, () => {});
+      }).then(
+        (r) => {
+          if (!r.ok && r.error === 'taken' && !edited && suggested && attempt < 9) {
+            const next = attempt + 1;
+            setAttempt(next);
+            setSlug(`${suggested.slice(0, 37)}-${next}`);
+            return;
+          }
+          setStatus(r);
+        },
+        () => {},
+      );
     }, 350);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [slug, bundle]);
+  }, [slug, bundle, edited, suggested, attempt]);
 
   async function publish(e: FormEvent) {
     e.preventDefault();
@@ -146,7 +175,10 @@ export function PublishPanel({ bundle, onPublished }: { bundle: BusinessBundle; 
               aria-describedby={describedBy}
               aria-invalid={invalid}
               value={slug}
-              onChange={(e) => setSlug(e.target.value.toLowerCase())}
+              onChange={(e) => {
+                setEdited(true);
+                setSlug(e.target.value.toLowerCase());
+              }}
               className="min-h-12 min-w-0 flex-1 px-3 text-[16px] outline-none"
               autoCapitalize="off"
               autoCorrect="off"

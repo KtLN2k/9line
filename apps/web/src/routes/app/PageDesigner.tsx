@@ -346,7 +346,7 @@ export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; on
               </PhoneMockup>
             ) : (
               <div className="w-full">
-                <ScaledPage address={`9line.co.il/b/${bundle.business.slug}`} height={600}>
+                <ScaledPage address={`${window.location.host}/b/${bundle.business.slug}`} height={600}>
                   <BusinessView business={preview} embedded headingOffset={2} />
                 </ScaledPage>
               </div>
@@ -1008,7 +1008,7 @@ function PhotosPanel({
               onFile={(f) =>
                 void choose(f, galleryCrop, {
                   kind: 'gallery',
-                  alt: `עבודה של ${bundle.business.name}`,
+                  alt: `עבודה של ${bundle.business.name} · תמונה ${all.length + 1}`,
                   shown: '0',
                 })
               }

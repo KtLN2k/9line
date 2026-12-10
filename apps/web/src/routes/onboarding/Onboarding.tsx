@@ -1,7 +1,7 @@
 import { BusinessDetailsInput, fieldErrors } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Check, MailWarning } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
   Button,
@@ -27,9 +27,22 @@ const t = he.onboarding;
 const STEPS = t.steps;
 
 function Stepper({ current, done, onPick }: { current: number; done: number; onPick: (n: number) => void }) {
+  const list = useRef<HTMLOListElement>(null);
+  // On a phone not every step fits: keep the current one in view (inside the list only, so the
+  // page itself never scrolls sideways).
+  useEffect(() => {
+    const ol = list.current;
+    const li = ol?.children[current - 1] as HTMLElement | undefined;
+    if (!ol || !li || ol.scrollWidth <= ol.clientWidth) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ol.scrollTo({
+      left: li.offsetLeft - (ol.clientWidth - li.offsetWidth) / 2,
+      behavior: reduce ? 'auto' : 'smooth',
+    });
+  }, [current]);
   return (
     <nav aria-label="שלבי ההקמה">
-      <ol className="no-scrollbar flex gap-1 overflow-x-auto sm:gap-2">
+      <ol ref={list} className="no-scrollbar relative flex gap-1 overflow-x-auto sm:gap-2">
         {STEPS.map((label, i) => {
           const n = i + 1;
           const reachable = n <= done + 1;
@@ -66,7 +79,14 @@ function Stepper({ current, done, onPick }: { current: number; done: number; onP
 
 /** Step 1 when there is no business yet: creates it. */
 function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
-  const [v, setV] = useState({ name: '', category: 'barber', city: '', phone: '', whatsapp: '' });
+  const [v, setV] = useState({
+    name: '',
+    category: 'barber',
+    address: '',
+    city: '',
+    phone: '',
+    whatsapp: '',
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -119,6 +139,19 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
                 </option>
               ))}
             </Select>
+          )}
+        </Field>
+        <Field label="כתובת (רחוב ומספר)" optional error={errors.address}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              autoComplete="street-address"
+              maxLength={160}
+              value={v.address}
+              onChange={(e) => setV({ ...v, address: e.target.value })}
+            />
           )}
         </Field>
         <Field label={tb.city} optional error={errors.city}>

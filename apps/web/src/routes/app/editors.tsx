@@ -364,7 +364,7 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
               kind="gallery"
               label="הוספת תמונה לגלריה"
               onDone={onChanged}
-              defaultAlt={`עבודה של ${b.name}`}
+              defaultAlt={`עבודה של ${b.name} · תמונה ${gallery.length + 1}`}
             />
           </div>
         )}
@@ -923,15 +923,18 @@ export function HoursEditor({
             </div>
             <div className="flex flex-1 flex-col gap-2">
               {ranges.map((r, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: ranges have no identity
-                <div key={i} className="flex flex-wrap items-center gap-2">
+                <div
+                  // biome-ignore lint/suspicious/noArrayIndexKey: ranges have no identity
+                  key={i}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap"
+                >
                   <label
                     className="sr-only"
                     htmlFor={`h-${d}-${i}-s`}
                   >{`${he.weekdays[d]} ${ta.from}`}</label>
                   <TimeSelect
                     id={`h-${d}-${i}-s`}
-                    className="w-28"
+                    className="w-full sm:w-28"
                     value={r.start}
                     onChange={(val) =>
                       update(d, (rs) => rs.map((x, j) => (j === i ? { ...x, start: val } : x)))
@@ -941,7 +944,7 @@ export function HoursEditor({
                   <label className="sr-only" htmlFor={`h-${d}-${i}-e`}>{`${he.weekdays[d]} ${ta.to}`}</label>
                   <TimeSelect
                     id={`h-${d}-${i}-e`}
-                    className="w-28"
+                    className="w-full sm:w-28"
                     allowEndOfDay
                     value={r.end}
                     onChange={(val) =>
@@ -967,6 +970,7 @@ export function HoursEditor({
                   }
                 >
                   + הפסקה / {ta.addRange}
+                  <span className="sr-only"> ({he.weekdays[d]})</span>
                 </button>
               )}
             </div>

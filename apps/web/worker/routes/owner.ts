@@ -1210,7 +1210,8 @@ owner.patch('/:businessId/customers/:customerId/notes', async (c) => {
 owner.get('/:businessId/notifications', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT n.id, n.type, n.title, n.booking_id AS bookingId, n.read_at AS readAt, n.created_at AS createdAt,
-            b.starts_at AS startsAt, b.service_name AS serviceName, cu.name AS customerName
+            COALESCE(CASE WHEN json_valid(n.body) THEN json_extract(n.body, '$.startsAt') END, b.starts_at) AS startsAt,
+            b.service_name AS serviceName, cu.name AS customerName
        FROM notifications n
        LEFT JOIN bookings b ON b.id = n.booking_id
        LEFT JOIN customers cu ON cu.id = b.customer_id
