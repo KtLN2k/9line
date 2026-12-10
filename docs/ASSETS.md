@@ -10,5 +10,4 @@ Every image, font and icon set shipped by 9line, with its source and licence.
 | Product mockups on the landing page | Original React components, illustrative data labeled "המחשה" | Own work |
 
 ## Hero photo
-None yet. Add a row here (photographer, source URL, licence, date obtained) before setting `HERO_PHOTO`
-in `apps/web/src/content/hero.ts`.
+Original AI-generated editorial barber photograph, created for 9line on 2026-12-10. No third-party stock source. Optimized WebP (1200×751, 56 KB), `apps/web/public/images/hero/barber.webp`. Configured in `apps/web/src/content/hero.ts`.
