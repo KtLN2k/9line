@@ -604,3 +604,30 @@ dialog.nav-drawer[data-closing]::backdrop {
     transform: translateX(-14px);
   }
 }
+
+/* ── Auth screens ─────────────────────────────────────────────────────────── */
+/* On a phone the column is the whole screen: keep it clear of the notch and the home indicator. */
+.auth-column {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-inline-start: max(1.25rem, env(safe-area-inset-right));
+  padding-inline-end: max(1.25rem, env(safe-area-inset-left));
+}
+@media (min-width: 40rem) {
+  .auth-column {
+    padding-inline: 2.5rem;
+  }
+}
+/* A focused field slides above the on-screen keyboard with room for its label. */
+.auth-column input {
+  scroll-margin-block: 7rem;
+}
+.auth-enter {
+  animation: auth-enter var(--duration-step) var(--ease-out) both;
+}
+@keyframes auth-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

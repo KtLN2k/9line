@@ -55,14 +55,18 @@ test.describe('landing', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'MILA סטודיו לציפורניים' })).toBeVisible();
   });
 
-  test('register opens a working form and shows no unconfigured auth providers', async ({ page }) => {
+  test('register opens a working form and shows unconfigured auth providers as off', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('main').getByRole('link', { name: 'פתיחת עסק בחינם' }).first().click();
     await expect(page).toHaveURL(/\/register$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'העסק שלך מתחיל כאן.' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'יצירת חשבון' })).toBeEnabled();
-    // Google/Apple appear only when their credentials are configured on the server.
+    // No Google/Apple credentials in this environment: both stay visibly off, never a working link.
     await expect(page.getByRole('link', { name: /Google|Apple/ })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Google|Apple/ })).toHaveCount(0);
+    for (const name of [/Google/, /Apple/]) await expect(page.getByRole('button', { name })).toBeDisabled();
+    await expect(
+      page.getByText('ההתחברות עם Google ועם Apple עדיין לא פעילה כאן.', { exact: false }),
+    ).toBeVisible();
   });
 
   test('footer legal pages show the draft notice', async ({ page }) => {
