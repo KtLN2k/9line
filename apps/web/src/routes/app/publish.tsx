@@ -44,44 +44,47 @@ export function ShareLink({ slug }: { slug: string }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <p className="text-[14px] font-bold">{tp.share}</p>
-        <div className="flex min-h-12 items-center gap-2 rounded-[var(--radius-control)] border border-line bg-paper px-3">
-          <Ltr className="min-w-0 flex-1 truncate text-[15px] font-medium">{url}</Ltr>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="dark" onClick={() => void copy()}>
-            <Copy className="size-4" aria-hidden />
-            {tp.copy}
-          </Button>
-          {canShare && (
-            <Button variant="secondary" onClick={() => void share()}>
-              <Share2 className="size-4" aria-hidden />
-              שיתוף
+    // Laid out by its own width: it sits in wide pages and in the narrow overview column alike.
+    <div className="@container">
+      <div className="flex flex-col gap-4 @md:flex-row @md:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <p className="text-[14px] font-bold">{tp.share}</p>
+          <div className="flex min-h-12 items-center gap-2 rounded-[var(--radius-control)] border border-line bg-paper px-3">
+            <Ltr className="min-w-0 flex-1 truncate text-[15px] font-medium">{url}</Ltr>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="dark" onClick={() => void copy()}>
+              <Copy className="size-4" aria-hidden />
+              {tp.copy}
             </Button>
-          )}
-          <a
-            className={buttonClass('secondary')}
-            href={`https://wa.me/?text=${encodeURIComponent(`לקביעת תור: ${url}`)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <MessageCircle className="size-4" aria-hidden />
-            {tp.whatsapp}
-          </a>
-          <a className={buttonClass('ghost')} href={`/b/${slug}`} target="_blank" rel="noopener">
-            <ExternalLink className="size-4" aria-hidden />
-            {he.app.overview.viewPage}
-          </a>
+            {canShare && (
+              <Button variant="secondary" onClick={() => void share()}>
+                <Share2 className="size-4" aria-hidden />
+                שיתוף
+              </Button>
+            )}
+            <a
+              className={buttonClass('secondary')}
+              href={`https://wa.me/?text=${encodeURIComponent(`לקביעת תור: ${url}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <MessageCircle className="size-4" aria-hidden />
+              {tp.whatsapp}
+            </a>
+            <a className={buttonClass('ghost')} href={`/b/${slug}`} target="_blank" rel="noopener">
+              <ExternalLink className="size-4" aria-hidden />
+              {he.app.overview.viewPage}
+            </a>
+          </div>
         </div>
-      </div>
-      <div className="flex flex-col items-center gap-2 rounded-xl border border-line p-3">
-        <QrCode value={url} size={144} title={`${tp.qr}: ${url}`} />
-        <Button variant="ghost" size="sm" onClick={downloadQr}>
-          <Download className="size-4" aria-hidden />
-          {tp.qr}
-        </Button>
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-line p-3">
+          <QrCode value={url} size={144} title={`${tp.qr}: ${url}`} />
+          <Button variant="ghost" size="sm" onClick={downloadQr}>
+            <Download className="size-4" aria-hidden />
+            {tp.qr}
+          </Button>
+        </div>
       </div>
     </div>
   );
