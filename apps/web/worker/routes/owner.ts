@@ -606,8 +606,13 @@ owner.post('/:businessId/media', async (c) => {
   await rateLimit(c, 'media-upload', { limit: 60, windowSeconds: 3600, key: user.id });
   const kind = MediaKind.safeParse(c.req.query('kind'));
   const alt = (c.req.query('alt') ?? '').trim().slice(0, 160);
-  const width = Number(c.req.query('w') ?? 0) || null;
-  const height = Number(c.req.query('h') ?? 0) || null;
+  // Display hints only (they set the <img> size attributes); anything odd is dropped.
+  const dim = (v: string | undefined) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n > 0 && n <= 20_000 ? n : null;
+  };
+  const width = dim(c.req.query('w'));
+  const height = dim(c.req.query('h'));
   if (!kind.success || !alt) throw new ApiError('VALIDATION_FAILED', undefined, { alt: 'required' });
   const len = Number(c.req.header('content-length') ?? 0);
   if (len > MAX_MEDIA_BYTES) throw new ApiError('VALIDATION_FAILED', undefined, { file: 'too_large' });

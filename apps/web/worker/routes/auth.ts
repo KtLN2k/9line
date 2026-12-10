@@ -7,6 +7,7 @@ import { hashPassword, newId, randomToken, sha256, verifyPassword } from '../lib
 import { emailConfigured, sendEmail } from '../lib/email';
 import { resetEmail, verifyEmail } from '../lib/email-templates';
 import { ApiError } from '../lib/errors';
+import { revokeGoogleToken } from '../lib/google-calendar';
 import { body, defer, isLocalEnv } from '../lib/http';
 import { processOutbox } from '../lib/notify';
 import {
@@ -18,6 +19,7 @@ import {
   startAuthorization,
 } from '../lib/oauth';
 import { rateLimit } from '../lib/ratelimit';
+import { open } from '../lib/secretbox';
 import { createSession, destroySession, requireUser } from '../lib/session';
 import type { AppEnv, SessionUser } from '../lib/types';
 
@@ -270,6 +272,19 @@ auth.post('/account/delete', async (c) => {
   )
     .bind(user.id)
     .all<{ business_id: string }>();
+  // Their Google Calendar grants go with them: read the tokens before the rows are deleted.
+  const grants: string[] = [];
+  for (const r of results) {
+    const conn = await c.env.DB.prepare(
+      `SELECT id, refresh_token_enc FROM calendar_connections WHERE business_id = ?1 AND provider = 'google' AND refresh_token_enc IS NOT NULL`,
+    )
+      .bind(r.business_id)
+      .all<{ id: string; refresh_token_enc: string }>();
+    for (const cn of conn.results) {
+      const token = await open(c.env, cn.refresh_token_enc, `${cn.id}:refresh`).catch(() => null);
+      if (token) grants.push(token);
+    }
+  }
   await c.env.DB.batch([
     ...results.map((r) => c.env.DB.prepare('DELETE FROM businesses WHERE id = ?1').bind(r.business_id)),
     auditStmt(c.env.DB, 'user.delete', {
@@ -280,6 +295,7 @@ auth.post('/account/delete', async (c) => {
     c.env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(user.id),
   ]);
   await destroySession(c);
+  for (const token of grants) defer(c, revokeGoogleToken(token));
   return c.json({ ok: true });
 });
 

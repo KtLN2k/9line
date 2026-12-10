@@ -486,6 +486,20 @@ describe('Google Calendar sync', () => {
     expect(new Set(fake.live().map((e) => e.id)).size).toBe(4);
   });
 
+  it('deleting the account revokes its Google grant too', async () => {
+    const biz = await setupBusiness('gcal-account-delete');
+    biz.client.env = SECRETS;
+    await (await connect(biz.client, biz.businessId, fake)).back();
+    const res = await biz.client.post('/api/v1/auth/account/delete', { confirmEmail: biz.email });
+    expect(res.status).toBe(200);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(fake.revoked).toEqual(['1//refresh-secret']);
+    const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM calendar_connections WHERE business_id = ?1')
+      .bind(biz.businessId)
+      .first<{ n: number }>();
+    expect(left?.n).toBe(0);
+  });
+
   it('refreshes expired tokens, reports a revoked grant, reconnects and disconnects', async () => {
     const biz = await setupBusiness('gcal-refresh');
     biz.client.env = SECRETS;
