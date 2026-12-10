@@ -469,13 +469,27 @@
   gap: 1.5rem;
   padding-top: 2rem;
 }
-/* The live phone scales its content; give contact actions a full tap area at that scale. */
-.landing [data-business-page] .business-intro :is(a, button) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 72px;
-  min-height: 72px;
+/* The miniature booking demo opens on services. The full business page and editor include contact details. */
+.landing [data-business-page] .business-intro {
+  display: none;
+}
+.landing [data-business-page] .business-hero {
+  min-height: 12rem;
+  padding: 1.5rem 1rem;
+}
+.landing .calendar-preview-nav {
+  background: #102e3a;
+  color: white;
+}
+:where(.landing .calendar-preview-nav) span {
+  color: #deeeee;
+}
+.landing .calendar-preview-nav .bg-accent-soft {
+  background: #1c6267;
+  color: white;
+}
+.landing .calendar-preview-nav img {
+  filter: brightness(0) invert(1);
 }
 @container (min-width: 48rem) {
   .business-story:has(> :nth-child(2)) {

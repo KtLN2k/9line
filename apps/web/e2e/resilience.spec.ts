@@ -74,6 +74,7 @@ test.describe('customer booking under bad conditions', () => {
     const { ctx, p } = await customer(page);
     await p.goto(`/b/${slug}`);
     const card = p.locator('#booking');
+    await card.locator('[data-demo="day"]').nth(1).click();
     await card
       .locator('fieldset button[aria-pressed]')
       .filter({ hasText: /^\d\d:\d\d$/ })
