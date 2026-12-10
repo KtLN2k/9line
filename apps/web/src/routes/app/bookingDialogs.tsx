@@ -1,6 +1,6 @@
-import { formatPrice, hhmmToMinutes, parseIsoDate, wallTimeToUtc } from '@9line/shared';
+import { formatDuration, formatPrice, hhmmToMinutes, parseIsoDate, wallTimeToUtc } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarClock, Phone } from 'lucide-react';
+import { CalendarClock } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { TimeSlots } from '../../components/calendar/SlotPicker';
@@ -22,9 +22,10 @@ import { api } from '../../lib/api';
 import { fmtLongDate, fmtPhone, fmtTime, isoOf } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
+import { useIsNarrow } from '../../lib/useNarrow';
 import { type BusinessBundle, bizPath } from './BusinessContext';
 import type { OwnerService } from './editors';
-import { describeFailure, TimeSelect, Toggle } from './kit';
+import { ContactButtons, describeFailure, TimeSelect, Toggle } from './kit';
 
 const td = he.app.bookingDetail;
 
@@ -46,6 +47,7 @@ interface BookingDetail {
   serviceName: string;
   priceAgorot: number;
   durationMinutes: number;
+  staffId: string | null;
   customerNote: string | null;
   customerId: string;
   customerName: string;
@@ -121,6 +123,7 @@ export function BookingDetailDialog({
   onChanged: () => void;
 }) {
   const toast = useToast();
+  const narrow = useIsNarrow();
   const tz = bundle.business.timezone;
   const { data, loading, error, reload } = useLoad(
     (signal) =>
@@ -146,6 +149,8 @@ export function BookingDetailDialog({
   }, [bookingId]);
 
   const b = data?.booking;
+  const staffName =
+    bundle.staff.length > 1 ? bundle.staff.find((s) => s.id === b?.staffId)?.displayName : undefined;
   async function setStatus(status: 'completed' | 'no_show' | 'canceled') {
     if (!b) return;
     setBusy(true);
@@ -239,7 +244,13 @@ export function BookingDetailDialog({
     ) : undefined;
 
   return (
-    <Dialog open={!!bookingId} onClose={onClose} title={td.title} variant="drawer" footer={footer}>
+    <Dialog
+      open={!!bookingId}
+      onClose={onClose}
+      title={td.title}
+      variant={narrow ? 'sheet' : 'drawer'}
+      footer={footer}
+    >
       {loading && !b && <Skeleton className="h-48 w-full rounded-xl" />}
       {error && <ErrorState message={error.message} onRetry={reload} />}
       {b && (
@@ -257,8 +268,12 @@ export function BookingDetailDialog({
               {fmtLongDate(b.startsAt, tz)} ·{' '}
               <Ltr>{`${fmtTime(b.startsAt, tz)}–${fmtTime(b.endsAt, tz)}`}</Ltr>
             </p>
-            <p className="text-[15px] text-muted">{formatPrice(b.priceAgorot)}</p>
+            <p className="text-[15px] text-muted">
+              {formatDuration(b.durationMinutes)} · {formatPrice(b.priceAgorot)}
+              {staffName && ` · ${staffName}`}
+            </p>
           </div>
+          <ContactButtons phone={b.customerPhone} />
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-paper p-3 text-[15px]">
             <dt className="text-muted">{td.customer}</dt>
             <dd className="font-bold">
@@ -273,13 +288,7 @@ export function BookingDetailDialog({
               <>
                 <dt className="text-muted">{td.phone}</dt>
                 <dd>
-                  <a
-                    href={`tel:${b.customerPhone}`}
-                    className="inline-flex items-center gap-1 font-bold underline-offset-4 hover:underline"
-                  >
-                    <Phone className="size-4" aria-hidden />
-                    <Ltr>{fmtPhone(b.customerPhone)}</Ltr>
-                  </a>
+                  <Ltr className="font-bold">{fmtPhone(b.customerPhone)}</Ltr>
                 </dd>
               </>
             )}

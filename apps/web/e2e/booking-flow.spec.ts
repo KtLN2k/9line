@@ -24,20 +24,7 @@ test.describe('end-to-end: owner sets up, customer books, owner sees it', () => 
     await page.getByLabel('שם העסק').fill('המספרה של דנה');
     await page.getByLabel('טלפון העסק').fill('050-1234567');
     await page.getByRole('button', { name: 'שמירה והמשך' }).click();
-    // 2. Branding (optional)
-    await expect(page.getByRole('heading', { level: 1, name: 'איך העמוד שלכם ייראה?' })).toBeVisible();
-    await page.getByRole('button', { name: /דילוג/ }).click();
-    // 3. Services
-    await expect(page.getByRole('heading', { level: 1, name: 'אילו שירותים אתם נותנים?' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'שמירה והמשך' })).toBeDisabled();
-    await page.getByRole('button', { name: 'שירות חדש' }).first().click();
-    const dialog = page.getByRole('dialog', { name: 'שירות חדש' });
-    await dialog.getByLabel('שם השירות').fill('תספורת גברים');
-    await dialog.getByLabel('מחיר (₪)').fill('80');
-    await dialog.getByRole('button', { name: 'שמירה', exact: true }).click();
-    await expect(page.getByText('תספורת גברים')).toBeVisible();
-    await page.getByRole('button', { name: 'שמירה והמשך' }).click();
-    // 4. Hours: open every day so the test does not depend on the weekday it runs on.
+    // 2. Hours: open every day so the test does not depend on the weekday it runs on.
     await expect(page.getByRole('heading', { level: 1, name: 'מתי אפשר לקבוע תור?' })).toBeVisible();
     for (const day of ['שישי', 'שבת']) {
       const sw = page.getByRole('switch', { name: new RegExp(day) });
@@ -48,6 +35,19 @@ test.describe('end-to-end: owner sets up, customer books, owner sees it', () => 
       await page.locator(`#h-${d}-0-e`).selectOption('24:00');
     }
     await page.getByRole('button', { name: 'שמירה והמשך' }).click();
+    // 3. Services
+    await expect(page.getByRole('heading', { level: 1, name: 'אילו שירותים אתם נותנים?' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'שמירה והמשך' })).toBeDisabled();
+    await page.getByRole('button', { name: 'שירות חדש' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'שירות חדש' });
+    await dialog.getByLabel('שם השירות').fill('תספורת גברים');
+    await dialog.getByLabel('מחיר (₪)').fill('80');
+    await dialog.getByRole('button', { name: 'שמירה', exact: true }).click();
+    await expect(page.getByText('תספורת גברים')).toBeVisible();
+    await page.getByRole('button', { name: 'שמירה והמשך' }).click();
+    // 4. Branding (optional)
+    await expect(page.getByRole('heading', { level: 1, name: 'איך העמוד שלכם ייראה?' })).toBeVisible();
+    await page.getByRole('button', { name: /דילוג/ }).click();
     // 5. Publish
     await expect(page.getByRole('heading', { level: 1, name: 'כמעט מוכן' })).toBeVisible();
     const slug = `ui-${Date.now().toString(36)}`;

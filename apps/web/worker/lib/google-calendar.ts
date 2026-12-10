@@ -1,4 +1,5 @@
 import { b64url, newId, randomToken, sha256 } from './crypto';
+import { inboxAlertStmt } from './inbox';
 import { encryptionConfigured, open, seal } from './secretbox';
 import type { AppEnv } from './types';
 
@@ -426,11 +427,28 @@ async function markConnection(
   id: string,
   reason: 'reauth_required' | 'calendar_unavailable',
 ): Promise<SyncOutcome> {
-  await env.DB.prepare(
-    `UPDATE calendar_connections SET status = 'error', last_error = ?2, updated_at = ?3 WHERE id = ?1 AND status != 'revoked'`,
+  const now = Date.now();
+  // Only the switch from working to broken tells the owner; later failures add nothing.
+  const wasActive = await env.DB.prepare(
+    `UPDATE calendar_connections SET status = 'error', last_error = ?2, updated_at = ?3 WHERE id = ?1 AND status = 'active'
+     RETURNING business_id`,
   )
-    .bind(id, reason, Date.now())
-    .run();
+    .bind(id, reason, now)
+    .first<{ business_id: string }>();
+  if (wasActive) {
+    await inboxAlertStmt(
+      env.DB,
+      wasActive.business_id,
+      reason === 'reauth_required' ? 'calendar_reconnect' : 'calendar_sync_failed',
+      now,
+    ).run();
+  } else {
+    await env.DB.prepare(
+      `UPDATE calendar_connections SET status = 'error', last_error = ?2, updated_at = ?3 WHERE id = ?1 AND status != 'revoked'`,
+    )
+      .bind(id, reason, now)
+      .run();
+  }
   // Nothing can sync until the owner reconnects or picks another calendar; stop the queue for it.
   return reason;
 }

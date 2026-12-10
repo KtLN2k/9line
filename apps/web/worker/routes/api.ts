@@ -64,6 +64,28 @@ api.get('/media/:id', async (c) => {
   });
 });
 
+/** Staff photos (optional). The URL carries the photo's version, so a new photo is a new URL. */
+api.get('/staff-photo/:staffId', async (c) => {
+  const row = await c.env.DB.prepare(
+    `SELECT p.mime_type, p.bytes FROM staff_photos p
+       JOIN staff s ON s.id = p.staff_id AND s.archived_at IS NULL
+       JOIN businesses b ON b.id = p.business_id
+      WHERE p.staff_id = ?1 AND b.status != 'closed'`,
+  )
+    .bind(c.req.param('staffId'))
+    .first<{ mime_type: string; bytes: ArrayBuffer | number[] }>();
+  if (!row) return errorResponse(c, 'NOT_FOUND');
+  const bytes = row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : new Uint8Array(row.bytes);
+  return new Response(bytes, {
+    headers: {
+      'content-type': row.mime_type,
+      'cache-control': c.req.query('v') ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'",
+    },
+  });
+});
+
 api.route('/auth', auth);
 api.route('/biz', owner);
 api.route('/public', publicApi);

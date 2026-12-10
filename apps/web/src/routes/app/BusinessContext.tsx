@@ -50,7 +50,7 @@ export interface BusinessBundle {
     emailRescheduled: boolean;
     reminderHours: number;
   };
-  staff: { id: string; displayName: string; isActive: boolean }[];
+  staff: { id: string; displayName: string; isActive: boolean; photoVersion: number | null }[];
 }
 
 interface Ctx {

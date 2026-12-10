@@ -1,5 +1,7 @@
 import { he } from '@9line/shared/i18n';
+import { MessageCircle, Phone } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { buttonClass } from '../../components/ui';
 import { ApiFailure } from '../../lib/api';
 
 export function PageHeader({
@@ -177,5 +179,36 @@ export function TimeSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+/** Call and WhatsApp for a customer's E.164 number (owner screens only). */
+export function ContactButtons({
+  phone,
+  size = 'md',
+  variant = 'secondary',
+}: {
+  phone: string | null | undefined;
+  size?: 'sm' | 'md';
+  variant?: 'secondary' | 'inverse';
+}) {
+  if (!phone) return null;
+  const digits = phone.replace(/[^\d]/g, '');
+  return (
+    <div className="flex flex-wrap gap-2">
+      <a href={`tel:${phone}`} className={buttonClass(variant, size)}>
+        <Phone className="size-4" aria-hidden />
+        {he.app.contact.call}
+      </a>
+      <a
+        href={`https://wa.me/${digits}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={buttonClass(variant, size)}
+      >
+        <MessageCircle className="size-4" aria-hidden />
+        {he.app.contact.whatsapp}
+      </a>
+    </div>
   );
 }

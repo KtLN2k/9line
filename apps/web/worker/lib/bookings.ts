@@ -2,6 +2,7 @@ import {
   addDays,
   availableStarts,
   type ExceptionRange,
+  freeMinutes,
   type HoursRange,
   type LocalDate,
   occupiedTicks,
@@ -12,7 +13,7 @@ import {
 import { he } from '@9line/shared/i18n';
 import { auditStmt } from './audit';
 import { calendarSyncStmt } from './calendar-sync';
-import { newId, randomToken, sha256 } from './crypto';
+import { newId, sha256 } from './crypto';
 import { ApiError } from './errors';
 
 /** Everything the engine needs about a business. */
@@ -205,6 +206,38 @@ export async function computeSlots(
   return out;
 }
 
+/**
+ * Unbooked opening-hours minutes left today, summed over the active staff (bookings, buffers and
+ * blocked time are subtracted). `staff` is how many people those minutes are spread across.
+ */
+export async function freeTimeOnDate(
+  db: D1Database,
+  business: Pick<BookingBusiness, 'id' | 'timezone'>,
+  date: LocalDate,
+  now: number,
+): Promise<{ minutes: number; staff: number }> {
+  const { results } = await db
+    .prepare('SELECT id FROM staff WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL')
+    .bind(business.id)
+    .all<{ id: string }>();
+  const ids = results.map((r) => r.id);
+  if (ids.length === 0) return { minutes: 0, staff: 0 };
+  const fromMs = startOfLocalDayUtc(date, business.timezone);
+  const toMs = startOfLocalDayUtc(addDays(date, 1), business.timezone);
+  const res = await loadResources(db, business.id, ids, fromMs, toMs, null);
+  let minutes = 0;
+  for (const id of ids)
+    minutes += freeMinutes({
+      timeZone: business.timezone,
+      date,
+      now,
+      hours: res.hours.get(id) ?? res.businessHours,
+      exceptions: res.exceptions.filter((e) => e.staffId === null || e.staffId === id).map((e) => e.range),
+      busyTicks: res.ticks.get(id) ?? new Set(),
+    });
+  return { minutes, staff: ids.length };
+}
+
 function isConstraint(err: unknown, needle: string): boolean {
   const msg = String((err as Error)?.message ?? err);
   return msg.includes('UNIQUE constraint failed') && msg.includes(needle);
@@ -278,7 +311,8 @@ export interface CreateBookingArgs {
   note: string | null;
   idempotencyKey: string | null;
   actorUserId: string | null;
-  withManageToken: boolean;
+  /** From issueManageToken: stored as a hash; the token itself goes back to the caller once. */
+  manageToken: { id: string; token: string } | null;
 }
 
 /**
@@ -304,7 +338,7 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
     a.service.buffer_before_minutes,
     a.service.buffer_after_minutes,
   );
-  const manageToken = a.withManageToken ? randomToken() : null;
+  const manageToken = a.manageToken?.token ?? null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = confirmationCode();
@@ -341,13 +375,20 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
       }),
       ...notificationStmts(db, a.business.id, id, 'booking_created', a.startsAt, now),
     ];
-    if (manageToken) {
+    if (a.manageToken) {
       stmts.push(
         db
           .prepare(
             `INSERT INTO booking_tokens (id, business_id, booking_id, token_hash, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
           )
-          .bind(newId(), a.business.id, id, await sha256(manageToken), endsAt + 30 * 86_400_000, now),
+          .bind(
+            a.manageToken.id,
+            a.business.id,
+            id,
+            await sha256(a.manageToken.token),
+            endsAt + 30 * 86_400_000,
+            now,
+          ),
       );
     }
     if (a.actorUserId) {

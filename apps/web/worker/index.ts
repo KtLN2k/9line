@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { ApiError, errorResponse } from './lib/errors';
+import { queueUpcomingAlerts } from './lib/inbox';
 import { log } from './lib/log';
 import { processOutbox } from './lib/notify';
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './lib/security';
@@ -42,10 +43,24 @@ app.route('/', publicPages);
 // Anything else routed to the Worker falls through to static assets / SPA.
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 
+/** Scheduled work, with a heartbeat row so the platform admin can see it runs (and when it failed). */
+export async function runScheduled(env: Env): Promise<void> {
+  const now = Date.now();
+  const results = await Promise.allSettled([processOutbox(env, 50), queueUpcomingAlerts(env.DB, now)]);
+  const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  if (failure) log('error', 'cron_failed', { error: String(failure.reason).slice(0, 200) });
+  await env.DB.prepare(
+    `INSERT INTO system_heartbeats (name, last_run_at, last_ok_at, last_error, runs) VALUES ('cron', ?1, ?2, ?3, 1)
+     ON CONFLICT (name) DO UPDATE SET last_run_at = ?1, last_ok_at = COALESCE(?2, last_ok_at), last_error = ?3, runs = runs + 1`,
+  )
+    .bind(now, failure ? null : now, failure ? String(failure.reason).slice(0, 200) : null)
+    .run();
+}
+
 export default {
   fetch: app.fetch,
-  /** Due notifications (e.g. reminders). Needs a cron trigger in wrangler config to run on a schedule. */
+  /** Due notifications (e.g. reminders) and "starting soon" inbox items. Runs on the cron trigger in wrangler config. */
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil(processOutbox(env, 50));
+    ctx.waitUntil(runScheduled(env));
   },
 } satisfies ExportedHandler<Env>;

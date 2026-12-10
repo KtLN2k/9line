@@ -6,23 +6,25 @@ import {
   Ellipsis,
   ExternalLink,
   FileText,
-  LayoutGrid,
+  House,
   ListChecks,
   LogOut,
   type LucideIcon,
   Plug,
   Scissors,
   Settings,
+  Store,
   Users,
   UsersRound,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Dialog, ErrorState, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { FullPageSpinner } from '../RequireAuth';
 import { BusinessProvider, useBusinessLoader } from './BusinessContext';
+import { MY_BUSINESS_PATHS } from './MyBusiness';
 
 export interface AppNavItem {
   to: string;
@@ -32,7 +34,7 @@ export interface AppNavItem {
 
 const n = he.app.nav;
 export const APP_NAV: AppNavItem[] = [
-  { to: '/app', label: n.overview, Icon: LayoutGrid },
+  { to: '/app', label: n.overview, Icon: House },
   { to: '/app/calendar', label: n.calendar, Icon: CalendarDays },
   { to: '/app/bookings', label: n.bookings, Icon: ListChecks },
   { to: '/app/customers', label: n.customers, Icon: Users },
@@ -44,9 +46,18 @@ export const APP_NAV: AppNavItem[] = [
   { to: '/app/integrations', label: n.integrations, Icon: Plug },
   { to: '/app/settings', label: n.settings, Icon: Settings },
 ];
-/** Mobile bottom bar: 4 primary destinations + "more". */
-const PRIMARY_MOBILE = APP_NAV.slice(0, 4);
-const MORE_MOBILE = APP_NAV.slice(4);
+/**
+ * Mobile bottom bar: home, calendar, customers, "my business" (a hub for page, services, hours,
+ * team, settings and calendar sync) and "more" (a sheet with the rest).
+ */
+const byPath = (to: string) => APP_NAV.find((i) => i.to === to) as AppNavItem;
+const PRIMARY_MOBILE: (AppNavItem & { match?: string[] })[] = [
+  byPath('/app'),
+  byPath('/app/calendar'),
+  byPath('/app/customers'),
+  { to: '/app/business', label: n.myBusiness, Icon: Store, match: MY_BUSINESS_PATHS },
+];
+const MORE_MOBILE = ['/app/bookings', '/app/notifications', '/app/integrations', '/app/settings'].map(byPath);
 
 function SideLink({ to, label, Icon, badge = 0 }: AppNavItem & { badge?: number }) {
   return (
@@ -130,6 +141,8 @@ export function AppLayout() {
 
 function Shell({ unread }: { unread: number }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const { pathname } = useLocation();
+  const moreActive = MORE_MOBILE.some((i) => i.to === pathname) && !MY_BUSINESS_PATHS.includes(pathname);
   const session = useSession();
   const navigate = useNavigate();
   const current = useCurrentBusiness();
@@ -186,7 +199,22 @@ function Shell({ unread }: { unread: number }) {
           <Link to="/" aria-label={he.a11y.homeLink}>
             <Logo className="h-7 w-auto" />
           </Link>
-          <span className="max-w-[50%] truncate text-[14px] font-bold">{biz.name}</span>
+          <span className="min-w-0 flex-1 truncate px-3 text-center text-[14px] font-bold">{biz.name}</span>
+          <Link
+            to="/app/notifications"
+            aria-label={unread > 0 ? `${n.notifications} (${unread} חדשות)` : n.notifications}
+            className="press relative -me-2 flex size-11 items-center justify-center rounded-full hover:bg-paper"
+          >
+            <Bell className="size-5" aria-hidden />
+            {unread > 0 && (
+              <span
+                aria-hidden
+                className="absolute top-1.5 end-1.5 flex min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-4.5 font-black text-ink ring-2 ring-white"
+              >
+                {unread > 9 ? '9+' : unread}
+              </span>
+            )}
+          </Link>
         </header>
         <main
           id="main"
@@ -202,39 +230,38 @@ function Shell({ unread }: { unread: number }) {
         aria-label={he.a11y.appNav}
         className="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white md:hidden"
       >
-        {PRIMARY_MOBILE.map(({ to, label, Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/app'}
-            className={({ isActive }) =>
-              `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${
-                isActive ? 'font-bold text-ink' : 'font-medium text-muted'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${isActive ? 'bg-ink text-accent' : ''}`}
-                >
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                {label}
-                {to === '/app/notifications' && unread > 0 && (
-                  <span className="sr-only">({unread} חדשות)</span>
-                )}
-              </>
-            )}
-          </NavLink>
-        ))}
+        {PRIMARY_MOBILE.map(({ to, label, Icon, match }) => {
+          const active =
+            to === '/app'
+              ? pathname === '/app'
+              : pathname === to || pathname.startsWith(`${to}/`) || !!match?.includes(pathname);
+          return (
+            <Link
+              key={to}
+              to={to}
+              aria-current={active ? 'page' : undefined}
+              className={`press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${
+                active ? 'font-bold text-ink' : 'font-medium text-muted'
+              }`}
+            >
+              <span
+                className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${active ? 'bg-ink text-accent' : ''}`}
+              >
+                <Icon className="size-5" aria-hidden />
+              </span>
+              {label}
+            </Link>
+          );
+        })}
         <button
           type="button"
           aria-haspopup="dialog"
           onClick={() => setMoreOpen(true)}
-          className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-medium text-muted"
+          className={`press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${moreActive ? 'font-bold text-ink' : 'font-medium text-muted'}`}
         >
-          <span className="relative flex h-7 w-12 items-center justify-center">
+          <span
+            className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${moreActive ? 'bg-ink text-accent' : ''}`}
+          >
             <Ellipsis className="size-5" aria-hidden />
             {unread > 0 && (
               <span
@@ -244,6 +271,7 @@ function Shell({ unread }: { unread: number }) {
             )}
           </span>
           {n.more}
+          {unread > 0 && <span className="sr-only">({unread} התראות חדשות)</span>}
         </button>
       </nav>
 

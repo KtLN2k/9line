@@ -9,14 +9,10 @@ import { AppLayout } from './routes/app/AppLayout';
 import { CalendarPage } from './routes/app/Calendar';
 import { IntegrationsPage } from './routes/app/Integrations';
 import { BookingsPage, CustomersPage, NotificationsPage } from './routes/app/Lists';
+import { MyBusinessPage } from './routes/app/MyBusiness';
 import { OverviewPage } from './routes/app/Overview';
-import {
-  AvailabilityPage,
-  PageEditorPage,
-  ServicesPage,
-  SettingsPage,
-  TeamPage,
-} from './routes/app/Settings';
+import { AvailabilityPage, PageEditorPage, ServicesPage, SettingsPage } from './routes/app/Settings';
+import { TeamPage } from './routes/app/Team';
 import {
   ForgotPasswordPage,
   LoginPage,
@@ -82,6 +78,7 @@ const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: <OverviewPage /> },
+          { path: 'business', element: <MyBusinessPage /> },
           { path: 'calendar', element: <CalendarPage /> },
           { path: 'bookings', element: <BookingsPage /> },
           { path: 'customers', element: <CustomersPage /> },

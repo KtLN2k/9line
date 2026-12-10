@@ -92,7 +92,9 @@ export async function getPublishedBusiness(
       .bind(b.id),
     db
       .prepare(
-        `SELECT id, display_name FROM staff WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL ORDER BY sort_order, created_at`,
+        `SELECT s.id, s.display_name, p.updated_at AS photo_version FROM staff s
+           LEFT JOIN staff_photos p ON p.staff_id = s.id
+          WHERE s.business_id = ?1 AND s.is_active = 1 AND s.archived_at IS NULL ORDER BY s.sort_order, s.created_at`,
       )
       .bind(b.id),
   ]);
@@ -137,9 +139,12 @@ export async function getPublishedBusiness(
       .map((m) => ({ id: m.id, alt: m.alt_he, width: m.width, height: m.height })),
     sandbox: false,
     theme: parseTheme(b.theme_json),
-    staff: ((staff?.results ?? []) as { id: string; display_name: string }[]).map((s) => ({
+    staff: (
+      (staff?.results ?? []) as { id: string; display_name: string; photo_version: number | null }[]
+    ).map((s) => ({
       id: s.id,
       name: s.display_name,
+      photo: s.photo_version ? `/api/v1/staff-photo/${s.id}?v=${s.photo_version}` : null,
     })),
     services: (
       (services?.results ?? []) as {

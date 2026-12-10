@@ -77,7 +77,7 @@ export const PublicBusiness = z.object({
       height: z.number().nullable(),
     }),
   ),
-  staff: z.array(z.object({ id: z.string(), name: z.string() })),
+  staff: z.array(z.object({ id: z.string(), name: z.string(), photo: z.string().nullish() })),
   services: z.array(PublicService),
   hours: z.array(WeeklyHoursEntry),
   /** Online booking accepted (owner can pause it; demo businesses never accept bookings). */
