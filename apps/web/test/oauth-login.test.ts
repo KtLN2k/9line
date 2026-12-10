@@ -149,3 +149,130 @@ describe('sign in with Google', () => {
     expect(bad.headers.get('location')).toBe('/login?oauth=failed');
   });
 });
+
+/**
+ * Apple: a real P-256 key signs the client secret (checked here with the public key), and the
+ * token endpoint answers with an ID token. Apple posts back with a cross-site form.
+ */
+async function fakeApple() {
+  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+    'sign',
+    'verify',
+  ])) as CryptoKeyPair;
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...pkcs8))}\n-----END PRIVATE KEY-----`;
+  const env: TestEnv = {
+    APPLE_CLIENT_ID: 'il.example.9line.web',
+    APPLE_TEAM_ID: 'TEAM123456',
+    APPLE_KEY_ID: 'KEY1234567',
+    APPLE_PRIVATE_KEY: pem,
+  };
+  const fromB64url = (s: string) =>
+    Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0));
+  const b = (o: unknown) =>
+    btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+  const a = {
+    env,
+    nonce: '',
+    who: { sub: '001234.apple-sub', email: 'relay@privaterelay.appleid.com', email_verified: 'true' },
+    secretValid: false,
+    fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url !== 'https://appleid.apple.com/auth/token') throw new Error(`unexpected ${url}`);
+      const form = new URLSearchParams(String(init?.body));
+      const [h = '', p = '', sig = ''] = (form.get('client_secret') ?? '').split('.');
+      const claims = JSON.parse(new TextDecoder().decode(fromB64url(p))) as Record<string, unknown>;
+      a.secretValid =
+        (await crypto.subtle.verify(
+          { name: 'ECDSA', hash: 'SHA-256' },
+          pair.publicKey,
+          fromB64url(sig),
+          new TextEncoder().encode(`${h}.${p}`),
+        )) &&
+        claims.iss === env.APPLE_TEAM_ID &&
+        claims.sub === env.APPLE_CLIENT_ID &&
+        claims.aud === 'https://appleid.apple.com';
+      if (!a.secretValid) return Response.json({ error: 'invalid_client' }, { status: 400 });
+      const idToken = `${b({ alg: 'RS256' })}.${b({
+        iss: 'https://appleid.apple.com',
+        aud: env.APPLE_CLIENT_ID,
+        exp: Math.floor(Date.now() / 1000) + 600,
+        nonce: a.nonce,
+        ...a.who,
+      })}.sig`;
+      return Response.json({ access_token: 'at', id_token: idToken });
+    },
+  };
+  return a;
+}
+
+describe('sign in with Apple', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function start(c: Client, a: Awaited<ReturnType<typeof fakeApple>>) {
+    c.env = a.env;
+    const res = await c.get('/api/v1/auth/oauth/apple/start?returnTo=%2Fapp%2Fpage');
+    const url = new URL(res.headers.get('location') ?? '');
+    expect(url.host).toBe('appleid.apple.com');
+    expect(url.searchParams.get('response_mode')).toBe('form_post');
+    a.nonce = url.searchParams.get('nonce') ?? '';
+    return url.searchParams.get('state') ?? '';
+  }
+
+  it('creates an account from the form post, with the name Apple sends only the first time', async () => {
+    const a = await fakeApple();
+    vi.stubGlobal('fetch', a.fetch);
+    a.who.email = uniqueEmail('apple');
+    const c = new Client();
+    const state = await start(c, a);
+    const back = await c.form('/api/v1/auth/oauth/apple/callback', {
+      code: 'apple-code',
+      state,
+      user: JSON.stringify({ name: { firstName: 'נועה', lastName: 'לוי' } }),
+    });
+    expect(a.secretValid).toBe(true);
+    expect(back.status).toBe(302);
+    expect(back.headers.get('location')).toBe('/app/page');
+    const who = (await (await c.get('/api/v1/auth/me')).json()) as { user: { email: string; name: string } };
+    expect(who.user.email).toBe(a.who.email);
+    expect(who.user.name).toBe('נועה לוי');
+
+    // Next time: no name in the post, same account.
+    const again = new Client();
+    const state2 = await start(again, a);
+    await again.form('/api/v1/auth/oauth/apple/callback', { code: 'c2', state: state2 });
+    const who2 = (await (await again.get('/api/v1/auth/me')).json()) as { user: { email: string } };
+    expect(who2.user.email).toBe(a.who.email);
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?1`)
+      .bind(a.who.email)
+      .first<{ n: number }>();
+    expect(n?.n).toBe(1);
+  });
+
+  it('handles cancel, a replayed state and a wrong nonce', async () => {
+    const a = await fakeApple();
+    vi.stubGlobal('fetch', a.fetch);
+    a.who.email = uniqueEmail('apple');
+    const c = new Client();
+    const state = await start(c, a);
+    const canceled = await c.form('/api/v1/auth/oauth/apple/callback', {
+      error: 'user_cancelled_authorize',
+      state,
+    });
+    expect(canceled.headers.get('location')).toBe('/login?oauth=canceled');
+    // A wrong nonce in the ID token is refused.
+    const state2 = await start(c, a);
+    a.nonce = 'someone-else';
+    const bad = await c.form('/api/v1/auth/oauth/apple/callback', { code: 'x', state: state2 });
+    expect(bad.headers.get('location')).toBe('/login?oauth=failed');
+    // A used state cannot be replayed.
+    const replay = await c.form('/api/v1/auth/oauth/apple/callback', { code: 'x', state: state2 });
+    expect(replay.headers.get('location')).toBe('/login?oauth=expired');
+    expect((await (await c.get('/api/v1/auth/me')).json()) as { user: unknown }).toMatchObject({
+      user: null,
+    });
+  });
+});

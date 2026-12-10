@@ -24,7 +24,13 @@ export class Client {
   /** Extra bindings (e.g. secrets) for every request this client makes. */
   env: TestEnv = {};
 
-  async req(method: string, path: string, json?: unknown, headers: Record<string, string> = {}) {
+  async req(
+    method: string,
+    path: string,
+    json?: unknown,
+    headers: Record<string, string> = {},
+    rawBody?: string,
+  ) {
     const h: Record<string, string> = { origin: 'http://localhost', 'cf-connecting-ip': this.ip, ...headers };
     if (json !== undefined) h['content-type'] = 'application/json';
     if (this.cookies.size) h.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
@@ -33,7 +39,7 @@ export class Client {
       {
         method,
         headers: h,
-        body: json === undefined ? undefined : JSON.stringify(json),
+        body: rawBody ?? (json === undefined ? undefined : JSON.stringify(json)),
         redirect: 'manual',
       },
       this.env,
@@ -53,6 +59,15 @@ export class Client {
   patch = (p: string, json: unknown) => this.req('PATCH', p, json);
   put = (p: string, json: unknown) => this.req('PUT', p, json);
   del = (p: string) => this.req('DELETE', p);
+  /** A cross-site form POST, as Apple's response_mode=form_post sends it. */
+  form = (p: string, fields: Record<string, string>, origin = 'https://appleid.apple.com') =>
+    this.req(
+      'POST',
+      p,
+      undefined,
+      { origin, 'content-type': 'application/x-www-form-urlencoded' },
+      new URLSearchParams(fields).toString(),
+    );
 }
 
 let seq = 0;

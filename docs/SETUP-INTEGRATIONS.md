@@ -85,6 +85,16 @@ Google Calendar sync needs **all three**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SEC
 - If the owner revokes access in their Google account, the screen shows "שגיאת סנכרון" with a
   reconnect button. Reconnecting the same account keeps the chosen calendar and catches up.
 - Disconnecting revokes the token at Google. Events already created stay in the calendar.
+- Each event's description has a link to that booking in 9line (`/app/bookings?booking=<id>`),
+  so the owner can open it from the calendar app on their phone.
+- A canceled booking is deleted by its event id even if 9line never saw Google's answer when the
+  event was created (a lost response). Google answering 404/410 counts as already deleted.
+- **Resync** (choosing a calendar, reconnecting, or "סנכרון עכשיו") walks every booking that needs
+  a write in pages of 25, one outbox job per page, soonest first. Bookings already in sync are
+  skipped, so a business with years of history still syncs its upcoming appointments first. A
+  temporary Google failure retries that page from the booking that failed. Throughput is bounded
+  by the cron (every 15 minutes) plus the jobs that run right after each booking change; a large
+  first sync therefore completes over a few cron runs rather than all at once.
 
 ## 3. Apple: Sign in with Apple
 
@@ -190,8 +200,8 @@ Reliability:
 
 | Item | Where | Status |
 |---|---|---|
-| D1 migrations `0003_customization_calendars.sql` | `wrangler d1 migrations apply 9line-preview-db --env preview --remote` (run by the owner) | **new in Phase 2C, must be applied** |
-| Cron trigger `*/15 * * * *` | `wrangler.jsonc` → `env.preview.triggers` | already configured for preview; add for production |
+| D1 migrations `0003_customization_calendars.sql` | `wrangler d1 migrations apply 9line-preview-db --env preview --remote` (run by the owner) | **new in Phase 2C, must be applied**. Phase 2D adds no migration. |
+| Cron trigger `*/15 * * * *` | `wrangler.jsonc` → `env.preview.triggers` | already configured for preview; **add for production** (emails, reminders and calendar retries depend on it) |
 | Secrets above | dashboard → Worker → Settings → Variables and Secrets | set per environment |
 | `PUBLIC_ORIGIN` | `wrangler.jsonc` → `vars` | production value still a placeholder |
 
