@@ -192,7 +192,8 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
   };
 
   const [serviceId, setServiceId] = useState<string | null>(b.services[0]?.id ?? null);
-  const service = b.services.find((s) => s.id === serviceId) ?? null;
+  // Services can arrive after the first render (editor preview): fall back to the first one.
+  const service = b.services.find((s) => s.id === serviceId) ?? b.services[0] ?? null;
   const [booking, setBooking] = useState<{
     key: number;
     startsAt: number | null;
@@ -237,7 +238,7 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
     <BookingFlow
       key={booking.key}
       business={b}
-      initialServiceId={serviceId}
+      initialServiceId={service?.id ?? null}
       initialStartsAt={booking.startsAt}
       initialStaffId={booking.staffId}
       onStepChange={(s) => {
@@ -285,7 +286,7 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
                   <ServicesSection
                     business={b}
                     selectable={canBook}
-                    selected={serviceId}
+                    selected={service?.id ?? null}
                     onSelect={setServiceId}
                   />
                   {!b.isDemo && !b.sandbox && !embedded && (

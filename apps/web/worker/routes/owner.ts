@@ -4,13 +4,16 @@ import {
   BusinessDetailsInput,
   CustomerNotesInput,
   ExceptionInput,
+  GALLERY_LIMIT,
   getZonedParts,
   type LocalDate,
   ManualBookingInput,
   NotificationSettingsInput,
   occupiedTicks,
+  PageDesignInput,
   PolicyInput,
   parseIsoDate,
+  parseTheme,
   ReorderInput,
   RescheduleInput,
   ServiceInput,
@@ -55,7 +58,8 @@ owner.use('*', authRequired);
 
 const MAX_BUSINESSES_PER_USER = 5;
 const MAX_MEDIA_BYTES = 600 * 1024;
-const MAX_GALLERY = 12;
+/** Gallery photos per business (cover and logo are separate). Older businesses with more keep them. */
+const MAX_GALLERY = GALLERY_LIMIT;
 
 function bid(c: Context<AppEnv>): string {
   return c.get('membership').businessId;
@@ -144,7 +148,7 @@ owner.get('/:businessId', async (c) => {
          FROM businesses b LEFT JOIN business_profiles p ON p.business_id = b.id WHERE b.id = ?1`,
     ).bind(id),
     c.env.DB.prepare(
-      `SELECT id, kind, alt_he AS alt, width, height, sort_order AS sortOrder FROM media WHERE business_id = ?1 AND deleted_at IS NULL ORDER BY kind, sort_order, created_at`,
+      `SELECT id, kind, alt_he AS alt, width, height, sort_order AS sortOrder, shown FROM media WHERE business_id = ?1 AND deleted_at IS NULL ORDER BY kind, sort_order, created_at`,
     ).bind(id),
     c.env.DB.prepare(
       `SELECT email_new_booking AS emailNewBooking, email_canceled AS emailCanceled, email_rescheduled AS emailRescheduled, reminder_hours AS reminderHours
@@ -159,7 +163,7 @@ owner.get('/:businessId', async (c) => {
   const s = settings?.results?.[0] as Record<string, number> | undefined;
   return c.json({
     business: { ...b, bookingEnabled: b.bookingEnabled === 1, role: c.get('membership').role },
-    media: media?.results ?? [],
+    media: ((media?.results ?? []) as Record<string, unknown>[]).map((m) => ({ ...m, shown: m.shown === 1 })),
     notificationSettings: s
       ? {
           emailNewBooking: s.emailNewBooking === 1,
@@ -611,13 +615,31 @@ owner.post('/:businessId/media', async (c) => {
   // Trust the bytes, not the declared Content-Type.
   const mime = sniff(bytes);
   if (!mime) throw new ApiError('VALIDATION_FAILED', undefined, { file: 'type' });
-  if (kind.data === 'gallery') {
+  // Replacing a gallery photo keeps its place, its visibility and the services that use it.
+  const replaceId = c.req.query('replace') || null;
+  // The page editor adds new gallery photos hidden; they appear once the design is published.
+  const shown = c.req.query('shown') === '0' ? 0 : 1;
+  let replaced: { sort_order: number; shown: number } | null = null;
+  if (replaceId) {
+    if (kind.data !== 'gallery')
+      throw new ApiError('VALIDATION_FAILED', undefined, { replace: 'gallery_only' });
+    replaced = await c.env.DB.prepare(
+      `SELECT sort_order, shown FROM media WHERE id = ?1 AND business_id = ?2 AND kind = 'gallery' AND deleted_at IS NULL`,
+    )
+      .bind(replaceId, bid(c))
+      .first<{ sort_order: number; shown: number }>();
+    if (!replaced) throw new ApiError('NOT_FOUND');
+  } else if (kind.data === 'gallery') {
     const n = await c.env.DB.prepare(
       `SELECT COUNT(*) AS n FROM media WHERE business_id = ?1 AND kind = 'gallery' AND deleted_at IS NULL`,
     )
       .bind(bid(c))
       .first<{ n: number }>();
-    if ((n?.n ?? 0) >= MAX_GALLERY) throw new ApiError('BUSINESS_RULE');
+    if ((n?.n ?? 0) >= MAX_GALLERY)
+      throw new ApiError(
+        'BUSINESS_RULE',
+        `אפשר להציג עד ${MAX_GALLERY} תמונות בגלריה. אפשר להחליף או למחוק תמונה קיימת.`,
+      );
   }
   const id = newId();
   const now = Date.now();
@@ -630,15 +652,26 @@ owner.post('/:businessId/media', async (c) => {
   }
   stmts.push(
     c.env.DB.prepare(
-      `INSERT INTO media (id, business_id, kind, r2_key, mime_type, byte_size, width, height, alt_he, sort_order, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media WHERE business_id = ?2 AND kind = ?3), ?10)`,
-    ).bind(id, bid(c), kind.data, `d1:${id}`, mime, bytes.byteLength, width, height, alt, now),
+      `INSERT INTO media (id, business_id, kind, r2_key, mime_type, byte_size, width, height, alt_he, sort_order, created_at, shown)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media WHERE business_id = ?2 AND kind = ?3), ?10, ?11)`,
+    ).bind(id, bid(c), kind.data, `d1:${id}`, mime, bytes.byteLength, width, height, alt, now, shown),
     c.env.DB.prepare('INSERT INTO media_blobs (media_id, business_id, bytes) VALUES (?1, ?2, ?3)').bind(
       id,
       bid(c),
       bytes,
     ),
   );
+  if (replaceId && replaced) {
+    stmts.push(
+      c.env.DB.prepare(
+        'UPDATE media SET sort_order = ?3, shown = ?4 WHERE id = ?1 AND business_id = ?2',
+      ).bind(id, bid(c), replaced.sort_order, replaced.shown),
+      c.env.DB.prepare(
+        'UPDATE services SET image_media_id = ?3 WHERE business_id = ?1 AND image_media_id = ?2',
+      ).bind(bid(c), replaceId, id),
+      c.env.DB.prepare('DELETE FROM media WHERE id = ?1 AND business_id = ?2').bind(replaceId, bid(c)),
+    );
+  }
   if (kind.data === 'logo')
     stmts.push(
       c.env.DB.prepare('UPDATE business_profiles SET logo_media_id = ?2 WHERE business_id = ?1').bind(
@@ -663,6 +696,114 @@ owner.delete('/:businessId/media/:mediaId', async (c) => {
     .bind(c.req.param('mediaId'), bid(c))
     .run();
   if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// ───────────── Page design (theme + shown gallery), draft and publish ─────────────
+async function galleryIds(c: Context<AppEnv>): Promise<Set<string>> {
+  const rows = await c.env.DB.prepare(
+    `SELECT id FROM media WHERE business_id = ?1 AND kind = 'gallery' AND deleted_at IS NULL`,
+  )
+    .bind(bid(c))
+    .all<{ id: string }>();
+  return new Set(rows.results.map((r) => r.id));
+}
+
+/** Only the business's own live gallery photos, each once. */
+async function checkGallery(c: Context<AppEnv>, ids: string[]) {
+  const own = await galleryIds(c);
+  if (new Set(ids).size !== ids.length || ids.some((id) => !own.has(id)))
+    throw new ApiError('VALIDATION_FAILED', undefined, { gallery: 'invalid' });
+}
+
+owner.get('/:businessId/page-design', async (c) => {
+  const [profile, media] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      'SELECT theme_json, page_draft_json, page_draft_updated_at FROM business_profiles WHERE business_id = ?1',
+    ).bind(bid(c)),
+    c.env.DB.prepare(
+      `SELECT id FROM media WHERE business_id = ?1 AND kind = 'gallery' AND deleted_at IS NULL AND shown = 1 ORDER BY sort_order, created_at`,
+    ).bind(bid(c)),
+  ]);
+  const p = profile?.results?.[0] as
+    | { theme_json: string | null; page_draft_json: string | null; page_draft_updated_at: number | null }
+    | undefined;
+  const own = await galleryIds(c);
+  let draft: PageDesignInput | null = null;
+  if (p?.page_draft_json) {
+    try {
+      const parsed = PageDesignInput.safeParse(JSON.parse(p.page_draft_json));
+      // Photos deleted since the draft was saved simply drop out of it.
+      if (parsed.success)
+        draft = { ...parsed.data, gallery: parsed.data.gallery.filter((id) => own.has(id)) };
+    } catch {
+      draft = null;
+    }
+  }
+  return c.json({
+    published: {
+      theme: parseTheme(p?.theme_json),
+      gallery: ((media?.results ?? []) as { id: string }[]).map((m) => m.id).slice(0, GALLERY_LIMIT),
+    },
+    draft,
+    draftUpdatedAt: draft ? (p?.page_draft_updated_at ?? null) : null,
+  });
+});
+
+owner.put('/:businessId/page-design/draft', async (c) => {
+  requireOwner(c);
+  const input = await body(c, PageDesignInput);
+  await checkGallery(c, input.gallery);
+  const now = Date.now();
+  await c.env.DB.prepare(
+    'UPDATE business_profiles SET page_draft_json = ?2, page_draft_updated_at = ?3, updated_at = ?3 WHERE business_id = ?1',
+  )
+    .bind(bid(c), JSON.stringify(input), now)
+    .run();
+  return c.json({ ok: true, draftUpdatedAt: now });
+});
+
+owner.delete('/:businessId/page-design/draft', async (c) => {
+  requireOwner(c);
+  await c.env.DB.prepare(
+    'UPDATE business_profiles SET page_draft_json = NULL, page_draft_updated_at = NULL WHERE business_id = ?1',
+  )
+    .bind(bid(c))
+    .run();
+  return c.json({ ok: true });
+});
+
+owner.post('/:businessId/page-design/publish', async (c) => {
+  requireOwner(c);
+  const user = requireUser(c);
+  const input = await body(c, PageDesignInput);
+  await checkGallery(c, input.gallery);
+  const now = Date.now();
+  const id = bid(c);
+  const stmts: D1PreparedStatement[] = [
+    c.env.DB.prepare(
+      'UPDATE business_profiles SET theme_json = ?2, page_draft_json = NULL, page_draft_updated_at = NULL, updated_at = ?3 WHERE business_id = ?1',
+    ).bind(id, JSON.stringify(input.theme), now),
+    // Shown photos first, in the chosen order; hidden ones keep their relative order after them.
+    c.env.DB.prepare(
+      `UPDATE media SET shown = 0, sort_order = 100 + (
+         SELECT COUNT(*) FROM media m2 WHERE m2.business_id = media.business_id AND m2.kind = 'gallery'
+            AND (m2.sort_order < media.sort_order OR (m2.sort_order = media.sort_order AND m2.id < media.id)))
+        WHERE business_id = ?1 AND kind = 'gallery'`,
+    ).bind(id),
+    ...input.gallery.map((mediaId, i) =>
+      c.env.DB.prepare(
+        `UPDATE media SET shown = 1, sort_order = ?3 WHERE id = ?1 AND business_id = ?2 AND kind = 'gallery'`,
+      ).bind(mediaId, id, i),
+    ),
+    auditStmt(c.env.DB, 'business.page_design_publish', {
+      actorUserId: user.id,
+      businessId: id,
+      targetType: 'business',
+      targetId: id,
+    }),
+  ];
+  await c.env.DB.batch(stmts);
   return c.json({ ok: true });
 });
 

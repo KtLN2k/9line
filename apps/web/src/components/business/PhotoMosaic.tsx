@@ -109,9 +109,12 @@ function MobileCarousel({ photos }: { photos: Photo[] }) {
 
   return (
     <div className="@3xl:hidden">
+      {/* Focusable so keyboard users can scroll the photos with the arrow keys. */}
       <ul
         ref={ref}
         aria-label="תמונות העסק"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be focusable (WCAG 2.1.1).
+        tabIndex={0}
         className="no-scrollbar -mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 @min-[40rem]:-mx-8 @min-[40rem]:scroll-px-8 @min-[40rem]:px-8"
       >
         {photos.map((p, i) => (

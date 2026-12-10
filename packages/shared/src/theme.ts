@@ -133,7 +133,7 @@ export function accentTheme(hex: string): AccentTheme {
   const surfaceContrast = onWhite;
   let accentInk = accent;
   let step = 0;
-  while (contrast(accentInk, WHITE) < 3 && step < 20) {
+  while (contrast(accentInk, WHITE) < 4.5 && step < 20) {
     step += 1;
     accentInk = mix(accent, INK, step * 0.05);
   }
@@ -180,3 +180,10 @@ export function parseTheme(json: string | null | undefined): PageTheme {
 
 /** Gallery photos shown on a public page (cover and logo are separate). */
 export const GALLERY_LIMIT = 5;
+
+/** Page editor draft / publish body: the look and the gallery photos shown, in display order. */
+export const PageDesignInput = z.object({
+  theme: PageTheme,
+  gallery: z.array(z.string().min(1).max(64)).max(GALLERY_LIMIT),
+});
+export type PageDesignInput = z.infer<typeof PageDesignInput>;

@@ -2,6 +2,7 @@ import {
   BusinessDetailsInput,
   fieldErrors,
   formatPrice,
+  GALLERY_LIMIT,
   hhmmToMinutes,
   minutesToHhmm,
   parseShekelsToAgorot,
@@ -344,7 +345,10 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-[15px] font-bold">
-          גלריה <span className="font-normal text-muted">({gallery.length}/12)</span>
+          גלריה{' '}
+          <span className="font-normal text-muted">
+            ({gallery.length}/{GALLERY_LIMIT})
+          </span>
         </h3>
         {gallery.length > 0 && (
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
@@ -353,7 +357,7 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
             ))}
           </ul>
         )}
-        {gallery.length < 12 && (
+        {gallery.length < GALLERY_LIMIT && (
           <div>
             <UploadButton
               bundle={bundle}

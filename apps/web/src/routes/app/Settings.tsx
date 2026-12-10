@@ -8,8 +8,9 @@ import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusiness } from './BusinessContext';
-import { DetailsForm, ExceptionsEditor, HoursEditor, MediaManager, ServicesEditor } from './editors';
+import { DetailsForm, ExceptionsEditor, HoursEditor, ServicesEditor } from './editors';
 import { describeFailure, PageHeader, Section, Toggle } from './kit';
+import { PageDesigner } from './PageDesigner';
 import { PublishPanel, ShareLink } from './publish';
 
 export function ServicesPage() {
@@ -298,8 +299,8 @@ export function PageEditorPage() {
         <Section title="פרטי העסק">
           <DetailsForm bundle={bundle} onSaved={refresh} />
         </Section>
-        <Section title="תמונות">
-          <MediaManager bundle={bundle} onChanged={reload} />
+        <Section title="עיצוב העמוד">
+          <PageDesigner bundle={bundle} onChanged={reload} />
         </Section>
       </div>
       <Dialog

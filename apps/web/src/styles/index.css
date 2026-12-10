@@ -16,7 +16,7 @@
   --color-accent-soft: #ffefe5;
   /* Text and icons on an accent fill, and accent used as text/icon on white (≥ 3:1). Business pages override these with their own accent. */
   --color-on-accent: #111111;
-  --color-accent-ink: #e2600f;
+  --color-accent-ink: #b8541b;
   --color-ink: #111111;
   --color-surface-dark: #1a1a1a;
   --color-graphite: #2b2b2b;
