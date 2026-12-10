@@ -10,7 +10,7 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Ban, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { type PointerEvent, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { type GridEvent, WeekGrid } from '../../components/calendar/WeekGrid';
 import {
@@ -27,6 +27,7 @@ import { api } from '../../lib/api';
 import { fmtTime, todayLocal } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
+import { useIsNarrow } from '../../lib/useNarrow';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusiness } from './BusinessContext';
 import { BlockDialog, BookingDetailDialog, NewBookingDialog } from './bookingDialogs';
@@ -40,11 +41,14 @@ interface CalBooking {
   endsAt: number;
   status: BookingStatus;
   serviceName: string;
+  staffId: string;
+  priceAgorot: number;
   customerName: string;
   customerPhone: string | null;
 }
 interface CalBlock {
   id: string;
+  staffId: string | null;
   startsAt: number;
   endsAt: number;
   reason: string | null;
@@ -54,19 +58,6 @@ interface CalData {
   blocks: CalBlock[];
   hours: { weekday: number; startMinute: number; endMinute: number }[];
   exceptions: { kind: string; startsAt: number; endsAt: number }[];
-}
-
-function useIsNarrow() {
-  const [narrow, setNarrow] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
-  );
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)');
-    const on = () => setNarrow(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return narrow;
 }
 
 function rangeFor(view: View, anchor: LocalDate): LocalDate[] {
@@ -98,10 +89,18 @@ export function CalendarPage() {
   const view: View = (params.get('view') as View) || (narrow ? 'day' : 'week');
   const anchor = parseIsoDate(params.get('date') ?? '') ?? todayLocal(tz);
   const [status, setStatus] = useState<'all' | BookingStatus>('all');
+  const staffList = bundle.staff.filter((s) => s.isActive);
+  const [staffId, setStaffId] = useState<string>('all');
   const anchorIso = toIsoDate(anchor);
   const days = useMemo(() => rangeFor(view, parseIsoDate(anchorIso) as LocalDate), [view, anchorIso]);
-  const from = startOfLocalDayUtc(days[0] as LocalDate, tz);
-  const to = startOfLocalDayUtc(addDays(days[days.length - 1] as LocalDate, 1), tz);
+  // On a phone the day view also loads its week, for the day strip's counts.
+  const agenda = view === 'day' && narrow;
+  const fetchDays = useMemo(
+    () => (agenda ? rangeFor('week', parseIsoDate(anchorIso) as LocalDate) : days),
+    [agenda, anchorIso, days],
+  );
+  const from = startOfLocalDayUtc(fetchDays[0] as LocalDate, tz);
+  const to = startOfLocalDayUtc(addDays(fetchDays[fetchDays.length - 1] as LocalDate, 1), tz);
   const { data, error, loading, reload } = useLoad(
     (signal) => api<CalData>(bizPath(bundle, `/calendar?from=${from}&to=${to}`), { signal }),
     [from, to],
@@ -133,7 +132,14 @@ export function CalendarPage() {
     }
   };
 
-  const bookings = (data?.bookings ?? []).filter((b) => status === 'all' || b.status === status);
+  const byStaff = <T extends { staffId: string | null }>(x: T) =>
+    staffId === 'all' || x.staffId === null || x.staffId === staffId;
+  const bookings = (data?.bookings ?? []).filter(
+    (b) => (status === 'all' || b.status === status) && byStaff(b),
+  );
+  const blocks = status === 'all' ? (data?.blocks ?? []).filter(byStaff) : [];
+  const nowParts = getZonedParts(Date.now(), tz);
+  const nowAt = { dayKey: toIsoDate(nowParts), minute: nowParts.hour * 60 + nowParts.minute };
   const local = (ms: number) => {
     const p = getZonedParts(ms, tz);
     return { key: toIsoDate(p), minute: p.hour * 60 + p.minute };
@@ -153,7 +159,7 @@ export function CalendarPage() {
         kind: 'booking' as const,
       };
     }),
-    ...(status === 'all' ? (data?.blocks ?? []) : []).map((b) => {
+    ...blocks.map((b) => {
       const s = local(b.startsAt);
       const e = local(b.endsAt);
       return {
@@ -167,13 +173,9 @@ export function CalendarPage() {
     }),
   ];
   const hours = data?.hours ?? [];
-  // Visible window: opening hours (kept to a readable 06:00–23:00 band), widened for any actual event.
+  // The grid shows the whole day in a scroll box that opens at now, or else at the opening hour.
   const open = hours.length ? Math.max(6 * 60, Math.min(...hours.map((h) => h.startMinute))) : 8 * 60;
-  const close = hours.length ? Math.min(23 * 60, Math.max(...hours.map((h) => h.endMinute))) : 20 * 60;
-  const minStart = Math.min(open, 8 * 60, ...events.map((e) => e.start));
-  const maxEnd = Math.max(close, 18 * 60, ...events.map((e) => e.end));
-  const startHour = Math.max(0, Math.floor(minStart / 60));
-  const endHour = Math.min(24, Math.ceil(maxEnd / 60));
+  const minStart = Math.min(open, ...events.map((e) => e.start));
   const closedDay = (d: LocalDate) => !hours.some((h) => h.weekday === weekdayOf(d));
 
   const title =
@@ -266,6 +268,26 @@ export function CalendarPage() {
         <label className="sr-only" htmlFor="cal-status">
           {he.app.filters.status}
         </label>
+        {staffList.length > 1 && (
+          <>
+            <label className="sr-only" htmlFor="cal-staff">
+              {he.app.filters.staff}
+            </label>
+            <Select
+              id="cal-staff"
+              className="!min-h-10 !w-auto text-[14px]"
+              value={staffId}
+              onChange={(e) => setStaffId(e.target.value)}
+            >
+              <option value="all">{he.app.filters.allStaff}</option>
+              {staffList.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.displayName}
+                </option>
+              ))}
+            </Select>
+          </>
+        )}
         <Select
           id="cal-status"
           className="!min-h-10 !w-auto text-[14px]"
@@ -284,16 +306,30 @@ export function CalendarPage() {
       {loading && !data && <Skeleton className="h-[28rem] w-full rounded-[var(--radius-card)]" />}
       {data && view !== 'month' && (
         <div className={loading ? 'opacity-60 transition-opacity' : ''}>
-          {view === 'day' && narrow ? (
-            <DayAgenda
-              dayKey={toIsoDate(anchor)}
-              bookings={bookings}
-              blocks={status === 'all' ? data.blocks : []}
-              tz={tz}
-              onOpen={setOpenBooking}
-              onOpenBlock={setOpenBlock}
-              closed={closedDay(anchor)}
-            />
+          {agenda ? (
+            <>
+              <DayStrip
+                days={fetchDays}
+                selected={anchorIso}
+                today={today}
+                counts={countByDay(bookings, tz)}
+                closed={closedDay}
+                onPick={(d) => go({ date: d })}
+              />
+              <Swipe onPrev={() => step(-1)} onNext={() => step(1)}>
+                <DayAgenda
+                  key={anchorIso}
+                  dayKey={anchorIso}
+                  bookings={bookings}
+                  blocks={blocks}
+                  tz={tz}
+                  now={anchorIso === today ? Date.now() : null}
+                  onOpen={setOpenBooking}
+                  onOpenBlock={setOpenBlock}
+                  closed={closedDay(anchor)}
+                />
+              </Swipe>
+            </>
           ) : (
             <div className="relative overflow-x-auto">
               <div className={view === 'week' ? 'min-w-[44rem]' : ''}>
@@ -310,15 +346,18 @@ export function CalendarPage() {
                     isClosed: closedDay(d),
                   }))}
                   events={events}
-                  startHour={startHour}
-                  endHour={endHour}
+                  startHour={0}
+                  endHour={24}
                   hourHeight={view === 'day' ? 64 : 52}
+                  maxHeight="max(26rem, calc(100dvh - 15rem))"
+                  scrollToMinute={minStart}
                   onEventClick={(e) => {
                     if (e.kind === 'block')
                       setOpenBlock(data.blocks.find((b) => `block:${b.id}` === e.id) ?? null);
                     else setOpenBooking(e.id);
                   }}
                   onSlotClick={(dayKey, minute) => setCreating({ date: dayKey, minute })}
+                  now={nowAt}
                 />
               </div>
             </div>
@@ -388,11 +427,116 @@ export function CalendarPage() {
   );
 }
 
+function countByDay(bookings: CalBooking[], tz: string) {
+  const m = new Map<string, number>();
+  for (const b of bookings) {
+    if (b.status === 'canceled') continue;
+    const k = toIsoDate(getZonedParts(b.startsAt, tz));
+    m.set(k, (m.get(k) ?? 0) + 1);
+  }
+  return m;
+}
+
+/** A week of days to jump between, with how many bookings each has. */
+function DayStrip({
+  days,
+  selected,
+  today,
+  counts,
+  closed,
+  onPick,
+}: {
+  days: LocalDate[];
+  selected: string;
+  today: string;
+  counts: Map<string, number>;
+  closed: (d: LocalDate) => boolean;
+  onPick: (iso: string) => void;
+}) {
+  return (
+    <fieldset className="mb-3 grid grid-cols-7 gap-1">
+      <legend className="sr-only">{he.app.calendarDays}</legend>
+      {days.map((d) => {
+        const k = toIsoDate(d);
+        const n = counts.get(k) ?? 0;
+        const on = k === selected;
+        return (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onPick(k)}
+            className={`press flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] transition-colors duration-[var(--duration-fast)] ${
+              on ? 'bg-ink text-white' : k === today ? 'bg-accent-soft' : 'bg-white'
+            } ${closed(d) && !on ? 'text-muted' : ''}`}
+          >
+            <span className="font-medium">{he.weekdaysShort[weekdayOf(d)]}</span>
+            <span className="text-[17px] leading-none font-extrabold tabular-nums">{d.day}</span>
+            <span
+              aria-hidden
+              className={`size-1.5 rounded-full ${n ? (on ? 'bg-accent' : 'bg-ink') : 'bg-transparent'}`}
+            />
+            <span className="sr-only">
+              {`.${d.month}`}
+              {n ? `, ${n} תורים` : ''}
+              {k === today ? ', היום' : ''}
+            </span>
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/**
+ * Horizontal swipe to change day. Only a clearly sideways gesture counts, so vertical scrolling
+ * is untouched (touch-action keeps panning native). In RTL the next day sits to the left: a
+ * left-to-right swipe brings it in, like turning a page.
+ */
+function Swipe({
+  onPrev,
+  onNext,
+  children,
+}: {
+  onPrev: () => void;
+  onNext: () => void;
+  children: React.ReactNode;
+}) {
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  const down = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  const up = (e: PointerEvent) => {
+    const s = start.current;
+    start.current = null;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx > 0) onNext();
+    else onPrev();
+  };
+  return (
+    <div
+      className="touch-pan-y"
+      onPointerDown={down}
+      onPointerUp={up}
+      onPointerCancel={() => {
+        start.current = null;
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 function DayAgenda({
   dayKey,
   bookings,
   blocks,
   tz,
+  now,
   onOpen,
   onOpenBlock,
   closed,
@@ -401,6 +545,8 @@ function DayAgenda({
   bookings: CalBooking[];
   blocks: CalBlock[];
   tz: string;
+  /** Set when the day is today: marks "now" and the next booking. */
+  now: number | null;
   onOpen: (id: string) => void;
   onOpenBlock: (b: CalBlock) => void;
   closed: boolean;
@@ -412,51 +558,90 @@ function DayAgenda({
   ].sort((a, b) => a.at - b.at);
   if (items.length === 0)
     return (
-      <p className="rounded-[var(--radius-card)] border border-dashed border-field/50 bg-white p-8 text-center text-muted">
+      <p className="animate-[fade-in_var(--duration-base)_ease-out] rounded-[var(--radius-card)] border border-dashed border-field/50 bg-white p-8 text-center text-muted">
         {closed ? 'העסק סגור ביום הזה.' : he.app.emptyTitle}
       </p>
     );
+  const nextId =
+    now == null
+      ? null
+      : bookings.find((b) => inDay(b.startsAt) && b.status === 'confirmed' && b.endsAt > now)?.id;
+  const nowIndex = now == null ? -1 : items.findIndex((it) => it.at >= now);
+  const nowLine = (
+    <li
+      key="now"
+      aria-hidden
+      className="flex items-center gap-2 py-0.5 text-[12px] font-bold text-accent-ink"
+    >
+      <span className="size-2.5 rounded-full bg-accent" />
+      <Ltr>{fmtTime(now ?? 0, tz)}</Ltr>
+      <span className="h-0.5 flex-1 bg-accent" />
+    </li>
+  );
   return (
-    <ul className="flex flex-col gap-2">
-      {items.map((it) =>
-        it.kind === 'b' ? (
-          <li key={it.b.id}>
-            <button
-              type="button"
-              onClick={() => onOpen(it.b.id)}
-              className="press flex w-full items-center gap-3 rounded-xl border border-line bg-white p-3 text-start hover:border-ink/40"
-            >
-              <span className="w-14 shrink-0 text-center">
-                <Ltr className="block text-[16px] font-extrabold tabular-nums">
-                  {fmtTime(it.b.startsAt, tz)}
-                </Ltr>
-                <Ltr className="block text-[12px] text-muted">{fmtTime(it.b.endsAt, tz)}</Ltr>
-              </span>
-              <span className="min-w-0 flex-1">
+    <ul className="flex animate-[fade-in_var(--duration-base)_ease-out] flex-col gap-2">
+      {items.flatMap((it, i) => {
+        const row =
+          it.kind === 'b' ? (
+            <li key={it.b.id}>
+              <button
+                type="button"
+                onClick={() => onOpen(it.b.id)}
+                className={`press flex min-h-16 w-full items-center gap-3 rounded-xl border bg-white p-3 text-start hover:border-ink/40 ${
+                  it.b.id === nextId ? 'border-accent bg-accent-soft' : 'border-line'
+                } ${it.b.status === 'canceled' || it.b.status === 'no_show' ? 'opacity-70' : ''}`}
+              >
                 <span
-                  className={`block truncate font-bold ${it.b.status === 'canceled' ? 'text-muted line-through' : ''}`}
-                >
-                  {it.b.customerName}
+                  aria-hidden
+                  className={`w-1 self-stretch rounded-full ${
+                    it.b.status === 'completed'
+                      ? 'bg-success'
+                      : it.b.status === 'confirmed'
+                        ? 'bg-accent'
+                        : it.b.status === 'no_show'
+                          ? 'bg-warning'
+                          : 'bg-line'
+                  }`}
+                />
+                <span className="w-12 shrink-0">
+                  <Ltr className="block text-[16px] font-extrabold tabular-nums">
+                    {fmtTime(it.b.startsAt, tz)}
+                  </Ltr>
+                  <Ltr className="block text-[12px] text-muted">{fmtTime(it.b.endsAt, tz)}</Ltr>
                 </span>
-                <span className="block truncate text-[14px] text-muted">{it.b.serviceName}</span>
-              </span>
-              {it.b.status !== 'confirmed' && <StatusBadge status={it.b.status} />}
-            </button>
-          </li>
-        ) : (
-          <li key={it.x.id}>
-            <button
-              type="button"
-              onClick={() => onOpenBlock(it.x)}
-              className="flex w-full items-center gap-3 rounded-xl border border-dashed border-line bg-paper p-3 text-start text-muted"
-            >
-              <Ban className="size-4" aria-hidden />
-              <Ltr className="font-bold">{`${fmtTime(it.x.startsAt, tz)}–${fmtTime(it.x.endsAt, tz)}`}</Ltr>
-              <span className="truncate">{it.x.reason || he.app.blockTime}</span>
-            </button>
-          </li>
-        ),
-      )}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block truncate font-bold ${it.b.status === 'canceled' ? 'text-muted line-through' : ''}`}
+                  >
+                    {it.b.customerName}
+                  </span>
+                  <span className="block truncate text-[14px] text-muted">{it.b.serviceName}</span>
+                </span>
+                {it.b.id === nextId ? (
+                  <span className="rounded-full bg-ink px-2 py-0.5 text-[12px] font-bold text-white">
+                    {he.app.overview.nextUp}
+                  </span>
+                ) : (
+                  it.b.status !== 'confirmed' && <StatusBadge status={it.b.status} />
+                )}
+              </button>
+            </li>
+          ) : (
+            <li key={it.x.id}>
+              <button
+                type="button"
+                onClick={() => onOpenBlock(it.x)}
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-dashed border-line bg-paper p-3 text-start text-muted"
+              >
+                <Ban className="size-4" aria-hidden />
+                <Ltr className="font-bold">{`${fmtTime(it.x.startsAt, tz)}–${fmtTime(it.x.endsAt, tz)}`}</Ltr>
+                <span className="truncate">{it.x.reason || he.app.blockTime}</span>
+              </button>
+            </li>
+          );
+        return i === nowIndex ? [nowLine, row] : [row];
+      })}
+      {now != null && nowIndex === -1 && nowLine}
     </ul>
   );
 }

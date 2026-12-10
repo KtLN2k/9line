@@ -568,7 +568,10 @@ export const he = {
       upcoming: 'קרובים',
       past: 'עברו',
       status: 'סטטוס',
+      staff: 'איש צוות',
+      allStaff: 'כל הצוות',
     },
+    calendarDays: 'ימי השבוע',
     customers: {
       title: 'לקוחות',
       empty: 'עדיין אין לקוחות',
