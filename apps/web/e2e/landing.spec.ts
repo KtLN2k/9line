@@ -94,3 +94,31 @@ test('mobile menu opens as a dialog and closes with Escape', async ({ page, isMo
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'פתיחת תפריט' })).toBeFocused();
 });
+
+test('with reduced motion nothing keeps moving and every section is shown', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const path of ['/', '/b/demo-mila']) {
+    await page.goto(path);
+    await page.locator('h1').first().waitFor();
+    // Scroll through so scroll-triggered entries would have fired.
+    await page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += 600) {
+        window.scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    });
+    const moving = await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.playState === 'running' && Number(a.effect?.getComputedTiming().duration) > 0)
+        .map((a) => (a.effect as KeyframeEffect | null)?.target?.className?.toString().slice(0, 40)),
+    );
+    expect(moving, path).toEqual([]);
+    // Entry reveals never leave content hidden.
+    const hidden = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('.reveal')].filter((el) => getComputedStyle(el).opacity !== '1').length,
+    );
+    expect(hidden, path).toBe(0);
+  }
+});

@@ -5,6 +5,14 @@ let n = 0;
 async function shot(page: import('@playwright/test').Page, name: string, isMobile: boolean) {
   if (!SHOTS) return;
   n++;
+  // Let entry transitions (dialogs, sheets) finish so the picture shows the settled screen.
+  await page
+    .waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity),
+    )
+    .catch(() => {});
   await page.screenshot({
     path: `${SHOTS}/${isMobile ? 'm' : 'd'}-${String(n).padStart(2, '0')}-${name}.png`,
     fullPage: true,
