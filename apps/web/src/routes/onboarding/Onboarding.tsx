@@ -2,7 +2,7 @@ import { BusinessDetailsInput, fieldErrors } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Check, MailWarning } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import {
   Button,
   ErrorState,
@@ -231,7 +231,6 @@ function VerifyBanner() {
 
 export function OnboardingPage() {
   useTitle(`${t.title} · 9line`);
-  const navigate = useNavigate();
   const session = useSession();
   const current = useCurrentBusiness();
   const [businessId, setBusinessId] = useState<string | null>(current?.id ?? null);
@@ -254,17 +253,20 @@ export function OnboardingPage() {
 
   if (session.loading || (businessId && loading && !bundle)) return <FullPageSpinner />;
 
+  const published = bundle?.business.status === 'published';
+  // Order: details → hours → services → logo and photos (optional) → publish and share.
   const heading =
     active === 1
       ? t.business.title
       : active === 2
-        ? 'איך העמוד שלכם ייראה?'
+        ? t.availability.title
         : active === 3
           ? t.services.title
           : active === 4
-            ? t.availability.title
-            : t.publish.title;
-  const published = bundle?.business.status === 'published';
+            ? 'איך העמוד שלכם ייראה?'
+            : published
+              ? t.success.title
+              : t.publish.title;
 
   return (
     <div className="min-h-dvh bg-paper">
@@ -301,26 +303,15 @@ export function OnboardingPage() {
             />
           )}
           {bundle && active === 1 && (
-            <DetailsForm bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(1)} />
+            <>
+              <p className="-mt-3 mb-5 text-[15px] text-muted">{t.intro.details}</p>
+              <DetailsForm bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(1)} />
+            </>
           )}
           {bundle && active === 2 && (
-            <div className="flex flex-col gap-6">
-              <MediaManager bundle={bundle} onChanged={reload} />
-              <div className="flex flex-wrap gap-2 border-t border-line pt-5">
-                <Button size="lg" onClick={() => void complete(2)}>
-                  {t.saveAndContinue}
-                </Button>
-                <Button variant="ghost" size="lg" onClick={() => void complete(2)}>
-                  דילוג — אוסיף תמונות אחר כך
-                </Button>
-              </div>
-            </div>
-          )}
-          {bundle && active === 3 && <ServicesStep bundle={bundle} onNext={() => void complete(3)} />}
-          {bundle && active === 4 && (
             <div className="flex flex-col gap-8">
               <p className="-mt-3 text-[15px] text-muted">{t.availability.body}</p>
-              <HoursEditor bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(4)} />
+              <HoursEditor bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(2)} />
               <details className="rounded-xl border border-line p-4">
                 <summary className="cursor-pointer font-bold">{he.availability.exceptions}</summary>
                 <div className="mt-4">
@@ -329,37 +320,61 @@ export function OnboardingPage() {
               </details>
             </div>
           )}
+          {bundle && active === 3 && <ServicesStep bundle={bundle} onNext={() => void complete(3)} />}
+          {bundle && active === 4 && (
+            <div className="flex flex-col gap-6">
+              <p className="-mt-3 text-[15px] text-muted">{t.intro.design}</p>
+              <MediaManager bundle={bundle} onChanged={reload} />
+              <div className="flex flex-wrap gap-2 border-t border-line pt-5">
+                <Button size="lg" onClick={() => void complete(4)}>
+                  {t.saveAndContinue}
+                </Button>
+                <Button variant="ghost" size="lg" onClick={() => void complete(4)}>
+                  דילוג — אוסיף תמונות אחר כך
+                </Button>
+              </div>
+            </div>
+          )}
           {bundle && active === 5 && (
             <div className="flex flex-col gap-6">
               {published ? (
                 <>
-                  <p className="rounded-xl bg-success/10 p-3 font-bold text-success" role="status">
-                    {t.publish.published}
-                  </p>
+                  <div
+                    role="status"
+                    className="flex items-center gap-3 rounded-xl bg-success/10 p-4 text-success"
+                  >
+                    <span className="flex size-10 shrink-0 animate-[pop_var(--duration-base)_var(--ease-out)] items-center justify-center rounded-full bg-success text-white">
+                      <Check className="size-5" strokeWidth={3} aria-hidden />
+                    </span>
+                    <span>
+                      <span className="block font-extrabold">{t.publish.published}</span>
+                      <span className="block text-[14px] text-ink/75">{t.success.body}</span>
+                    </span>
+                  </div>
                   <ShareLink slug={bundle.business.slug} />
-                  <div>
+                  <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
                     <LinkButton to="/app" size="lg" variant="dark">
                       {t.publish.toDashboard}
                     </LinkButton>
+                    <Link
+                      to="/app/page"
+                      className="text-[14px] font-bold underline decoration-accent decoration-2 underline-offset-4"
+                    >
+                      {t.success.design}
+                    </Link>
                   </div>
                 </>
               ) : (
-                <PublishPanel
-                  bundle={bundle}
-                  onPublished={() => {
-                    reload();
-                    void session.refresh();
-                  }}
-                />
-              )}
-              {published && (
-                <button
-                  type="button"
-                  className="self-start text-[14px] text-muted underline"
-                  onClick={() => navigate('/app/page')}
-                >
-                  לשינוי כתובת העמוד
-                </button>
+                <>
+                  <p className="-mt-3 text-[15px] text-muted">{t.intro.publish}</p>
+                  <PublishPanel
+                    bundle={bundle}
+                    onPublished={() => {
+                      reload();
+                      void session.refresh();
+                    }}
+                  />
+                </>
               )}
             </div>
           )}
