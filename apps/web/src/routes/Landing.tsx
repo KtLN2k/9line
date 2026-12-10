@@ -2,7 +2,6 @@ import { he } from '@9line/shared/i18n';
 import {
   AppWindow,
   ArrowLeft,
-  BadgePercent,
   CalendarCheck,
   Infinity as InfinityIcon,
   Laptop,
@@ -18,7 +17,7 @@ import { Container, LinkButton, Reveal, SkipLink } from '../components/ui';
 import { useTitle } from '../lib/useTitle';
 
 const t = he.landing;
-const valueIcons = [Tag, InfinityIcon, AppWindow, BadgePercent];
+const valueIcons = [Tag, InfinityIcon, AppWindow];
 const stepIcons = [Store, CalendarCheck, Laptop];
 
 export function Landing() {
@@ -29,18 +28,18 @@ export function Landing() {
       <SiteHeader />
       <main id="main">
         {/* 1 — Hero */}
-        <section aria-labelledby="hero-title" className="overflow-hidden bg-paper">
-          <Container className="grid grid-cols-1 items-center gap-12 pt-10 pb-14 sm:pt-14 lg:grid-cols-[1fr_1.05fr] lg:gap-10 lg:py-20">
-            <div className="fade-in">
-              <h1 id="hero-title" className="text-display font-black tracking-[-0.035em]">
+        <section aria-labelledby="hero-title" className="landing-hero bg-paper">
+          <div className="landing-hero-grid">
+            <div className="landing-hero-copy fade-in">
+              <h1 id="hero-title" className="landing-hero-heading font-black tracking-[-0.045em]">
                 <span className="block">{t.heroLine1}</span>
                 <span className="block">{t.heroLine2}</span>
               </h1>
-              <p className="mt-6 max-w-[30ch] text-[1.25rem] leading-snug text-ink/75 sm:text-[1.5rem]">
+              <p className="mt-4 text-[1.15rem] leading-snug text-ink/75 sm:text-[1.5rem]">
                 {t.heroSubtitle}
               </p>
-              <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center">
-                <LinkButton to="/register" size="xl" className="w-full sm:w-auto">
+              <div className="mt-7 flex flex-col items-start gap-3">
+                <LinkButton to="/register" size="xl" className="w-full max-w-[26rem] rounded-lg! text-[1.45rem]! sm:text-[1.7rem]!">
                   {he.nav.startFree}
                 </LinkButton>
                 <Link
@@ -58,27 +57,27 @@ export function Landing() {
               </div>
             </div>
             <HeroVisual />
-          </Container>
+          </div>
         </section>
 
         {/* 2 — Benefits strip */}
-        <section id="benefits" aria-labelledby="benefits-title" className="bg-ink text-white">
+        <section id="benefits" aria-labelledby="benefits-title" className="landing-benefits bg-ink text-white">
           <h2 id="benefits-title" className="sr-only">
             {t.valueTitle}
           </h2>
           <Container>
-            <ul className="grid grid-cols-2 lg:grid-cols-4">
-              {t.values.map((v, i) => {
+            <ul className="grid grid-cols-1 sm:grid-cols-3">
+              {t.values.slice(0, 3).map((v, i) => {
                 const Icon = valueIcons[i] ?? Tag;
                 return (
                   <li
                     key={v.title}
-                    className="flex flex-col gap-2 border-white/12 py-7 pe-4 odd:border-e lg:flex-row lg:items-center lg:gap-4 lg:border-e lg:px-6 lg:py-9 lg:last:border-e-0 lg:first:ps-0"
+                    className="flex items-center justify-center gap-4 border-b border-white/20 py-4 sm:border-b-0 sm:border-e sm:last:border-e-0 sm:py-6"
                   >
-                    <Icon className="size-7 shrink-0 text-accent" strokeWidth={1.75} aria-hidden />
+                    <Icon className="size-9 shrink-0 text-white" strokeWidth={1.75} aria-hidden />
                     <div>
                       <p className="text-[1.15rem] font-extrabold sm:text-[1.4rem]">{v.title}</p>
-                      <p className="text-[14px] text-white/65">{v.body}</p>
+
                     </div>
                   </li>
                 );
@@ -89,26 +88,26 @@ export function Landing() {
 
         {/* 3 — How it works */}
         <section id="how" aria-labelledby="how-title" className="bg-white">
-          <Container className="grid grid-cols-1 items-center gap-12 py-16 lg:grid-cols-[1fr_1.25fr] lg:gap-16 lg:py-28">
+          <Container className="grid grid-cols-1 items-center gap-8 py-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12 lg:py-10">
             <div>
               <h2
                 id="how-title"
-                className="max-w-[16ch] text-[2.25rem] leading-tight font-black tracking-tight sm:text-[3rem]"
+                className="text-[2rem] leading-tight font-black tracking-tight sm:text-[2.5rem]"
               >
                 {t.howTitle}
               </h2>
-              <ol className="mt-10 flex flex-col">
+              <ol className="mt-5 flex flex-col">
                 {t.steps.map((s, i) => {
                   const Icon = stepIcons[i] ?? Store;
                   return (
                     <Reveal
                       as="li"
                       key={s.title}
-                      className="flex items-start gap-5 border-t border-line py-6 first:border-t-0"
+                      className="flex items-center gap-4 py-4"
                     >
                       <span
                         dir="ltr"
-                        className="w-14 shrink-0 text-[2.5rem] leading-none font-black text-accent"
+                        className="w-14 shrink-0 border-e border-line pe-3 text-[2.25rem] leading-none font-black text-accent"
                       >
                         0{i + 1}
                       </span>
