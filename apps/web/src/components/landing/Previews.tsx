@@ -174,7 +174,7 @@ export function AgendaPreview({ className = '' }: { className?: string }) {
 
 export function DemoCaption({ children }: { children: string }) {
   return (
-    <p className="mt-3 flex items-center gap-2 text-[13px] text-muted">
+    <p className="mt-3 flex items-center gap-2 text-[13px] text-graphite">
       <Badge>{he.landing.mockDemoTag}</Badge>
       {children}
     </p>

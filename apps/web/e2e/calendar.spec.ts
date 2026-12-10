@@ -24,6 +24,8 @@ async function seed(page: import('@playwright/test').Page) {
 
 const step = 300_000;
 const soon = (mins: number) => Math.ceil((Date.now() + mins * 60_000) / step) * step;
+/** Same clock time tomorrow (rounded down, so it never slips into the day after). */
+const tomorrow = () => Math.floor((Date.now() + 24 * 3_600_000) / step) * step;
 
 test.describe('owner calendar', () => {
   test('desktop: week grid opens at the current time, with a now line', async ({ page, isMobile }) => {
@@ -58,7 +60,7 @@ test.describe('owner calendar', () => {
     test.skip(!isMobile, 'mobile only');
     const { book } = await seed(page);
     await book(soon(30), 'נועה כהן');
-    await book(soon(26 * 60), 'דנה מחר');
+    await book(tomorrow(), 'דנה מחר');
     await page.goto('/app/calendar');
     await expectNoHorizontalScroll(page);
     const days = page.getByRole('group', { name: 'ימי השבוע' });
@@ -85,7 +87,6 @@ test.describe('owner calendar', () => {
       isPrimary: true,
     });
     await expect(page).toHaveURL(/date=/);
-    // Late in the evening "tomorrow" may still be the same week; the booking is there either way.
     await expect(page.getByRole('button', { name: /דנה מחר/ })).toBeVisible();
 
     await page.getByRole('button', { name: /דנה מחר/ }).click();

@@ -1,13 +1,14 @@
 import { LoginInput, RegisterInput } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { CheckCircle2, Eye, EyeOff, Info } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { siApple } from 'simple-icons';
 import { Button, Field, FormError, Input, LinkButton, Skeleton } from '../../components/ui';
 import { ApiFailure, api } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import { AuthLayout } from './AuthLayout';
+import { useTitle } from '../../lib/useTitle';
+import { AuthFrame, AuthLayout } from './AuthLayout';
 
 const a = he.auth;
 const footerLink =
@@ -127,43 +128,45 @@ function OAuthButtons({ next }: { next: string }) {
   ];
   const off = providers ? list.filter((p) => !providers[p.key]) : [];
   return (
-    <div className="mb-7 flex flex-col gap-2.5" aria-busy={!providers || undefined}>
-      {list.map((p) =>
-        providers?.[p.key] ? (
-          <a
-            key={p.key}
-            href={`/api/v1/auth/oauth/${p.key}/start${q}`}
-            className={`${providerButton} ${p.on}`}
-          >
-            {p.icon}
-            {p.label}
-          </a>
-        ) : (
-          <button
-            key={p.key}
-            type="button"
-            disabled
-            aria-describedby={providers ? 'oauth-off' : undefined}
-            className={`${providerButton} cursor-not-allowed border border-line bg-paper text-ink/45`}
-          >
-            <span className={providers ? 'opacity-50 grayscale' : ''}>{p.icon}</span>
-            {p.label}
-            {providers && (
-              <span className="rounded-full bg-ink/6 px-2 py-0.5 text-[12px] font-medium text-muted">
-                {a.providerOff}
-              </span>
-            )}
-          </button>
-        ),
-      )}
+    <div className="mt-5 flex flex-col gap-2.5" aria-busy={!providers || undefined}>
+      <p className="flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+        {a.or}
+      </p>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        {list.map((p) =>
+          providers?.[p.key] ? (
+            <a
+              key={p.key}
+              href={`/api/v1/auth/oauth/${p.key}/start${q}`}
+              className={`${providerButton} ${p.on}`}
+            >
+              {p.icon}
+              {p.label}
+            </a>
+          ) : (
+            <button
+              key={p.key}
+              type="button"
+              disabled
+              aria-describedby={providers ? 'oauth-off' : undefined}
+              className={`${providerButton} cursor-not-allowed border border-line bg-paper text-ink/45`}
+            >
+              <span className={providers ? 'opacity-50 grayscale' : ''}>{p.icon}</span>
+              {p.label}
+              {providers && (
+                <span className="rounded-full bg-ink/6 px-2 py-0.5 text-[12px] font-medium text-muted sm:sr-only">
+                  {a.providerOff}
+                </span>
+              )}
+            </button>
+          ),
+        )}
+      </div>
       {off.length > 0 && (
         <p id="oauth-off" className="text-[13px] leading-relaxed text-muted">
           {a.providersOff(off.map((p) => p.name).join(' ועם '))}
         </p>
       )}
-      <p className="mt-3 flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-        {a.or}
-      </p>
     </div>
   );
 }
@@ -179,25 +182,172 @@ function safeNext(value: string | null): string {
   return value?.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : '/app';
 }
 
-export function LoginPage() {
-  const { user, loading, refresh } = useSession();
-  const [params] = useSearchParams();
-  const next = safeNext(params.get('next'));
+type Mode = 'login' | 'register';
+const MODES: Mode[] = ['login', 'register'];
+const PATH: Record<Mode, string> = { login: '/login', register: '/register' };
+
+/**
+ * Sign in and sign up on one screen, one tab each. /login and /register open the same component in
+ * the matching tab; switching tabs is a navigation, so Back and Forward move between them. The email
+ * typed so far moves along (in memory and in history state, never in the URL); passwords never leave
+ * the form, and each tab starts without the other tab's errors.
+ */
+export function AuthTabsPage() {
+  const { user, loading } = useSession();
+  const location = useLocation();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [params] = useSearchParams();
+  const mode: Mode = location.pathname.startsWith('/register') ? 'register' : 'login';
+  const next = safeNext(params.get('next'));
+  const [email, setEmail] = useState(() => {
+    const st = location.state as { email?: unknown } | null;
+    return typeof st?.email === 'string' ? st.email : '';
+  });
+  // Which way the content slides: towards the tab that was chosen.
+  const [dir, setDir] = useState<'fwd' | 'back'>('fwd');
+  const tabs = useRef<Record<Mode, HTMLButtonElement | null>>({ login: null, register: null });
+  useTitle(`${mode === 'login' ? a.loginTitle : a.registerTitle} · 9line`);
+
+  if (!loading && user) return <Navigate to={mode === 'login' ? next : '/app'} replace />;
+
+  function select(m: Mode, focus = false) {
+    if (focus) tabs.current[m]?.focus();
+    // Navigations render in a transition, so `mode` can lag the address bar for a moment:
+    // compare with the live URL so a quick second key press is not swallowed.
+    const current: Mode = window.location.pathname.startsWith('/register') ? 'register' : 'login';
+    if (m === current) return;
+    setDir(MODES.indexOf(m) > MODES.indexOf(current) ? 'fwd' : 'back');
+    navigate({ pathname: PATH[m], search: location.search }, { state: { email } });
+  }
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    // RTL: the next tab is to the left. Count from the focused tab, for the same reason.
+    const focused = MODES.findIndex((m) => tabs.current[m] === document.activeElement);
+    const i = focused >= 0 ? focused : MODES.indexOf(mode);
+    const to =
+      e.key === 'ArrowLeft'
+        ? MODES[(i + 1) % MODES.length]
+        : e.key === 'ArrowRight'
+          ? MODES[(i + MODES.length - 1) % MODES.length]
+          : e.key === 'Home'
+            ? MODES[0]
+            : e.key === 'End'
+              ? MODES[MODES.length - 1]
+              : null;
+    if (!to) return;
+    e.preventDefault();
+    select(to, true);
+  }
+
+  return (
+    <AuthFrame photo={mode === 'login' ? 'barber' : 'nails'}>
+      <div
+        role="tablist"
+        aria-label={a.tabsLabel}
+        onKeyDown={onKeyDown}
+        className="relative grid shrink-0 grid-cols-2 rounded-full bg-paper p-1"
+      >
+        <span
+          aria-hidden
+          className="auth-tab-indicator absolute inset-y-1 start-1 w-[calc(50%-0.25rem)] rounded-full bg-ink shadow-[0_6px_16px_-8px_rgb(8_30_40/0.6)]"
+          data-mode={mode}
+        />
+        {MODES.map((m) => (
+          <button
+            key={m}
+            ref={(el) => {
+              tabs.current[m] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`auth-tab-${m}`}
+            aria-selected={mode === m}
+            aria-controls="auth-panel"
+            tabIndex={mode === m ? 0 : -1}
+            onClick={() => select(m)}
+            className={`relative z-10 min-h-11 rounded-full text-[16px] font-bold transition-colors duration-200 ${mode === m ? 'text-white' : 'text-ink/70 hover:text-ink'}`}
+          >
+            {m === 'login' ? a.loginTitle : a.signupTab}
+          </button>
+        ))}
+      </div>
+      <div
+        key={mode}
+        role="tabpanel"
+        id="auth-panel"
+        aria-labelledby={`auth-tab-${mode}`}
+        className="auth-swap flex flex-1 flex-col pt-6"
+        data-dir={dir}
+      >
+        {mode === 'login' ? (
+          <LoginForm next={next} email={email} setEmail={setEmail} />
+        ) : (
+          <RegisterForm email={email} setEmail={setEmail} />
+        )}
+      </div>
+    </AuthFrame>
+  );
+}
+
+function EmailField({
+  value,
+  onChange,
+  error,
+  autoComplete,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  autoComplete: string;
+}) {
+  return (
+    <Field label={a.email} error={error || null}>
+      {({ id, describedBy, invalid }) => (
+        <Input
+          id={id}
+          name="email"
+          type="email"
+          inputMode="email"
+          enterKeyHint="next"
+          dir="ltr"
+          autoComplete={autoComplete}
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-describedby={describedBy}
+          aria-invalid={invalid || undefined}
+        />
+      )}
+    </Field>
+  );
+}
+
+function LoginForm({
+  next,
+  email,
+  setEmail,
+}: {
+  next: string;
+  email: string;
+  setEmail: (v: string) => void;
+}) {
+  const { refresh } = useSession();
+  const navigate = useNavigate();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-
-  if (!loading && user) return <Navigate to={next} replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     const parsed = LoginInput.safeParse({ email, password });
     if (!parsed.success) {
-      setFields({ email: parsed.error.issues.some((i) => i.path[0] === 'email') ? a.errors.email : '' });
+      setFields({
+        email: parsed.error.issues.some((i) => i.path[0] === 'email') ? a.errors.email : '',
+        password: parsed.error.issues.some((i) => i.path[0] === 'password') ? a.errors.passwordMissing : '',
+      });
       return;
     }
     setFields({});
@@ -205,6 +355,7 @@ export function LoginPage() {
     try {
       await api('/auth/login', { method: 'POST', json: parsed.data });
       await refresh();
+      // An internal link the owner came from (e.g. one booking) wins; otherwise "today".
       navigate(next, { replace: true });
     } catch (err) {
       setError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
@@ -214,45 +365,17 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout
-      title={a.loginTitle}
-      heading={a.loginHeadline}
-      subtitle={a.loginSubtitle}
-      footer={
-        <p>
-          {a.noAccount}{' '}
-          <Link to="/register" className={footerLink}>
-            {a.registerTitle}
-          </Link>
-        </p>
-      }
-    >
+    <>
+      <h1 className="text-[1.875rem] leading-[1.1] font-bold tracking-[-0.02em] sm:text-[2.25rem]">
+        {a.loginHeadline}
+      </h1>
+      <p className="mt-1.5 text-[16px] leading-relaxed text-muted">{a.loginSubtitle}</p>
       <OAuthNotice />
-      <OAuthButtons next={next} />
-      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-4">
         <FormError message={error} />
-        <Field label={a.email} error={fields.email || null}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              name="email"
-              type="email"
-              inputMode="email"
-              enterKeyHint="next"
-              dir="ltr"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              aria-describedby={describedBy}
-              aria-invalid={invalid || undefined}
-            />
-          )}
-        </Field>
-        <div className="flex flex-col gap-2.5">
-          <Field label={a.password}>
+        <EmailField value={email} onChange={setEmail} error={fields.email} autoComplete="username" />
+        <div className="flex flex-col gap-2">
+          <Field label={a.password} error={fields.password || null}>
             {(ids) => (
               <PasswordInput
                 {...ids}
@@ -265,7 +388,8 @@ export function LoginPage() {
           </Field>
           <Link
             to="/forgot-password"
-            className="self-end rounded-sm text-[14px] font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline"
+            state={{ email }}
+            className="self-end rounded-sm text-[14px] font-semibold text-accent-ink underline-offset-4 hover:underline"
           >
             {a.forgot}
           </Link>
@@ -274,19 +398,19 @@ export function LoginPage() {
           {a.loginCta}
         </Button>
       </form>
-    </AuthLayout>
+      <OAuthButtons next={next} />
+    </>
   );
 }
 
-export function RegisterPage() {
-  const { user, loading, refresh } = useSession();
+function RegisterForm({ email, setEmail }: { email: string; setEmail: (v: string) => void }) {
+  const { refresh } = useSession();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  if (!loading && user) return <Navigate to="/app" replace />;
 
   const fieldMessage = (key: string) =>
     key === 'name'
@@ -300,7 +424,7 @@ export function RegisterPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    const parsed = RegisterInput.safeParse(form);
+    const parsed = RegisterInput.safeParse({ name, email, password });
     if (!parsed.success) {
       const f: Record<string, string> = {};
       for (const i of parsed.error.issues) f[String(i.path[0])] = fieldMessage(String(i.path[0]));
@@ -316,6 +440,7 @@ export function RegisterPage() {
       });
       if (res.verification?.devLink) sessionStorage.setItem('9line.devVerify', res.verification.devLink);
       await refresh();
+      // A new owner sets up the business first.
       navigate('/onboarding', { replace: true });
     } catch (err) {
       if (err instanceof ApiFailure && err.fields.email === 'taken')
@@ -327,21 +452,12 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthLayout
-      title={a.registerTitle}
-      heading={a.registerHeadline}
-      subtitle={a.registerSubtitle}
-      footer={
-        <p>
-          {a.haveAccount}{' '}
-          <Link to="/login" className={footerLink}>
-            {a.loginTitle}
-          </Link>
-        </p>
-      }
-    >
-      <OAuthButtons next="/onboarding" />
-      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+    <>
+      <h1 className="text-[1.875rem] leading-[1.1] font-bold tracking-[-0.02em] sm:text-[2.25rem]">
+        {a.registerHeadline}
+      </h1>
+      <p className="mt-1.5 text-[16px] leading-relaxed text-muted">{a.registerSubtitle}</p>
+      <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-4">
         <FormError message={error} />
         <Field label={a.name} error={fields.name || null}>
           {({ id, describedBy, invalid }) => (
@@ -351,41 +467,22 @@ export function RegisterPage() {
               autoComplete="name"
               enterKeyHint="next"
               required
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
             />
           )}
         </Field>
-        <Field label={a.email} error={fields.email || null}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              name="email"
-              type="email"
-              inputMode="email"
-              enterKeyHint="next"
-              dir="ltr"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              aria-describedby={describedBy}
-              aria-invalid={invalid || undefined}
-            />
-          )}
-        </Field>
+        <EmailField value={email} onChange={setEmail} error={fields.email} autoComplete="email" />
         <Field label={a.password} hint={a.passwordHint} error={fields.password || null}>
           {(ids) => (
             <PasswordInput
               {...ids}
               autoComplete="new-password"
               enterKeyHint="go"
-              value={form.password}
-              onChange={(v) => setForm({ ...form, password: v })}
+              value={password}
+              onChange={setPassword}
             />
           )}
         </Field>
@@ -393,6 +490,7 @@ export function RegisterPage() {
           {a.registerCta}
         </Button>
       </form>
+      <OAuthButtons next="/onboarding" />
       <p className="mt-4 text-center text-[13px] leading-relaxed text-muted">
         {a.terms}{' '}
         <span className="inline-block whitespace-nowrap">
@@ -405,12 +503,17 @@ export function RegisterPage() {
           </Link>
         </span>
       </p>
-    </AuthLayout>
+    </>
   );
 }
 
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  // The address typed on the sign-in tab comes along (history state only).
+  const [email, setEmail] = useState(() => {
+    const st = location.state as { email?: unknown } | null;
+    return typeof st?.email === 'string' ? st.email : '';
+  });
   const [state, setState] = useState<{ sent: boolean; delivery: boolean; devLink?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

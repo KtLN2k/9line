@@ -1,20 +1,12 @@
-import { formatPrice } from '@9line/shared';
+import { formatDuration, formatPrice } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import {
-  Ban,
-  CalendarDays,
-  CalendarPlus,
-  ChevronLeft,
-  type LucideIcon,
-  Paintbrush,
-  Share2,
-} from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Ban, CalendarDays, ChevronLeft, type LucideIcon, Paintbrush, Plus, Share2 } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   type BookingStatus,
+  Button,
   Dialog,
-  EmptyState,
   ErrorState,
   LinkButton,
   Ltr,
@@ -22,8 +14,7 @@ import {
   StatusBadge,
 } from '../../components/ui';
 import { api } from '../../lib/api';
-import { fmtDayMonth, fmtMinutes, fmtTime } from '../../lib/format';
-import { useSession } from '../../lib/session';
+import { fmtDayMonth, fmtMinutes, fmtTime, fmtTodayLong } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusiness } from './BusinessContext';
@@ -162,20 +153,20 @@ function PageStats() {
 
 type QuickAction = { label: string; Icon: LucideIcon } & ({ onClick: () => void } | { to: string });
 
-/** Big, thumb-sized shortcuts: a row of five on every width, no horizontal scroll. */
+/** Big, thumb-sized shortcuts: one row on every width, no horizontal scroll. */
 function QuickActions({ items }: { items: QuickAction[] }) {
   const tile =
     'press flex h-full min-h-[5.25rem] flex-col items-center justify-center gap-2 rounded-[var(--radius-card)] border border-line bg-white px-1 py-3 text-center text-[12.5px] leading-tight font-bold transition-colors duration-[var(--duration-fast)] hover:border-ink/40 sm:text-[14px]';
   const icon = (Icon: LucideIcon, first: boolean) => (
     <span
-      className={`flex size-10 items-center justify-center rounded-full ${first ? 'bg-ink text-accent' : 'bg-paper text-ink'}`}
+      className={`flex size-10 items-center justify-center rounded-full ${first ? 'bg-ink text-accent-bright' : 'bg-paper text-ink'}`}
     >
       <Icon className="size-5" strokeWidth={2} aria-hidden />
     </span>
   );
   return (
     <nav aria-label={to.quick}>
-      <ul className="grid grid-cols-5 gap-2">
+      <ul className="grid grid-cols-4 gap-2">
         {items.map((a, i) => (
           <li key={a.label} className="min-w-0">
             {'to' in a ? (
@@ -196,67 +187,178 @@ function QuickActions({ items }: { items: QuickAction[] }) {
   );
 }
 
-/** The one thing an owner checks between clients: who is next, and how to reach them. */
-function NextCard({
-  booking,
+type TodayBooking = OverviewData['today'][number];
+
+const minutesOf = (b: { startsAt: number; endsAt: number }) => Math.round((b.endsAt - b.startsAt) / 60_000);
+
+/**
+ * The answer to "who is here now, and who is next?". A treatment in progress is shown as "now" and
+ * the following client separately, so the owner never mistakes one for the other. Canceled bookings
+ * are never "next".
+ */
+function NowNext({
+  current,
+  next,
+  later,
+  empty,
   tz,
   now,
   onOpen,
+  onAdd,
 }: {
-  booking: OverviewData['upcoming'][number] | undefined;
+  current: TodayBooking | undefined;
+  next: TodayBooking | undefined;
+  later: OverviewData['upcoming'][number] | undefined;
+  /** Nothing today and nothing coming up: the honest "no bookings yet" state. */
+  empty: boolean;
   tz: string;
   now: number;
   onOpen: (id: string) => void;
+  onAdd: () => void;
 }) {
-  if (!booking)
+  if (!current && !next)
     return (
-      <section className="rounded-[var(--radius-card)] bg-ink p-5 text-white">
-        <p className="text-[13px] font-bold text-accent">{to.nextBooking}</p>
-        <p className="mt-1 text-[20px] font-extrabold">{to.nothingNext}</p>
-        <p className="mt-1 text-[14px] text-white/70">{to.nothingNextBody}</p>
+      <section aria-labelledby="now-title" className="rounded-[var(--radius-card)] bg-ink p-5 text-white">
+        <h2 id="now-title" className="text-[20px] font-extrabold">
+          {empty ? he.app.emptyTitle : to.noMoreToday}
+        </h2>
+        <p className="mt-1 text-[14px] text-white/75">
+          {later
+            ? to.nextOn(
+                `${fmtDayMonth(later.startsAt, tz)} ${fmtTime(later.startsAt, tz)} · ${later.customerName}`,
+              )
+            : empty
+              ? he.app.emptyBody
+              : to.noMoreTodayBody}
+        </p>
+        <Button variant="primary" className="mt-4" onClick={onAdd}>
+          <Plus className="size-5" aria-hidden />
+          {to.addBooking}
+        </Button>
       </section>
     );
-  const live = booking.startsAt <= now && booking.endsAt > now;
-  const mins = Math.max(1, Math.round((booking.startsAt - now) / 60_000));
-  const sameDay = fmtDayMonth(booking.startsAt, tz) === fmtDayMonth(now, tz);
-  const when = live ? to.happeningNow : sameDay ? to.inMinutes(mins) : fmtDayMonth(booking.startsAt, tz);
+  const main = current ?? next;
+  if (!main) return null;
+  const live = main === current;
+  const mins = Math.max(1, Math.round((main.startsAt - now) / 60_000));
   return (
     <section
-      aria-labelledby="next-title"
-      className="relative overflow-hidden rounded-[var(--radius-card)] bg-ink p-5 text-white"
+      aria-labelledby="now-title"
+      className="overflow-hidden rounded-[var(--radius-card)] bg-ink text-white"
     >
-      <span aria-hidden className="absolute inset-y-0 start-0 w-1.5 bg-accent" />
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="next-title" className="text-[13px] font-bold text-accent">
-            {sameDay || live ? to.nextUp : to.nextBooking}
-            {when && <span className="font-medium text-white/70"> · {when}</span>}
-          </h2>
-          <p className="mt-1 truncate text-[22px] leading-tight font-extrabold">{booking.customerName}</p>
-          <p className="truncate text-[15px] text-white/75">{booking.serviceName}</p>
+      <div className="relative p-5">
+        <span aria-hidden className="absolute inset-y-0 start-0 w-1.5 bg-accent-bright" />
+        <h2 id="now-title" className="flex items-center gap-2 text-[13px] font-bold text-accent-bright">
+          {live ? (
+            <>
+              <span aria-hidden className="live-dot size-2 rounded-full bg-accent-bright" />
+              {to.now}
+              <span className="font-medium text-white/75">· {to.nowUntil(fmtTime(main.endsAt, tz))}</span>
+            </>
+          ) : (
+            <>
+              {to.nextUp}
+              <span className="font-medium text-white/75">
+                · {to.inMinutes(mins) || fmtTime(main.startsAt, tz)}
+              </span>
+            </>
+          )}
+        </h2>
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-[22px] leading-tight font-extrabold">{main.customerName}</p>
+            <p className="truncate text-[15px] text-white/80">
+              {main.serviceName} · {formatDuration(minutesOf(main))}
+            </p>
+          </div>
+          <Ltr className="shrink-0 text-[2rem] leading-none font-extrabold tabular-nums">
+            {fmtTime(main.startsAt, tz)}
+          </Ltr>
         </div>
-        <Ltr className="shrink-0 text-[2rem] leading-none font-extrabold tabular-nums">
-          {fmtTime(booking.startsAt, tz)}
-        </Ltr>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <ContactButtons phone={main.customerPhone} variant="inverse" />
+          <button
+            type="button"
+            onClick={() => onOpen(main.id)}
+            className="press ms-auto inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-control)] px-3 text-[15px] font-bold text-white hover:bg-white/10"
+          >
+            {to.details}
+            <ChevronLeft className="icon-dir size-4" aria-hidden />
+          </button>
+        </div>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <ContactButtons phone={booking.customerPhone} variant="inverse" />
-        <button
-          type="button"
-          onClick={() => onOpen(booking.id)}
-          className="press ms-auto inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-control)] px-3 text-[15px] font-bold text-white hover:bg-white/10"
-        >
-          {to.details}
-          <ChevronLeft className="icon-dir size-4" aria-hidden />
-        </button>
-      </div>
+      {live && (
+        <div className="border-t border-white/15 bg-white/[0.06] px-5 py-3">
+          {next ? (
+            <button
+              type="button"
+              onClick={() => onOpen(next.id)}
+              className="flex min-h-11 w-full items-center gap-3 text-start"
+            >
+              <span className="shrink-0 text-[13px] font-bold text-accent-bright">{to.afterThis}</span>
+              <Ltr className="shrink-0 font-extrabold tabular-nums">{fmtTime(next.startsAt, tz)}</Ltr>
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-bold">{next.customerName}</span>
+                <span className="text-white/75"> · {next.serviceName}</span>
+              </span>
+              <ChevronLeft className="icon-dir size-4 shrink-0" aria-hidden />
+            </button>
+          ) : (
+            <p className="text-[14px] text-white/80">{to.noneLater}</p>
+          )}
+        </div>
+      )}
     </section>
+  );
+}
+
+function DayRow({
+  b,
+  tz,
+  onOpen,
+  highlight,
+}: {
+  b: TodayBooking;
+  tz: string;
+  onOpen: (id: string) => void;
+  highlight: boolean;
+}) {
+  const canceled = b.status === 'canceled';
+  return (
+    <li>
+      <button
+        type="button"
+        data-booking={b.id}
+        onClick={() => onOpen(b.id)}
+        className={`press flex min-h-16 w-full items-center gap-3 rounded-xl border p-3 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${
+          highlight ? 'row-flash border-accent' : 'border-line'
+        }`}
+      >
+        <span className="flex w-14 shrink-0 flex-col">
+          <Ltr
+            className={`text-[16px] font-extrabold tabular-nums ${canceled ? 'text-muted line-through' : ''}`}
+          >
+            {fmtTime(b.startsAt, tz)}
+          </Ltr>
+          <span className="text-[12px] text-muted">{fmtMinutes(minutesOf(b))}</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate font-bold ${canceled ? 'text-muted line-through' : ''}`}>
+            {b.customerName}
+          </span>
+          <span className="block truncate text-[14px] text-muted">
+            {b.serviceName}
+            {b.priceAgorot > 0 && ` · ${formatPrice(b.priceAgorot)}`}
+          </span>
+        </span>
+        {b.status !== 'confirmed' && <StatusBadge status={b.status} />}
+      </button>
+    </li>
   );
 }
 
 export function OverviewPage() {
   const { bundle } = useBusiness();
-  const { user } = useSession();
   useTitle(`${he.app.nav.overview} · 9line`);
   const { data, error, loading, reload } = useLoad(
     (signal) => api<OverviewData>(bizPath(bundle, '/overview'), { signal }),
@@ -266,50 +368,81 @@ export function OverviewPage() {
   const [creating, setCreating] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // The booking that just changed (saved here or created) is marked for a moment after the refresh.
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 2400);
+    return () => clearTimeout(t);
+  }, [flash]);
+  // The floating "add" button appears on phones once the one at the top has scrolled away.
+  const addRef = useRef<HTMLButtonElement>(null);
+  const [addVisible, setAddVisible] = useState(true);
+  useEffect(() => {
+    const el = addRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setAddVisible(Boolean(e?.isIntersecting)));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const tz = bundle.business.timezone;
   const now = Date.now();
   const active = data?.today.filter((b) => b.status !== 'canceled') ?? [];
   const done = active.filter((b) => b.status === 'completed').length;
-  // Today's list carries the next booking when there is one; otherwise the first on a later day.
-  const next =
-    active.find((b) => b.status === 'confirmed' && b.endsAt > now) ??
-    data?.upcoming.find((b) => b.endsAt > now);
+  const current = active.find((b) => b.status === 'confirmed' && b.startsAt <= now && b.endsAt > now);
+  const next = active.find((b) => b.status === 'confirmed' && b.startsAt > now);
+  const featured = new Set([current?.id, next?.id]);
+  const rest = (data?.today ?? []).filter((b) => b.endsAt > now && !featured.has(b.id));
+  const earlier = (data?.today ?? []).filter((b) => b.endsAt <= now && !featured.has(b.id));
   const later = data?.upcoming.filter((b) => b.startsAt >= now) ?? [];
   const published = bundle.business.status === 'published';
 
   const actions: QuickAction[] = [
-    { label: to.actions.newBooking, Icon: CalendarPlus, onClick: () => setCreating(true) },
     { label: to.actions.block, Icon: Ban, onClick: () => setBlocking(true) },
     { label: to.actions.calendar, Icon: CalendarDays, to: '/app/calendar' },
     { label: to.actions.editPage, Icon: Paintbrush, to: '/app/page' },
     { label: to.actions.share, Icon: Share2, onClick: () => setSharing(true) },
   ];
+  const changed = (id: string) => {
+    setFlash(id);
+    reload();
+  };
 
   return (
     <>
       <PageHeader
-        title={user?.name ? to.greeting(user.name.split(' ')[0] ?? '') : he.app.nav.overview}
-        eyebrow={fmtDayMonth(now, tz)}
+        title={he.app.nav.overview}
+        eyebrow={fmtTodayLong(now, tz)}
+        actions={
+          <Button ref={addRef} variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-5" aria-hidden />
+            {to.addBooking}
+          </Button>
+        }
       />
       {error && <ErrorState message={error.message} onRetry={reload} offline={error.code === 'OFFLINE'} />}
       {loading && !data && (
         <div className="flex flex-col gap-4">
           <Skeleton className="h-40 rounded-[var(--radius-card)]" />
-          <div className="grid grid-cols-5 gap-2">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-21 rounded-[var(--radius-card)]" />
-            ))}
-          </div>
+          <Skeleton className="h-48 rounded-[var(--radius-card)]" />
         </div>
       )}
       {data && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-6">
-          {/* Main column: what is happening now. On a phone this is the whole first screen. */}
+          {/* Main column: who is here now, who is next, the rest of today. */}
           <div className="flex min-w-0 flex-col gap-5">
-            <NextCard booking={next} tz={tz} now={now} onOpen={setOpen} />
-            <QuickActions items={actions} />
+            <NowNext
+              current={current}
+              next={next}
+              later={later[0]}
+              empty={!data?.today.length && !later.length}
+              tz={tz}
+              now={now}
+              onOpen={setOpen}
+              onAdd={() => setCreating(true)}
+            />
             <Panel
-              title={he.app.today}
+              title={to.restOfDay}
               action={
                 <Link
                   to="/app/calendar"
@@ -320,56 +453,34 @@ export function OverviewPage() {
               }
             >
               {data.today.length === 0 ? (
-                <EmptyState
-                  title={he.app.emptyTitle}
-                  body={he.app.emptyBody}
-                  icon={<CalendarDays className="size-6" aria-hidden />}
-                />
+                <p className="text-[15px] text-muted">{to.nothingToday}</p>
+              ) : rest.length === 0 ? (
+                <p className="text-[15px] text-muted">{current || next ? to.noneLater : to.noMoreToday}</p>
               ) : (
                 <ul className="flex flex-col gap-2">
-                  {data.today.map((b) => {
-                    const past = b.endsAt <= now;
-                    const isNext = b.id === next?.id;
-                    return (
-                      <li key={b.id}>
-                        <button
-                          type="button"
-                          onClick={() => setOpen(b.id)}
-                          className={`press flex min-h-16 w-full items-center gap-3 rounded-xl border p-3 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${
-                            isNext ? 'border-accent bg-accent-soft' : 'border-line'
-                          } ${past && !isNext ? 'opacity-70' : ''}`}
-                        >
-                          <span className="flex w-14 shrink-0 flex-col">
-                            <Ltr className="text-[15px] font-extrabold tabular-nums">
-                              {fmtTime(b.startsAt, tz)}
-                            </Ltr>
-                            <Ltr className="text-[12px] text-muted tabular-nums">{fmtTime(b.endsAt, tz)}</Ltr>
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span
-                              className={`block truncate font-bold ${b.status === 'canceled' ? 'text-muted line-through' : ''}`}
-                            >
-                              {b.customerName}
-                            </span>
-                            <span className="block truncate text-[14px] text-muted">
-                              {b.serviceName}
-                              {b.priceAgorot > 0 && ` · ${formatPrice(b.priceAgorot)}`}
-                            </span>
-                          </span>
-                          {isNext ? (
-                            <span className="rounded-full bg-ink px-2 py-0.5 text-[12px] font-bold text-white">
-                              {to.nextUp}
-                            </span>
-                          ) : (
-                            b.status !== 'confirmed' && <StatusBadge status={b.status} />
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
+                  {rest.map((b) => (
+                    <DayRow key={b.id} b={b} tz={tz} onOpen={setOpen} highlight={flash === b.id} />
+                  ))}
                 </ul>
               )}
+              {earlier.length > 0 && (
+                <details className="group mt-3">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-[14px] font-bold text-muted hover:text-ink">
+                    <ChevronLeft
+                      className="icon-dir size-4 transition-transform group-open:-rotate-90"
+                      aria-hidden
+                    />
+                    {to.earlierToday(earlier.length)}
+                  </summary>
+                  <ul className="mt-2 flex flex-col gap-2 opacity-80">
+                    {earlier.map((b) => (
+                      <DayRow key={b.id} b={b} tz={tz} onOpen={setOpen} highlight={flash === b.id} />
+                    ))}
+                  </ul>
+                </details>
+              )}
             </Panel>
+            <QuickActions items={actions} />
           </div>
 
           {/* Side column: the numbers, then what is coming. */}
@@ -434,11 +545,23 @@ export function OverviewPage() {
         bundle={bundle}
         bookingId={open}
         onClose={() => setOpen(null)}
-        onChanged={reload}
+        onChanged={() => open && changed(open)}
       />
       {creating && (
-        <NewBookingDialog bundle={bundle} open onClose={() => setCreating(false)} onCreated={reload} />
+        <NewBookingDialog bundle={bundle} open onClose={() => setCreating(false)} onCreated={changed} />
       )}
+      {/* Phones: "add" stays under the thumb, above the bottom bar and the home indicator. */}
+      <button
+        type="button"
+        onClick={() => setCreating(true)}
+        aria-hidden={addVisible || undefined}
+        tabIndex={addVisible ? -1 : undefined}
+        data-shown={!addVisible || undefined}
+        className="fab fixed start-4 z-20 inline-flex min-h-13 items-center gap-2 rounded-full bg-cta px-5 text-[16px] font-bold text-on-cta shadow-[0_12px_28px_-10px_rgb(8_30_40/0.7)] md:hidden"
+      >
+        <Plus className="size-5" aria-hidden />
+        {to.addBooking}
+      </button>
       {blocking && <BlockDialog bundle={bundle} open onClose={() => setBlocking(false)} onCreated={reload} />}
       <Dialog open={sharing} onClose={() => setSharing(false)} title={to.sharePage} variant="sheet">
         {published ? (

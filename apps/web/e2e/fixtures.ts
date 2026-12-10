@@ -19,8 +19,8 @@ export const test = base.extend<{ consoleErrors: string[]; clientIp: string }>({
     async ({ page }, use) => {
       const errors: string[] = [];
       page.on('console', (msg) => {
-        // 404/409 resource logs are expected where a test exercises those paths.
-        if (msg.type() === 'error' && !/status of (404|409)/.test(msg.text())) errors.push(msg.text());
+        // 401 (a wrong password), 404 and 409 resource logs are expected where a test exercises those paths.
+        if (msg.type() === 'error' && !/status of (401|404|409)/.test(msg.text())) errors.push(msg.text());
       });
       page.on('pageerror', (err) => errors.push(err.message));
       await use(errors);

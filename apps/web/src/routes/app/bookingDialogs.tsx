@@ -18,8 +18,8 @@ import {
   StatusBadge,
   Textarea,
 } from '../../components/ui';
-import { api } from '../../lib/api';
-import { fmtLongDate, fmtPhone, fmtTime, isoOf } from '../../lib/format';
+import { ApiFailure, api } from '../../lib/api';
+import { fmtDayMonth, fmtLongDate, fmtPhone, fmtTime, isoOf } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
 import { useIsNarrow } from '../../lib/useNarrow';
@@ -76,6 +76,9 @@ function SlotChooser({
   excludeBookingId,
   value,
   onChange,
+  refreshKey = 0,
+  preferred,
+  onPreferredMissing,
 }: {
   bundle: BusinessBundle;
   serviceId: string;
@@ -83,6 +86,11 @@ function SlotChooser({
   excludeBookingId?: string;
   value: number | null;
   onChange: (ms: number) => void;
+  /** Changing it reloads the free times (e.g. after the chosen one was taken). */
+  refreshKey?: number;
+  /** A time chosen elsewhere (a calendar cell): selected once the free times arrive, if it is free. */
+  preferred?: number | null;
+  onPreferredMissing?: () => void;
 }) {
   const tz = bundle.business.timezone;
   const qs = new URLSearchParams({ serviceId, date, ...(excludeBookingId ? { excludeBookingId } : {}) });
@@ -91,8 +99,15 @@ function SlotChooser({
       serviceId && date
         ? api<{ slots: { startsAt: number }[] }>(bizPath(bundle, `/availability?${qs}`), { signal })
         : Promise.resolve({ slots: [] }),
-    [serviceId, date, excludeBookingId],
+    [serviceId, date, excludeBookingId, refreshKey],
   );
+  const [usedPreferred, setUsedPreferred] = useState(false);
+  useEffect(() => {
+    if (!data || usedPreferred || preferred == null) return;
+    setUsedPreferred(true);
+    if (data.slots.some((s) => s.startsAt === preferred)) onChange(preferred);
+    else onPreferredMissing?.();
+  }, [data, usedPreferred, preferred, onChange, onPreferredMissing]);
   if (!serviceId || !date) return null;
   if (loading) return <Skeleton className="h-24 w-full rounded-lg" />;
   if (error) return <p className="text-[14px] text-danger">{error.message}</p>;
@@ -372,7 +387,8 @@ export function NewBookingDialog({
   bundle: BusinessBundle;
   open: boolean;
   onClose: () => void;
-  onCreated: () => void;
+  /** Called with the new booking's id once the server has saved it. */
+  onCreated: (id: string) => void;
   initial?: { date?: string; minute?: number; customer?: { id: string; name: string } };
 }) {
   const toast = useToast();
@@ -398,6 +414,11 @@ export function NewBookingDialog({
         : '',
   });
   const [slot, setSlot] = useState<number | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const narrow = useIsNarrow();
+  // A time picked on the calendar grid: preselected once the free times for that day load.
+  const preferred =
+    initial?.date && initial.minute != null ? localToUtc(initial.date, initial.minute, tz) : null;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -417,7 +438,7 @@ export function NewBookingDialog({
       }
     }
     if (!startsAt) {
-      setFormError('נא לבחור שעה.');
+      setFormError(tm.chooseTime);
       return;
     }
     if (!initial?.customer && (v.name.trim().length < 2 || !v.phone.trim())) {
@@ -430,7 +451,7 @@ export function NewBookingDialog({
     setErrors({});
     setBusy(true);
     try {
-      await api(bizPath(bundle, '/bookings'), {
+      const res = await api<{ id: string }>(bizPath(bundle, '/bookings'), {
         method: 'POST',
         json: {
           serviceId,
@@ -442,10 +463,19 @@ export function NewBookingDialog({
           allowOutsideHours: v.outside,
         },
       });
-      toast('התור נקבע');
-      onCreated();
+      // Confirmed only after the server answered.
+      toast(tm.created(`${fmtDayMonth(startsAt, tz)} ${fmtTime(startsAt, tz)}`));
+      onCreated(res.id);
       onClose();
     } catch (err) {
+      if (err instanceof ApiFailure && err.code === 'SLOT_TAKEN') {
+        // Someone took the time meanwhile: fresh times, everything else stays as typed.
+        setSlot(null);
+        setRefreshKey((k) => k + 1);
+        setErrors({});
+        setFormError(tm.slotTaken);
+        return;
+      }
       const d = describeFailure(err);
       setErrors(d.fields);
       setFormError(d.form);
@@ -459,6 +489,7 @@ export function NewBookingDialog({
       open={open}
       onClose={onClose}
       title={tm.title}
+      variant={narrow ? 'sheet' : 'drawer'}
       footer={
         <>
           <Button type="submit" form="new-booking" variant="dark" loading={busy}>
@@ -493,6 +524,41 @@ export function NewBookingDialog({
               </Select>
             )}
           </Field>
+          {initial?.customer ? (
+            <p className="rounded-lg bg-paper p-3 text-[15px]">
+              {td.customer}: <strong>{initial.customer.name}</strong>
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={tm.customerName} error={errors.name || null}>
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid}
+                    autoComplete="off"
+                    value={v.name}
+                    onChange={(e) => setV({ ...v, name: e.target.value })}
+                  />
+                )}
+              </Field>
+              <Field label={tm.customerPhone} error={errors.phone || null}>
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid}
+                    type="tel"
+                    inputMode="tel"
+                    dir="ltr"
+                    autoComplete="off"
+                    value={v.phone}
+                    onChange={(e) => setV({ ...v, phone: e.target.value })}
+                  />
+                )}
+              </Field>
+            </div>
+          )}
           <Field label={tm.date}>
             {({ id }) => (
               <Input
@@ -536,42 +602,10 @@ export function NewBookingDialog({
                 date={v.date}
                 value={slot}
                 onChange={setSlot}
+                refreshKey={refreshKey}
+                preferred={v.date === initial?.date ? preferred : null}
+                onPreferredMissing={() => setV((x) => ({ ...x, outside: true }))}
               />
-            </div>
-          )}
-          {initial?.customer ? (
-            <p className="rounded-lg bg-paper p-3 text-[15px]">
-              {td.customer}: <strong>{initial.customer.name}</strong>
-            </p>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={tm.customerName} error={errors.name || null}>
-                {({ id, describedBy, invalid }) => (
-                  <Input
-                    id={id}
-                    aria-describedby={describedBy}
-                    aria-invalid={invalid}
-                    autoComplete="off"
-                    value={v.name}
-                    onChange={(e) => setV({ ...v, name: e.target.value })}
-                  />
-                )}
-              </Field>
-              <Field label={tm.customerPhone} error={errors.phone || null}>
-                {({ id, describedBy, invalid }) => (
-                  <Input
-                    id={id}
-                    aria-describedby={describedBy}
-                    aria-invalid={invalid}
-                    type="tel"
-                    inputMode="tel"
-                    dir="ltr"
-                    autoComplete="off"
-                    value={v.phone}
-                    onChange={(e) => setV({ ...v, phone: e.target.value })}
-                  />
-                )}
-              </Field>
             </div>
           )}
           <Field label={td.note} optional>

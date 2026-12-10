@@ -692,7 +692,7 @@ function MonthGrid({
               className={`flex min-h-20 flex-col items-stretch gap-1 border-s border-b border-line p-1.5 text-start transition-colors duration-[var(--duration-fast)] hover:bg-paper sm:min-h-28 ${other ? 'bg-paper/60 text-muted' : ''}`}
             >
               <span
-                className={`self-start rounded-full px-1.5 text-[13px] font-bold ${k === today ? 'bg-accent text-ink' : ''}`}
+                className={`self-start rounded-full px-1.5 text-[13px] font-bold ${k === today ? 'bg-accent text-on-accent' : ''}`}
               >
                 {d.day}
               </span>

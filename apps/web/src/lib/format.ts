@@ -50,3 +50,13 @@ export function fmtWindow(minutes: number): string {
   if (minutes % 60 === 0) return minutes === 60 ? 'שעה' : `${minutes / 60} שעות`;
   return `${minutes} דקות`;
 }
+
+/** "יום רביעי, 10 בדצמבר" in the business's time zone. */
+export function fmtTodayLong(ms: number, tz = TZ): string {
+  return new Intl.DateTimeFormat('he-IL', {
+    timeZone: tz,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(ms);
+}

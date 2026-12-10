@@ -98,7 +98,7 @@ export function WeekGrid({
             <span className={`font-bold ${d.isClosed ? 'text-muted' : ''}`}>{d.weekday}</span>
             <span
               dir="ltr"
-              className={d.isToday ? 'rounded-full bg-accent px-1.5 font-bold text-ink' : 'text-muted'}
+              className={d.isToday ? 'rounded-full bg-accent px-1.5 font-bold text-on-accent' : 'text-muted'}
             >
               {d.date}
             </span>
@@ -167,7 +167,7 @@ export function WeekGrid({
                     e.kind === 'block'
                       ? 'bg-[repeating-linear-gradient(135deg,#f0f0ee_0,#f0f0ee_6px,#e6e6e4_6px,#e6e6e4_12px)] text-muted'
                       : e.highlight
-                        ? 'bg-accent text-ink'
+                        ? 'bg-accent text-on-accent'
                         : e.status === 'canceled'
                           ? 'bg-white text-muted line-through border border-dashed border-line'
                           : e.status === 'completed'

@@ -84,7 +84,7 @@ test.describe('owner app shell', () => {
     await createOwner(page);
     await page.goto('/app');
     await expect(page.getByRole('heading', { name: 'אין עדיין תורים' })).toBeVisible();
-    await page.getByRole('button', { name: 'תור חדש' }).first().click();
+    await page.getByRole('button', { name: 'הוספת תור' }).first().click();
     await expect(page.getByRole('dialog', { name: 'תור חדש' })).toBeVisible();
   });
 

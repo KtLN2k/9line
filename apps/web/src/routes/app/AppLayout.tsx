@@ -74,13 +74,13 @@ function SideLink({ to, label, Icon, badge = 0 }: AppNavItem & { badge?: number 
       {({ isActive }) => (
         <>
           <Icon
-            className={`size-5 shrink-0 ${isActive ? 'text-accent' : ''}`}
+            className={`size-5 shrink-0 ${isActive ? 'text-accent-bright' : ''}`}
             strokeWidth={1.9}
             aria-hidden
           />
           <span className="sr-only lg:not-sr-only">{label}</span>
           {badge > 0 && (
-            <span className="absolute top-1.5 end-1.5 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-black text-ink lg:static lg:ms-auto">
+            <span className="absolute top-1.5 end-1.5 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-black text-on-accent lg:static lg:ms-auto">
               {badge > 99 ? '99+' : badge}
               <span className="sr-only"> חדשות</span>
             </span>
@@ -209,7 +209,7 @@ function Shell({ unread }: { unread: number }) {
             {unread > 0 && (
               <span
                 aria-hidden
-                className="absolute top-1.5 end-1.5 flex min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-4.5 font-black text-ink ring-2 ring-white"
+                className="absolute top-1.5 end-1.5 flex min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-4.5 font-black text-on-accent ring-2 ring-white"
               >
                 {unread > 9 ? '9+' : unread}
               </span>
@@ -218,7 +218,7 @@ function Shell({ unread }: { unread: number }) {
         </header>
         <main
           id="main"
-          className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-28 sm:px-6 md:pb-10 lg:px-10 lg:pt-8"
+          className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-36 sm:px-6 md:pb-10 lg:px-10 lg:pt-8"
         >
           <SetupBanner />
           <Outlet />
@@ -245,7 +245,7 @@ function Shell({ unread }: { unread: number }) {
               }`}
             >
               <span
-                className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${active ? 'bg-ink text-accent' : ''}`}
+                className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${active ? 'bg-ink text-accent-bright' : ''}`}
               >
                 <Icon className="size-5" aria-hidden />
               </span>
@@ -260,7 +260,7 @@ function Shell({ unread }: { unread: number }) {
           className={`press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${moreActive ? 'font-bold text-ink' : 'font-medium text-muted'}`}
         >
           <span
-            className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${moreActive ? 'bg-ink text-accent' : ''}`}
+            className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${moreActive ? 'bg-ink text-accent-bright' : ''}`}
           >
             <Ellipsis className="size-5" aria-hidden />
             {unread > 0 && (
@@ -373,7 +373,7 @@ function SetupBanner() {
       <span className="flex-1 text-[15px] font-medium">{he.app.overview.unpublished}</span>
       <Link
         to="/onboarding"
-        className="rounded-lg bg-accent px-4 py-2 text-[14px] font-bold text-ink hover:bg-accent-hover"
+        className="rounded-lg bg-accent px-4 py-2 text-[14px] font-bold text-on-accent hover:bg-accent-hover"
       >
         {he.app.overview.finishSetup}
       </Link>

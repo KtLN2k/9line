@@ -12,24 +12,27 @@
  * accents: the slash, icons, selection and small marks.
  */
 @theme {
-  --color-accent: #ff701f;
-  --color-accent-hover: #e8600f;
-  --color-accent-soft: #ffefe5;
-  /* Text and icons on an accent fill, and accent used as text/icon on white (≥ 3:1). Business pages override these with their own accent. */
-  --color-on-accent: #111111;
-  --color-accent-ink: #b8541b;
+  /* Navy and teal (PR #5 brand). Contrast: white on teal 5.3:1, white on navy 16.7:1, teal-bright on navy 6.7:1. */
+  --color-accent: #23777c;
+  --color-accent-hover: #155c61;
+  --color-accent-soft: #e3f1f1;
+  /* Accent used as text or icon on navy (the darker teal is only 3.2:1 there). */
+  --color-accent-bright: #59b1b4;
+  /* Text and icons on an accent fill. Business pages override these with their own accent. */
+  --color-on-accent: #ffffff;
+  --color-accent-ink: #19666a;
   /* Filled action buttons (white text, WCAG AA). Business pages map these to their own accent. */
-  --color-cta: #cc4a0a;
-  --color-cta-hover: #b44106;
+  --color-cta: #23777c;
+  --color-cta-hover: #155c61;
   --color-on-cta: #ffffff;
-  --color-ink: #111111;
-  --color-surface-dark: #1a1a1a;
-  --color-graphite: #2b2b2b;
-  --color-gray: #666666;
-  --color-muted: #666666;
-  --color-line: #e5e5e5;
-  --color-field: #8c8c8c;
-  --color-paper: #f4f4f4;
+  --color-ink: #0b202b;
+  --color-surface-dark: #081e28;
+  --color-graphite: #193944;
+  --color-gray: #5a6e74;
+  --color-muted: #5a6e74;
+  --color-line: #d4dfe0;
+  --color-field: #869a9f;
+  --color-paper: #f2f6f6;
   --color-white: #ffffff;
   --color-success: #1f7a3d;
   --color-danger: #b42318;
@@ -854,5 +857,88 @@ dialog.nav-drawer[data-closing]::backdrop {
   from {
     opacity: 0;
     transform: translateY(10px);
+  }
+}
+
+/* ───────────── Sign in / sign up ───────────── */
+/* The phone photo strip shrinks first when the screen is short (e.g. keyboard or a small phone). */
+.auth-strip {
+  height: clamp(6.5rem, 20dvh, 10.5rem);
+}
+@media (max-height: 640px) {
+  .auth-strip {
+    height: 5rem;
+  }
+}
+@media (max-height: 520px) {
+  .auth-strip {
+    display: none;
+  }
+}
+.auth-photo {
+  opacity: 0;
+  transition: opacity 450ms var(--ease-out);
+}
+.auth-photo[data-active] {
+  opacity: 1;
+}
+.auth-tab-indicator {
+  transition: transform 260ms var(--ease-out);
+}
+/* RTL: the second tab is to the left. */
+.auth-tab-indicator[data-mode="register"] {
+  transform: translateX(-100%);
+}
+.auth-swap {
+  animation: auth-swap-fwd 200ms var(--ease-out) both;
+}
+.auth-swap[data-dir="back"] {
+  animation-name: auth-swap-back;
+}
+@keyframes auth-swap-fwd {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+@keyframes auth-swap-back {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+/* ───────────── Owner "today" ───────────── */
+/* Floating "add booking" on phones: above the bottom bar and the iPhone home indicator. */
+.fab {
+  bottom: calc(3.5rem + env(safe-area-inset-bottom) + 0.875rem);
+  opacity: 0;
+  transform: translateY(0.75rem) scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+.fab[data-shown] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.live-dot {
+  animation: live-dot 1.6s ease-in-out infinite;
+}
+@keyframes live-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* The booking that was just saved or created, marked for a moment after the list refreshes. */
+.row-flash {
+  animation: row-flash 2.4s var(--ease-out) both;
+}
+@keyframes row-flash {
+  0%,
+  60% {
+    background: var(--color-accent-soft);
   }
 }

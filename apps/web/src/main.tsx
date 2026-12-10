@@ -14,9 +14,8 @@ import { OverviewPage } from './routes/app/Overview';
 import { AvailabilityPage, PageEditorPage, ServicesPage, SettingsPage } from './routes/app/Settings';
 import { TeamPage } from './routes/app/Team';
 import {
+  AuthTabsPage,
   ForgotPasswordPage,
-  LoginPage,
-  RegisterPage,
   ResetPasswordPage,
   VerifyEmailPage,
 } from './routes/auth/AuthPages';
@@ -42,8 +41,11 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: '/', element: <Landing /> },
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
+      // One component for both tabs: it stays mounted while switching, so the tab indicator slides.
+      {
+        element: <AuthTabsPage />,
+        children: [{ path: '/login' }, { path: '/register' }],
+      },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/verify-email', element: <VerifyEmailPage /> },

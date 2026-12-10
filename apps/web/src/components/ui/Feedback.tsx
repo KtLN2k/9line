@@ -84,7 +84,7 @@ export function Badge({
 }) {
   const tones = {
     neutral: 'bg-paper text-ink border border-line',
-    accent: 'bg-accent text-ink',
+    accent: 'bg-accent text-on-accent',
     dark: 'bg-ink text-white',
     success: 'bg-white text-success border border-success/40',
     danger: 'bg-white text-danger border border-danger/40',

@@ -99,7 +99,15 @@ test.describe('end-to-end: owner sets up, customer books, owner sees it', () => 
     // Owner sees the booking in the dashboard and the calendar.
     await page.goto('/app');
     await expect(page.getByText('יוסי לוי').first()).toBeVisible();
-    await page.goto('/app/calendar?view=day');
+    // Open the day the booking falls on: late in the evening the first free time is tomorrow.
+    const me = (await (await page.context().request.get('/api/v1/auth/me')).json()) as {
+      businesses: { id: string }[];
+    };
+    const list = (await (
+      await page.context().request.get(`/api/v1/biz/${me.businesses[0]?.id}/bookings`)
+    ).json()) as { bookings: { startsAt: number }[] };
+    const day = toIsoDate(getZonedParts(list.bookings[0]?.startsAt ?? Date.now(), TZ));
+    await page.goto(`/app/calendar?view=day&date=${day}`);
     await page
       .getByRole('button', { name: /יוסי לוי/ })
       .first()
