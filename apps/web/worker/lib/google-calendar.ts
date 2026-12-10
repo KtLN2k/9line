@@ -102,7 +102,8 @@ export interface CalendarGrant {
 function claimsOf(jwt: string | undefined): Record<string, unknown> {
   try {
     const part = (jwt ?? '').split('.')[1] ?? '';
-    return JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+    const bin = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0))));
   } catch {
     return {};
   }

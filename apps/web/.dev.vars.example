@@ -1,10 +1,20 @@
 # Copy to .dev.vars for local development. Never commit real values.
-# Stage 2 (auth):
-# BETTER_AUTH_SECRET=generate-with-openssl-rand-base64-32
+# Everything is optional: without a value the feature shows "דורש הגדרה" and does nothing.
+# Full instructions (callback URLs, DNS, scopes): docs/SETUP-INTEGRATIONS.md
+
+# Email (Resend)
+# RESEND_API_KEY=
+# EMAIL_FROM=9line <no-reply@mail.your-domain>
+
+# Google sign-in + Google Calendar sync (one OAuth client, separate scopes)
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
-# Stage 5 (integrations):
-# EMAIL_PROVIDER_API_KEY=
+
+# Encrypts calendar OAuth tokens at rest. 32 bytes, base64: openssl rand -base64 32
 # TOKEN_ENCRYPTION_KEY=
-# VAPID_PUBLIC_KEY=
-# VAPID_PRIVATE_KEY=
+
+# Sign in with Apple (HTTPS domain required, so test on preview)
+# APPLE_CLIENT_ID=
+# APPLE_TEAM_ID=
+# APPLE_KEY_ID=
+# APPLE_PRIVATE_KEY=

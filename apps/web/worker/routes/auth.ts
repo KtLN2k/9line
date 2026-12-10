@@ -5,8 +5,10 @@ import { z } from 'zod';
 import { auditStmt } from '../lib/audit';
 import { hashPassword, newId, randomToken, sha256, verifyPassword } from '../lib/crypto';
 import { emailConfigured, sendEmail } from '../lib/email';
+import { resetEmail, verifyEmail } from '../lib/email-templates';
 import { ApiError } from '../lib/errors';
-import { body, isLocalEnv } from '../lib/http';
+import { body, defer, isLocalEnv } from '../lib/http';
+import { processOutbox } from '../lib/notify';
 import {
   callbackUrl,
   consumeState,
@@ -28,6 +30,17 @@ function origin(c: Context<AppEnv>): string {
   return c.env.APP_ENV === 'development' || (c.env.APP_ENV as string) === 'test'
     ? new URL(c.req.url).origin
     : c.env.PUBLIC_ORIGIN;
+}
+
+/** Welcome email through the outbox: retried by the cron, sent once (dedupe key per user). */
+function welcomeStmt(db: D1Database, userId: string, now: number) {
+  return db
+    .prepare(
+      `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, created_at, updated_at)
+       VALUES (?1, NULL, 'email', 'user_welcome', ?2, ?3, ?4, ?4, ?4)
+       ON CONFLICT (dedupe_key) DO NOTHING`,
+    )
+    .bind(newId(), JSON.stringify({ userId }), `user:${userId}:welcome`, now);
 }
 
 /** Issue a single-use token (only its hash is stored) and email the link. Local envs get the link back. */
@@ -58,13 +71,12 @@ async function issueToken(
     ),
   ]);
   const link = `${origin(c)}/${purpose === 'email_verify' ? 'verify-email' : 'reset-password'}#token=${token}`;
-  const a = he.auth;
-  const sent = await sendEmail(c.env, {
-    to: user.email,
-    subject: purpose === 'email_verify' ? a.emailVerifySubject : a.emailResetSubject,
-    lines: purpose === 'email_verify' ? [a.emailVerifyBody] : [a.emailResetBody, a.emailResetIgnore],
-    action: { label: purpose === 'email_verify' ? a.emailVerifyCta : a.emailResetCta, url: link },
-  });
+  // Sent right away, not through the outbox: the person is waiting for it, and the raw token must
+  // never be stored. One quick retry covers a transient provider error.
+  const content = purpose === 'email_verify' ? verifyEmail({ link }) : resetEmail({ link });
+  const msg = { to: user.email, idempotencyKey: `${purpose}:${user.id}:${now}`, ...content };
+  let sent = await sendEmail(c.env, msg);
+  if (!sent.ok && sent.reason === 'provider_error') sent = await sendEmail(c.env, msg);
   return { emailSent: sent.ok, ...(isLocalEnv(c) ? { devLink: link } : {}) };
 }
 
@@ -130,7 +142,9 @@ auth.post('/register', async (c) => {
       `INSERT INTO auth_accounts (id, user_id, provider_id, account_id, created_at, updated_at) VALUES (?1, ?2, 'email', ?3, ?4, ?4)`,
     ).bind(newId(), id, input.email, now),
     auditStmt(c.env.DB, 'user.register', { actorUserId: id, targetType: 'user', targetId: id }),
+    welcomeStmt(c.env.DB, id, now),
   ]);
+  defer(c, processOutbox(c.env, 5));
   await createSession(c, id);
   const verification = await issueToken(c, { id, email: input.email }, 'email_verify');
   const user: SessionUser = {
@@ -320,9 +334,11 @@ async function finishOAuth(
     .first<{ id: string }>();
   let userId = linked?.id;
   if (!userId) {
-    const byEmail = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?1 AND deleted_at IS NULL')
+    const byEmail = await c.env.DB.prepare(
+      'SELECT id, email_verified FROM users WHERE email = ?1 AND deleted_at IS NULL',
+    )
       .bind(identity.email)
-      .first<{ id: string }>();
+      .first<{ id: string; email_verified: number }>();
     // Link to an existing account only when the provider vouches for the address.
     if (byEmail && !identity.emailVerified) return c.redirect('/login?oauth=email_unverified', 302);
     const stmts: D1PreparedStatement[] = [];
@@ -334,6 +350,15 @@ async function finishOAuth(
           now,
         ),
       );
+      // Pre-hijacking guard: an account registered with this address but never verified may have
+      // been created by someone else. The provider proves who owns the address, so that password
+      // and any open sessions stop working (the owner can set a new password with a reset).
+      if (!byEmail.email_verified) {
+        stmts.push(
+          c.env.DB.prepare('UPDATE users SET password_hash = NULL WHERE id = ?1').bind(userId),
+          c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(userId),
+        );
+      }
     } else {
       userId = newId();
       stmts.push(
@@ -353,19 +378,24 @@ async function finishOAuth(
         data: { provider: p },
       }),
     );
+    if (!byEmail) stmts.push(welcomeStmt(c.env.DB, userId, now));
     await c.env.DB.batch(stmts);
+    if (!byEmail) defer(c, processOutbox(c.env, 5));
   }
   await createSession(c, userId);
   return c.redirect(stored.returnTo ?? '/app', 302);
 }
 
-auth.get('/oauth/google/callback', (c) =>
-  finishOAuth(c, 'google', c.req.query('code'), c.req.query('state'), null),
-);
+auth.get('/oauth/google/callback', (c) => {
+  // The person pressed "cancel" on Google's screen.
+  if (c.req.query('error')) return c.redirect('/login?oauth=canceled', 302);
+  return finishOAuth(c, 'google', c.req.query('code'), c.req.query('state'), null);
+});
 
 /** Apple posts the result as a form (response_mode=form_post); exempt from the JSON-only CSRF rule. */
 auth.post('/oauth/apple/callback', async (c) => {
   const form = await c.req.parseBody();
+  if (typeof form.error === 'string') return c.redirect('/login?oauth=canceled', 302);
   let name: string | null = null;
   if (typeof form.user === 'string') {
     try {

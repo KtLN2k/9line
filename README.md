@@ -44,11 +44,16 @@ Everything below is optional: without it the feature is hidden or marked "לא �
 
 | Secret / setting | Turns on |
 |---|---|
-| `RESEND_API_KEY`, `EMAIL_FROM` (verified sender domain) | Verification, password reset, booking confirmation and owner emails |
+| `RESEND_API_KEY`, `EMAIL_FROM` (verified sender domain) | Welcome, verification, password reset, booking confirmation, reminder, reschedule, cancellation and owner emails |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Redirect URI `${PUBLIC_ORIGIN}/api/v1/auth/oauth/google/callback` |
+| …plus `TOKEN_ENCRYPTION_KEY` | Google Calendar sync. Redirect URI `${PUBLIC_ORIGIN}/api/v1/integrations/google/callback` |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Sign in with Apple. Return URL `${PUBLIC_ORIGIN}/api/v1/auth/oauth/apple/callback` |
-| Cron trigger (e.g. every 15 min) in `wrangler.jsonc` | Appointment reminders and retries of failed emails (immediate emails are sent right after each booking change) |
+| Cron trigger (every 15 min) in `wrangler.jsonc` | Reminders, email retries and calendar sync retries (immediate sends happen right after each booking change) |
 | `UPDATE users SET is_super_admin = 1 WHERE email = '…'` | Access to `/admin` |
 
-Not built yet: two-way Google Calendar sync, WhatsApp/SMS messages, external ad networks (AdSense), R2 media
-storage, payments. See [ADR-0003](docs/adr/0003-auth.md) for auth details.
+Step-by-step setup for each (Google Cloud, Apple Developer, Resend DNS, Cloudflare secrets):
+[docs/SETUP-INTEGRATIONS.md](docs/SETUP-INTEGRATIONS.md). The Apple Calendar subscription feed needs no setup.
+
+Not built yet: two-way calendar sync (9line writes to Google; Google edits do not flow back), WhatsApp/SMS
+messages, external ad networks (AdSense), R2 media storage, payments. See [ADR-0003](docs/adr/0003-auth.md) for
+auth details.
