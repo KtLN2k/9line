@@ -11,11 +11,17 @@ const pages = [
   { name: 'business', path: '/b/demo-barber' },
   { name: 'app', path: '/app' },
   { name: 'register', path: '/register' },
+  { name: 'not-found', path: '/b/no-such-place' },
 ];
 const widths = [
+  { w: 320, h: 640, mobile: true },
   { w: 375, h: 812, mobile: true },
+  { w: 390, h: 844, mobile: true },
+  { w: 430, h: 932, mobile: true },
   { w: 768, h: 1024, mobile: true },
+  { w: 1024, h: 768, mobile: false },
   { w: 1440, h: 900, mobile: false },
+  { w: 1920, h: 1080, mobile: false },
 ];
 
 test.skip(!process.env.SCREENSHOTS, 'set SCREENSHOTS=1');

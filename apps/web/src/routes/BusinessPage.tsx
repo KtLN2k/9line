@@ -9,7 +9,7 @@ import { he } from '@9line/shared/i18n';
 import { AtSign, Clock, Globe, Info, MapPin, Phone } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Container, ErrorState, Logo, Ltr, Skeleton } from '../components/ui';
+import { buttonClass, Container, ErrorState, Logo, Ltr, Skeleton, SkipLink } from '../components/ui';
 import { fetchPublicBusiness, type LoadResult } from '../lib/api';
 import { useTitle } from '../lib/useTitle';
 
@@ -40,13 +40,8 @@ export function BusinessPage() {
   );
 
   return (
-    <div className="min-h-dvh bg-cloud">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-3 focus:text-white"
-      >
-        {he.a11y.skipToContent}
-      </a>
+    <div className="min-h-dvh bg-paper">
+      <SkipLink />
       <main id="main" className="pb-28 lg:pb-0">
         {result.state === 'loading' && <BusinessSkeleton />}
         {result.state === 'not_found' && <NotFoundBlock />}
@@ -75,6 +70,7 @@ export function BusinessPage() {
 }
 
 function BusinessView({ business: b }: { business: PublicBusiness }) {
+  const phoneHref = b.phone ? `tel:${b.phone.replace(/[^+\d]/g, '')}` : null;
   return (
     <>
       <div className="fade-in">
@@ -86,35 +82,48 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
             </Container>
           </div>
         )}
-        <Container className="grid grid-cols-1 gap-6 py-4 sm:py-8 lg:grid-cols-[1fr_380px] lg:items-start lg:gap-10">
+
+        {/* Cover: original monochrome panel until the business uploads a photo (R2, Phase 2C). */}
+        <div aria-hidden className="grain relative h-40 overflow-hidden bg-surface-dark sm:h-56 lg:h-64">
+          <span className="absolute -bottom-[30%] end-[4%] select-none text-[16rem] leading-none font-black text-white/[0.05] sm:text-[22rem]">
+            {b.name.slice(0, 1)}
+          </span>
+        </div>
+
+        <Container className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px] lg:items-start lg:gap-10">
           {/* Start side: identity and info */}
           <div className="flex min-w-0 flex-col gap-6">
-            <header className="overflow-hidden rounded-[var(--radius-media)] bg-white">
+            <header className="relative -mt-12 rounded-[var(--radius-media)] border border-line bg-white p-5 sm:-mt-16 sm:p-8">
               <div
-                className="on-dark flex aspect-[3/2] items-end bg-graphite p-5 text-white sm:aspect-[16/7] sm:p-8"
                 aria-hidden
+                className="-mt-12 mb-4 flex size-20 items-center justify-center rounded-[18px] border-4 border-white bg-ink text-[2.25rem] font-black text-accent sm:-mt-16 sm:size-24"
               >
-                <span className="text-[5rem] font-extrabold leading-none opacity-20 sm:text-[8rem]">
-                  {b.name.slice(0, 1)}
-                </span>
+                {b.name.slice(0, 1)}
               </div>
-              <div className="p-5 sm:p-8">
-                <p className="text-[15px] font-medium text-muted">
-                  {he.categories[b.category]}
-                  {b.city && ` · ${b.city}`}
-                </p>
-                <h1 className="mt-1 text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
-                  {b.name}
-                </h1>
-                {b.description && (
-                  <p className="mt-4 max-w-prose text-[17px] text-graphite">{b.description}</p>
+              <p className="text-[15px] font-medium text-muted">
+                {he.categories[b.category]}
+                {b.city && ` · ${b.city}`}
+              </p>
+              <h1 className="mt-1 text-[2rem] leading-tight font-black tracking-tight break-words sm:text-[3rem]">
+                {b.name}
+              </h1>
+              {b.description && <p className="mt-3 max-w-prose text-[17px] text-ink/80">{b.description}</p>}
+              <div className="mt-5 flex flex-wrap gap-2">
+                <a href="#booking-mobile" className={buttonClass('primary', 'md', 'lg:hidden')}>
+                  {t.bookCta}
+                </a>
+                {phoneHref && (
+                  <a href={phoneHref} className={buttonClass('secondary', 'md')}>
+                    <Phone className="size-4" aria-hidden />
+                    {t.call}
+                  </a>
                 )}
               </div>
             </header>
 
             <section
               aria-labelledby="services-title"
-              className="rounded-[var(--radius-media)] bg-white p-5 sm:p-8 lg:hidden"
+              className="rounded-[var(--radius-media)] border border-line bg-white p-5 sm:p-8 lg:hidden"
             >
               <ServicesList business={b} titleId="services-title" />
             </section>
@@ -122,9 +131,9 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <section
                 aria-labelledby="hours-title"
-                className="rounded-[var(--radius-media)] bg-white p-5 sm:p-8"
+                className="rounded-[var(--radius-media)] border border-line bg-white p-5 sm:p-8"
               >
-                <h2 id="hours-title" className="flex items-center gap-2 text-xl font-bold">
+                <h2 id="hours-title" className="flex items-center gap-2 text-xl font-extrabold">
                   <Clock className="size-5" aria-hidden />
                   {t.hours}
                 </h2>
@@ -138,7 +147,7 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
           <aside
             id="booking"
             aria-labelledby="booking-title"
-            className="hidden rounded-[var(--radius-media)] bg-white p-6 lg:sticky lg:top-6 lg:block"
+            className="hidden rounded-[var(--radius-media)] border border-line bg-white p-6 lg:sticky lg:top-6 lg:-mt-16 lg:block"
           >
             <ServicesList business={b} titleId="booking-title" />
             <BookingNotice />
@@ -147,15 +156,13 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
             <BookingNotice />
           </div>
         </Container>
+        <div className="h-10 lg:h-16" />
       </div>
 
       {/* Outside .fade-in: an animated transform would become the containing block of position:fixed. */}
       {/* Mobile bottom CTA with safe-area. Scrolls to the booking notice until online booking ships. */}
       <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 px-4 pt-3 backdrop-blur-sm lg:hidden">
-        <a
-          href="#booking-mobile"
-          className="flex min-h-12 w-full items-center justify-center rounded-[var(--radius-control)] bg-accent text-[17px] font-bold text-ink"
-        >
+        <a href="#booking-mobile" className={buttonClass('primary', 'lg', 'w-full')}>
           {t.bookCta}
         </a>
       </div>
@@ -166,7 +173,7 @@ function BusinessView({ business: b }: { business: PublicBusiness }) {
 function ServicesList({ business: b, titleId }: { business: PublicBusiness; titleId: string }) {
   return (
     <>
-      <h2 id={titleId} className="text-xl font-bold">
+      <h2 id={titleId} className="text-xl font-extrabold">
         {t.services}
       </h2>
       {b.services.length === 0 ? (
@@ -178,7 +185,7 @@ function ServicesList({ business: b, titleId }: { business: PublicBusiness; titl
               <div className="min-w-0">
                 <p className="font-bold break-words">{s.name}</p>
                 <p className="text-[14px] text-muted">{he.business.minutes(s.durationMinutes)}</p>
-                {s.description && <p className="mt-1 text-[14px] text-graphite">{s.description}</p>}
+                {s.description && <p className="mt-1 text-[14px] text-ink/80">{s.description}</p>}
               </div>
               <p className="shrink-0 font-bold">
                 {s.priceIsFrom && <span className="text-[13px] font-medium text-muted">{t.priceFrom}</span>}
@@ -194,7 +201,7 @@ function ServicesList({ business: b, titleId }: { business: PublicBusiness; titl
 
 function BookingNotice() {
   return (
-    <div className="mt-4 rounded-[var(--radius-card)] border-2 border-dashed border-field/70 p-4">
+    <div className="mt-4 rounded-[var(--radius-card)] bg-paper p-4">
       <p className="font-bold">{t.bookingSoon}</p>
       <p className="mt-1 text-[14px] text-muted">{t.bookingSoonHint}</p>
     </div>
@@ -247,8 +254,11 @@ function ContactCard({ business: b }: { business: PublicBusiness }) {
   if (!hasAny) return null;
   const row = 'flex min-h-11 items-center gap-3 py-1 text-[15px]';
   return (
-    <section aria-labelledby="contact-title" className="rounded-[var(--radius-media)] bg-white p-5 sm:p-8">
-      <h2 id="contact-title" className="text-xl font-bold">
+    <section
+      aria-labelledby="contact-title"
+      className="rounded-[var(--radius-media)] border border-line bg-white p-5 sm:p-8"
+    >
+      <h2 id="contact-title" className="text-xl font-extrabold">
         {t.contact}
       </h2>
       <ul className="mt-3">
@@ -330,8 +340,8 @@ function BusinessSkeleton() {
 function NotFoundBlock() {
   return (
     <Container className="py-24">
-      <h1 className="text-4xl font-extrabold">{t.notFoundTitle}</h1>
-      <p className="mt-3 max-w-prose text-[17px] text-graphite">{t.notFoundBody}</p>
+      <h1 className="text-4xl font-black tracking-tight sm:text-5xl">{t.notFoundTitle}</h1>
+      <p className="mt-3 max-w-prose text-[17px] text-ink/80">{t.notFoundBody}</p>
       <Link to="/" className="mt-6 inline-block font-bold underline underline-offset-4">
         {he.auth.backHome}
       </Link>

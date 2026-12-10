@@ -16,6 +16,17 @@ test.describe('landing', () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test('benefits strip, three steps, and no invented numbers', async ({ page }) => {
+    await page.goto('/');
+    const benefits = page.locator('#benefits');
+    for (const v of ['0 ₪ בחודש', 'תורים ללא הגבלה', 'עמוד עסקי משלך', 'ללא עמלות']) {
+      await expect(benefits.getByText(v, { exact: true })).toBeVisible();
+    }
+    await expect(page.locator('#how ol > li')).toHaveCount(3);
+    // Illustrations are labeled as such.
+    await expect(page.getByText('המחשה').first()).toBeAttached();
+  });
+
   test('has at most 5 content sections and no ads', async ({ page }) => {
     await page.goto('/');
     expect(await page.locator('main > section').count()).toBeLessThanOrEqual(5);
@@ -39,7 +50,7 @@ test.describe('landing', () => {
 
   test('"see an example" opens the demo business page', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: 'לראות עמוד לדוגמה' }).click();
+    await page.getByRole('link', { name: 'לצפייה בעמוד לדוגמה' }).click();
     await expect(page).toHaveURL(/\/b\/demo-barber$/);
     await expect(page.getByRole('heading', { level: 1, name: 'מספרת הדוגמה' })).toBeVisible();
   });
@@ -48,7 +59,9 @@ test.describe('landing', () => {
     await page.goto('/');
     await page.getByRole('main').getByRole('link', { name: 'פתיחת עסק בחינם' }).first().click();
     await expect(page).toHaveURL(/\/register$/);
-    await expect(page.getByText('ההרשמה עדיין לא פתוחה')).toBeVisible();
+    await expect(page.getByRole('note')).toContainText('נפתחות בשלב הבא');
+    // The form is visible but disabled until the account API ships.
+    await expect(page.getByRole('button', { name: 'יצירת חשבון' })).toBeDisabled();
     // No fake auth providers.
     await expect(page.getByRole('button', { name: /Google|Apple/ })).toHaveCount(0);
   });
