@@ -57,7 +57,7 @@ test.describe('sandbox: sample page and landing phone demo', () => {
     await expect(page).toHaveURL(/\/b\/demo-mila$/);
   });
 
-  test('landing phone demo plays the whole flow, makes no booking and stops on touch', async ({
+  test('landing phone demo plays the whole flow, stops on success, replays and yields to touch', async ({
     page,
     isMobile,
   }) => {
@@ -68,13 +68,28 @@ test.describe('sandbox: sample page and landing phone demo', () => {
     const phone = page.getByRole('figure', { name: /הדגמה חיה: קביעת תור/ });
     await expect(phone).toBeVisible();
     // Success screen of the sandbox flow inside the phone.
-    await expect(phone.getByText('זו הדגמה: לא נקבע תור')).toBeVisible({ timeout: 45_000 });
+    const success = phone.getByText('זו הדגמה: לא נקבע תור');
+    await expect(success).toBeVisible({ timeout: 45_000 });
     expect(calls).toEqual([]);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
-    // Touching the phone hands it over to the visitor.
+    // It rests on the success screen with one round Replay over it, and no pause.
+    const replay = phone.getByRole('button', { name: 'הפעלת ההדגמה מחדש' });
+    await expect(replay).toHaveCount(1);
+    await expect(phone.getByRole('button', { name: 'עצירת ההדגמה' })).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    await expect(success).toBeVisible();
+
+    // Replay starts a fresh run from the top of the page.
+    await replay.click();
+    await expect(success).toHaveCount(0);
+    await expect(phone.getByRole('button', { name: 'עצירת ההדגמה' })).toBeVisible();
+
+    // Touching the phone mid-run hands it over to the visitor.
     await phone.click({ position: { x: 40, y: 200 } });
-    await expect(page.getByRole('button', { name: 'הפעלת ההדגמה מחדש' }).first()).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'הפעלת ההדגמה מחדש' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'עצירת ההדגמה' })).toHaveCount(0);
+    expect(calls).toEqual([]);
   });
 
   test('with reduced motion the demo waits for the visitor', async ({ page }) => {

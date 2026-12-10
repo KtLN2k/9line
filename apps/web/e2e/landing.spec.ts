@@ -140,7 +140,7 @@ test('desktop nav glides to sections below the sticky header', async ({ page, is
   for (const [name, id] of [
     ['איך זה עובד', 'how-title'],
     ['שאלות נפוצות', 'faq-title'],
-  ]) {
+  ] as const) {
     await page.getByRole('banner').getByRole('link', { name }).click();
     await expect(page.locator(`#${id}`)).toBeFocused();
     await expect

@@ -375,28 +375,51 @@
   border-radius: 2px;
   background: linear-gradient(90deg, #1f1f22, #4a4a4e);
 }
-.iphone-tap {
+/* Demo cursor: an arrow whose tip is the click point; a short press and a small ring on click. */
+.demo-cursor {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 60;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
-  border-radius: 9999px;
-  background: rgb(17 17 17 / 0.22);
-  box-shadow:
-    0 0 0 2px rgb(255 255 255 / 0.9),
-    0 6px 16px rgb(0 0 0 / 0.25);
+  z-index: 65;
   pointer-events: none;
   opacity: 0;
-  transition:
-    transform 650ms var(--ease-out),
-    opacity 250ms ease;
+  will-change: transform;
+  transition: opacity 220ms ease;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.25));
 }
-.iphone-tap[data-down] {
-  scale: 0.8;
-  background: rgb(17 17 17 / 0.35);
+.demo-cursor svg {
+  display: block;
+  margin: -2px 0 0 -3px;
+  transform-origin: 3px 2px;
+  transition: transform 110ms var(--ease-out);
+}
+.demo-cursor[data-down] svg {
+  transform: scale(0.86);
+}
+.demo-cursor::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 2px solid rgb(17 17 17 / 0.35);
+  opacity: 0;
+  transform: scale(0.3);
+}
+.demo-cursor[data-click]::before {
+  animation: demo-click 420ms var(--ease-out);
+}
+@keyframes demo-click {
+  from {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
 }
 
 /* In-frame booking sheet (embedded business page). */
