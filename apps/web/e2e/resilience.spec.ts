@@ -5,7 +5,7 @@ import { createOwner, expect, ORIGIN, test, uniqueIp, uniquePhone } from './fixt
  * The customer side when things go wrong: a slow or failing network, a lost response after the
  * booking was saved, and a business with no free time. A booking is never doubled.
  */
-async function customer(page: Page, slug: string) {
+async function customer(page: Page) {
   const ctx = await page
     .context()
     .browser()
@@ -34,7 +34,7 @@ test.describe('customer booking under bad conditions', () => {
     page,
   }) => {
     const { slug } = await createOwner(page);
-    const { ctx, p, errors } = await customer(page, slug);
+    const { ctx, p, errors } = await customer(page);
     let calls = 0;
     await p.route('**/availability?**', async (route) => {
       calls++;
@@ -71,7 +71,7 @@ test.describe('customer booking under bad conditions', () => {
 
   test('offline when confirming, then a lost response: details kept, one booking only', async ({ page }) => {
     const { slug, businessId } = await createOwner(page);
-    const { ctx, p } = await customer(page, slug);
+    const { ctx, p } = await customer(page);
     await p.goto(`/b/${slug}`);
     const card = p.locator('#booking');
     await card
@@ -121,7 +121,7 @@ test.describe('customer booking under bad conditions', () => {
       data: { hours: [] },
     });
     expect(r.ok(), await r.text()).toBeTruthy();
-    const { ctx, p } = await customer(page, slug);
+    const { ctx, p } = await customer(page);
     await p.goto(`/b/${slug}`);
     const card = p.locator('#booking');
     await expect(card.getByText('אין שעות פנויות בשבוע הזה.')).toBeVisible();

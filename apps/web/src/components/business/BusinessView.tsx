@@ -602,7 +602,8 @@ function TitleBlock({ business: b, contact }: { business: PublicBusiness; contac
         <p className="text-[14px] font-bold text-muted">{he.categories[b.category]}</p>
         <Heading
           level={1}
-          className="mt-1 text-[2rem] leading-[1.08] font-black tracking-tight break-words @min-[40rem]:text-[2.5rem] @5xl:text-[3rem]"
+          // A long name steps down a size so it stays a title rather than a block of text.
+          className={`mt-1 leading-[1.08] font-black tracking-tight break-words ${b.name.length > 32 ? 'text-[1.625rem] @min-[40rem]:text-[2.125rem] @5xl:text-[2.5rem]' : 'text-[2rem] @min-[40rem]:text-[2.5rem] @5xl:text-[3rem]'}`}
         >
           {b.name}
         </Heading>

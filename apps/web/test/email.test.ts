@@ -104,7 +104,7 @@ describe('email templates', () => {
     expect(confirmed.html).toContain('נועה &lt;script&gt;');
     expect(confirmed.text).toContain('שעה: 10:30');
     expect(confirmed.text).toContain('₪');
-    expect(renderEmail(bookingRescheduledEmail(sample)).text).toMatch(/במקום: .*10:30/);
+    expect(renderEmail(bookingRescheduledEmail(sample)).text).toMatch(/המועד הקודם: .*10:30/);
     expect(ownerBookingEmail('booking_canceled', sample).subject).toMatch(/^תור בוטל/);
     expect(ownerBookingEmail('booking_created', sample).action?.url).toBe(
       `${ORIGIN}/app/bookings?booking=b-1`,

@@ -159,7 +159,7 @@ async function fakeApple() {
     'sign',
     'verify',
   ])) as CryptoKeyPair;
-  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const pkcs8 = new Uint8Array((await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer);
   const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...pkcs8))}\n-----END PRIVATE KEY-----`;
   const env: TestEnv = {
     APPLE_CLIENT_ID: 'il.example.9line.web',

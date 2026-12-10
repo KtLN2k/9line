@@ -46,18 +46,22 @@ export function PhotoMosaic({
   const [main, ...rest] = photos as [Photo, ...Photo[]];
   const side = rest.slice(0, 2);
   const hidden = photos.length - 1 - side.length;
-  const tile = 'overflow-hidden rounded-[18px] bg-paper';
+  // Rows are sized by the mosaic, never by a photo's own shape (a tall portrait would otherwise
+  // stretch its cell past the mosaic and over the content below).
+  const tile = 'min-h-0 overflow-hidden rounded-[18px] bg-paper';
 
   return (
     <>
       <div
-        className={`hidden h-[clamp(260px,24cqw,360px)] gap-3 @3xl:grid ${side.length ? 'grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)]' : 'grid-cols-1'}`}
+        className={`hidden h-[clamp(260px,24cqw,360px)] grid-rows-[minmax(0,1fr)] gap-3 @3xl:grid ${side.length ? 'grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)]' : 'grid-cols-1'}`}
       >
         <div className={tile}>
           <Img photo={main} className="" eager />
         </div>
         {side.length > 0 && (
-          <div className={`grid gap-3 ${side.length === 2 ? 'grid-rows-2' : 'grid-rows-1'}`}>
+          <div
+            className={`grid min-h-0 gap-3 ${side.length === 2 ? 'grid-rows-[minmax(0,1fr)_minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}
+          >
             {side.map((p, i) => (
               <div key={p.id} className={`${tile} relative`}>
                 <Img photo={p} className="" />

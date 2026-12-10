@@ -109,7 +109,7 @@ export function bookingRescheduledEmail(b: BookingEmailData): EmailContent {
   const was = b.previousStartsAt
     ? [
         {
-          label: 'במקום',
+          label: 'המועד הקודם',
           value: `${formatLongDate(b.previousStartsAt, b.timeZone)} · ${formatTime(b.previousStartsAt, b.timeZone)}`,
         },
       ]
