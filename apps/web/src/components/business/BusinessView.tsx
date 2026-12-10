@@ -329,6 +329,10 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
                 : null
             }
           />
+          {/* Room under the footer for the fixed booking bar, so the page's last line can scroll clear of it. */}
+          {canBook && service && (
+            <div aria-hidden className="h-[calc(7.5rem+env(safe-area-inset-bottom))] bg-paper @5xl:hidden" />
+          )}
 
           {/* Outside .fade-in: an animated transform would become the containing block of position:fixed. */}
           {canBook && service && (
@@ -729,7 +733,8 @@ function ServicesSection({
     );
   }
   const row =
-    'flex items-center gap-3 border-b border-line py-4 @5xl:gap-5 @5xl:rounded-[18px] @5xl:border @5xl:p-3 @5xl:pe-5';
+    // The section below opens with its own rule, so the last row drops its line on mobile.
+    'flex items-center gap-3 border-b border-line py-4 last:border-b-0 @5xl:gap-5 @5xl:last:border-b @5xl:rounded-[18px] @5xl:border @5xl:p-3 @5xl:pe-5';
   if (!selectable) {
     return (
       <section id={ids.services} aria-labelledby={ids.servicesTitle}>

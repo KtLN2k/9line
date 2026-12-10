@@ -113,6 +113,18 @@ async function checkPage(page: Page, slug: string, name: string, tag: string) {
     await expect(
       page.getByRole('button', { name: /בחירת מועד|המשך לפרטים|קביעת תור/ }).first(),
     ).toBeVisible();
+    // At the end of the page nothing of the footer stays under the fixed booking bar.
+    const hiddenUnderBar = await page.evaluate(async () => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await new Promise((r) => setTimeout(r, 100));
+      const bar = document.querySelector('[data-booking-bar]');
+      const top = bar && bar.getBoundingClientRect().height > 0 ? bar.getBoundingClientRect().top : Infinity;
+      return [...document.querySelectorAll('footer a, footer p, footer img')]
+        .filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().bottom > top + 1)
+        .map((e) => e.textContent?.trim().slice(0, 20) || e.tagName);
+    });
+    expect(hiddenUnderBar, `footer under the booking bar at ${width}`).toEqual([]);
+    await page.evaluate(() => window.scrollTo(0, 0));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/edge-${tag}-${width}.png`, fullPage: true });
   }
 }
