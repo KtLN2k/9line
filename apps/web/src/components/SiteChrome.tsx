@@ -1,10 +1,11 @@
 import { SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Menu, X } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
+import { prefersReducedMotion, scrollToSection } from '../lib/scroll';
 import { useSession } from '../lib/session';
-import { Container, LinkButton, Logo } from './ui';
+import { Container, LinkButton, Logo, SwapLabel } from './ui';
 
 const anchors = [
   { href: '/#how', label: he.nav.howItWorks },
@@ -34,21 +35,41 @@ function useScrolled() {
   return scrolled;
 }
 
+/** Three bars that fold into an X. Purely visual: the button around it carries the name. */
+function MenuGlyph({ open }: { open: boolean }) {
+  return (
+    <span aria-hidden className="menu-glyph" data-open={open || undefined}>
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
 /**
  * Site header. It is fixed over a spacer of its full height, so when it shrinks on scroll the
- * page content never moves.
+ * page content never moves. On phones the menu opens as a drawer from the left, the side of its
+ * button (logo on the right, menu on the left in RTL).
  */
 export function SiteHeader() {
-  const dialog = useRef<HTMLDialogElement>(null);
   const { user } = useSession();
   const scrolled = useScrolled();
-  const close = () => dialog.current?.close();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const onHome = location.pathname === '/';
+  const goToSection = (e: React.MouseEvent, href: string) => {
+    if (!onHome || !href.startsWith('/#')) return;
+    e.preventDefault();
+    scrollToSection(href.slice(2));
+  };
   return (
     <div className="h-16">
       <header
+        data-site-header=""
         data-scrolled={scrolled || undefined}
         className={`fixed inset-x-0 top-0 z-30 border-b bg-white/92 backdrop-blur-md transition-[height,box-shadow,border-color] duration-[250ms] ease-[var(--ease-out)] ${
-          scrolled ? 'h-14 border-line shadow-[0_8px_24px_-18px_rgb(0_0_0/0.35)]' : 'h-16 border-line/70'
+          scrolled ? 'h-14 border-line shadow-[0_6px_14px_-12px_rgb(0_0_0/0.18)]' : 'h-16 border-line/70'
         }`}
       >
         <Container className="flex h-full items-center gap-6">
@@ -65,7 +86,8 @@ export function SiteHeader() {
               <a
                 key={a.href}
                 href={a.href}
-                className="rounded-md px-3 py-2 text-[15px] font-medium text-ink/80 hover:text-ink"
+                onClick={(e) => goToSection(e, a.href)}
+                className="rounded-md px-3 py-2 text-[15px] font-medium text-ink/75 transition-colors duration-[var(--duration-hover)] hover:text-ink"
               >
                 {a.label}
               </a>
@@ -78,66 +100,183 @@ export function SiteHeader() {
               </LinkButton>
             ) : (
               <>
-                <Link to="/login" className="rounded-md px-3 py-2 text-[15px] font-bold hover:bg-ink/5">
+                <Link
+                  to="/login"
+                  className="rounded-md px-3 py-2 text-[15px] font-semibold transition-colors duration-[var(--duration-hover)] hover:bg-ink/5"
+                >
                   {he.nav.login}
                 </Link>
-                <LinkButton to="/register">{he.nav.startFree}</LinkButton>
+                <LinkButton to="/register" className="swap-trigger">
+                  <SwapLabel label={he.nav.startFree} next={he.nav.startFreeHover} />
+                </LinkButton>
               </>
             )}
           </div>
           <button
+            ref={menuButton}
             type="button"
-            className="ms-auto inline-flex size-11 items-center justify-center rounded-md md:hidden"
+            className="-me-2.5 ms-auto inline-flex size-11 items-center justify-center rounded-md md:hidden"
             aria-label={he.a11y.openMenu}
             aria-haspopup="dialog"
-            onClick={() => dialog.current?.showModal()}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
           >
-            <Menu className="size-6" aria-hidden />
+            <MenuGlyph open={false} />
           </button>
         </Container>
-        <dialog
-          ref={dialog}
-          aria-label={he.a11y.mainNav}
-          className="drawer m-0 ms-auto h-dvh max-h-none w-[min(22rem,100vw)] max-w-none bg-white p-0"
-        >
-          <div className="flex h-full flex-col p-5">
-            <div className="mb-6 flex items-center justify-between">
-              <Logo className="h-7 w-auto" />
-              <button
-                type="button"
-                className="inline-flex size-11 items-center justify-center rounded-md"
-                aria-label={he.a11y.closeMenu}
-                onClick={close}
-              >
-                <X className="size-6" aria-hidden />
-              </button>
-            </div>
-            <nav aria-label={he.a11y.mainNav} className="flex flex-col">
-              {[
-                ...anchors,
-                user ? { href: '/app', label: he.nav.dashboard } : { href: '/login', label: he.nav.login },
-              ].map((a) => (
-                <a
-                  key={a.href}
-                  href={a.href}
-                  onClick={close}
-                  className="border-b border-line py-4 text-xl font-bold"
-                >
-                  {a.label}
-                </a>
-              ))}
-            </nav>
-            {!user && (
-              <LinkButton to="/register" size="lg" className="mt-auto w-full" onClick={close}>
-                {he.nav.startFree}
-              </LinkButton>
-            )}
-          </div>
-        </dialog>
       </header>
+      <NavDrawer
+        open={menuOpen}
+        onClosed={(target) => {
+          setMenuOpen(false);
+          if (target && onHome && scrollToSection(target)) return;
+          menuButton.current?.focus();
+        }}
+        user={!!user}
+        onHome={onHome}
+      />
     </div>
   );
 }
+
+/**
+ * The phone menu: a native modal dialog (focus stays inside, Escape works) that slides in from the
+ * left over a dimmed page. Closing plays the slide out first; a section link then glides to its
+ * section once the page can scroll again.
+ */
+function NavDrawer({
+  open,
+  onClosed,
+  user,
+  onHome,
+}: {
+  open: boolean;
+  onClosed: (sectionId: string | null) => void;
+  user: boolean;
+  onHome: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
+  const [morphed, setMorphed] = useState(false);
+  const pending = useRef<string | null>(null);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d || !open || d.open) return;
+    d.showModal();
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = 'hidden';
+    const raf = requestAnimationFrame(() => setMorphed(true));
+    return () => {
+      cancelAnimationFrame(raf);
+      root.style.overflow = before;
+    };
+  }, [open]);
+
+  const close = (sectionId: string | null = null) => {
+    const d = ref.current;
+    if (!d?.open || closing) return;
+    pending.current = sectionId;
+    setMorphed(false);
+    setClosing(true);
+    const finish = () => {
+      d.close();
+      setClosing(false);
+      // The page unlocks before the scroll starts.
+      document.documentElement.style.overflow = '';
+      onClosed(pending.current);
+    };
+    if (prefersReducedMotion()) finish();
+    else window.setTimeout(finish, DRAWER_MS);
+  };
+
+  const items = [
+    ...anchors,
+    user ? { href: '/app', label: he.nav.dashboard } : { href: '/login', label: he.nav.login },
+  ];
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard way out is Escape (onCancel) and the close button.
+    <dialog
+      ref={ref}
+      aria-label={he.a11y.mainNav}
+      className="nav-drawer"
+      data-closing={closing || undefined}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        // A click on the dimmed page (the dialog box itself, outside the panel) closes it.
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="nav-drawer-panel">
+        <div className="flex h-16 shrink-0 items-center justify-between ps-5 pe-2.5">
+          <Logo className="h-7 w-auto" />
+          <button
+            type="button"
+            className="inline-flex size-11 items-center justify-center rounded-md"
+            aria-label={he.a11y.closeMenu}
+            onClick={() => close()}
+          >
+            <MenuGlyph open={morphed} />
+          </button>
+        </div>
+        <nav aria-label={he.a11y.mainNav} className="flex flex-col px-5 pt-2">
+          {items.map((a, i) => {
+            const section = a.href.startsWith('/#') ? a.href.slice(2) : null;
+            const style = { '--i': i } as React.CSSProperties;
+            const label = (
+              <>
+                <span>{a.label}</span>
+                <ArrowLeft className="size-5 text-ink/30" aria-hidden />
+              </>
+            );
+            const cls =
+              'nav-drawer-item flex min-h-14 items-center justify-between border-b border-line text-[1.375rem] font-semibold';
+            return section && onHome ? (
+              <a
+                key={a.href}
+                href={a.href}
+                style={style}
+                className={cls}
+                onClick={(e) => {
+                  e.preventDefault();
+                  close(section);
+                }}
+              >
+                {label}
+              </a>
+            ) : section ? (
+              <a key={a.href} href={a.href} style={style} className={cls}>
+                {label}
+              </a>
+            ) : (
+              <Link key={a.href} to={a.href} style={style} className={cls} onClick={() => close()}>
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+        {!user && (
+          <div
+            className="nav-drawer-item mt-auto px-5 pt-6"
+            style={{ '--i': items.length } as React.CSSProperties}
+          >
+            <LinkButton to="/register" size="lg" className="w-full" onClick={() => close()}>
+              {he.nav.startFree}
+            </LinkButton>
+            <p className="mt-3 text-center text-[13px] text-muted">בלי כרטיס אשראי. בלי עמלות.</p>
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
+/** Keep in step with --duration-drawer. */
+const DRAWER_MS = 360;
 
 export function SiteFooter() {
   const product = [

@@ -15,7 +15,7 @@ import { HeroVisual } from '../components/landing/HeroVisual';
 import { LiveDemo } from '../components/landing/LiveDemo';
 import { AgendaPreview, CalendarPreview, DemoCaption } from '../components/landing/Previews';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { Container, LinkButton, Reveal, SkipLink } from '../components/ui';
+import { Container, LinkButton, Reveal, SkipLink, Slashed, SwapLabel } from '../components/ui';
 import { HERO_PHOTO } from '../content/hero';
 import { useTitle } from '../lib/useTitle';
 
@@ -45,9 +45,9 @@ export function Landing() {
                 <LinkButton
                   to="/register"
                   size="xl"
-                  className="w-full max-w-[26rem] rounded-lg! text-[1.45rem]! sm:text-[1.7rem]!"
+                  className="swap-trigger w-full max-w-[26rem] text-[1.35rem]! sm:min-h-16! sm:text-[1.55rem]!"
                 >
-                  {he.nav.startFree}
+                  <SwapLabel label={he.nav.startFree} next={he.nav.startFreeHover} />
                 </LinkButton>
                 <Link
                   to={`/b/${SAMPLE_SLUG}`}
@@ -187,7 +187,7 @@ export function Landing() {
   );
 }
 
-/** Main section heading, finished with the thick orange slash used across 9line pages. */
+/** Main section heading, opened by the orange 9line slash. */
 function SectionTitle({
   id,
   className = '',
@@ -198,23 +198,9 @@ function SectionTitle({
   children: string;
 }) {
   return (
-    <h2 id={id} className={`leading-tight font-black tracking-tight ${className}`}>
+    <h2 id={id} className={`leading-tight font-black tracking-tight text-balance ${className}`}>
       <Slashed text={children} />
     </h2>
-  );
-}
-
-/** Text followed by the slash; the last word and the slash never wrap apart. */
-function Slashed({ text }: { text: string }) {
-  const cut = text.lastIndexOf(' ');
-  return (
-    <>
-      {cut > 0 && text.slice(0, cut + 1)}
-      <span className="whitespace-nowrap">
-        {text.slice(cut + 1)}
-        <span aria-hidden className="heading-slash" />
-      </span>
-    </>
   );
 }
 
@@ -293,13 +279,13 @@ function CtaBand() {
       </div>
       <div className="relative flex flex-col items-start justify-center gap-6 px-7 pt-2 pb-10 sm:px-12 md:py-14">
         <div>
-          <h2 className="text-[2rem] leading-tight font-black tracking-tight sm:text-[2.75rem]">
+          <h2 className="text-[2rem] leading-tight font-black tracking-tight text-balance sm:text-[2.75rem]">
             <Slashed text={t.ctaTitle} />
           </h2>
           <p className="mt-2 text-[16px] text-white/70">{t.ctaBody}</p>
         </div>
-        <LinkButton to="/register" size="xl" className="w-full sm:w-auto">
-          {he.nav.startFree}
+        <LinkButton to="/register" size="xl" className="swap-trigger w-full sm:w-auto">
+          <SwapLabel label={he.nav.startFree} next={he.nav.startFreeHover} />
         </LinkButton>
       </div>
     </div>

@@ -6,11 +6,11 @@ export type ButtonVariant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'invers
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl';
 
 const base =
-  'press inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] font-bold whitespace-nowrap select-none ' +
-  'transition-[background-color,color,border-color,transform] duration-[var(--duration-fast)] ' +
+  'press inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] font-semibold whitespace-nowrap select-none ' +
+  'transition-[background-color,color,border-color,transform] duration-[var(--duration-hover)] ease-[var(--ease-out)] ' +
   'disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:opacity-55';
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-on-accent hover:bg-accent-hover',
+  primary: 'bg-cta text-on-cta hover:bg-cta-hover',
   dark: 'bg-ink text-white hover:bg-graphite',
   secondary: 'border border-ink/15 bg-white text-ink hover:border-ink/40',
   ghost: 'text-ink hover:bg-ink/5',

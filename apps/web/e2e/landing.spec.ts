@@ -55,14 +55,18 @@ test.describe('landing', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'MILA סטודיו לציפורניים' })).toBeVisible();
   });
 
-  test('register opens a working form and shows no unconfigured auth providers', async ({ page }) => {
+  test('register opens a working form and shows unconfigured auth providers as off', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('main').getByRole('link', { name: 'פתיחת עסק בחינם' }).first().click();
     await expect(page).toHaveURL(/\/register$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'העסק שלך מתחיל כאן.' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'יצירת חשבון' })).toBeEnabled();
-    // Google/Apple appear only when their credentials are configured on the server.
+    // No Google/Apple credentials in this environment: both stay visibly off, never a working link.
     await expect(page.getByRole('link', { name: /Google|Apple/ })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Google|Apple/ })).toHaveCount(0);
+    for (const name of [/Google/, /Apple/]) await expect(page.getByRole('button', { name })).toBeDisabled();
+    await expect(
+      page.getByText('ההתחברות עם Google ועם Apple עדיין לא פעילה כאן.', { exact: false }),
+    ).toBeVisible();
   });
 
   test('footer legal pages show the draft notice', async ({ page }) => {
@@ -93,6 +97,66 @@ test('mobile menu opens as a dialog and closes with Escape', async ({ page, isMo
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'פתיחת תפריט' })).toBeFocused();
+});
+
+test('mobile menu: a drawer from the left that locks the page and glides to a section', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'mobile only');
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'פתיחת תפריט' });
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'ניווט ראשי' });
+  await expect(dialog).toBeVisible();
+  await expect(open).toHaveAttribute('aria-expanded', 'true');
+  // The panel sits on the left edge, the side of the button; the page behind cannot scroll.
+  const panel = await dialog.boundingBox();
+  expect(panel?.x).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('hidden');
+  // A tap on the dimmed page closes it and gives focus back.
+  const vw = page.viewportSize()?.width ?? 390;
+  await page.mouse.click(vw - 10, 400);
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+  // A section link closes the drawer, then the page glides there and the heading clears the header.
+  await open.click();
+  await dialog.getByRole('link', { name: 'שאלות נפוצות' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/#faq$/);
+  await expect(page.locator('#faq-title')).toBeFocused();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const h = document.getElementById('faq-title')?.getBoundingClientRect();
+        const header = document.querySelector('[data-site-header]')?.getBoundingClientRect();
+        return h && header ? h.top >= header.bottom && h.bottom <= window.innerHeight : false;
+      }),
+    )
+    .toBe(true);
+});
+
+test('desktop nav glides to sections below the sticky header', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'desktop only');
+  await page.goto('/');
+  for (const [name, id] of [
+    ['איך זה עובד', 'how-title'],
+    ['שאלות נפוצות', 'faq-title'],
+  ] as const) {
+    await page.getByRole('banner').getByRole('link', { name }).click();
+    await expect(page.locator(`#${id}`)).toBeFocused();
+    await expect
+      .poll(async () =>
+        page.evaluate((id) => {
+          const h = document.getElementById(id)?.getBoundingClientRect();
+          const header = document.querySelector('[data-site-header]')?.getBoundingClientRect();
+          return h && header ? h.top >= header.bottom : false;
+        }, id),
+      )
+      .toBe(true);
+  }
 });
 
 test('with reduced motion nothing keeps moving and every section is shown', async ({ page }) => {

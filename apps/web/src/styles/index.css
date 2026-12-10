@@ -1,14 +1,15 @@
 @import "tailwindcss";
-@import "@fontsource/heebo/400.css";
-@import "@fontsource/heebo/500.css";
-@import "@fontsource/heebo/700.css";
-@import "@fontsource/heebo/800.css";
-@import "@fontsource/heebo/900.css";
+@import "@fontsource/ibm-plex-sans-hebrew/400.css";
+@import "@fontsource/ibm-plex-sans-hebrew/500.css";
+@import "@fontsource/ibm-plex-sans-hebrew/600.css";
+@import "@fontsource/ibm-plex-sans-hebrew/700.css";
 
 /*
  * 9line design tokens — Phase 2B palette (owner spec). Orange is an accent and action colour, never a background.
  * Contrast (WCAG): ink on accent 6.8:1, ink on accent-hover 5.5:1, muted #666 on paper #F4F4F4 5.2:1, on white 5.7:1.
- * White text on orange fails (2.9:1) — CTA labels are always ink.
+ * White text on the brand orange fails (2.8:1), so filled action buttons use a deeper orange
+ * (--color-cta #CC4A0A, white text 4.6:1; hover #B44106, 5.6:1). The brand orange stays for
+ * accents: the slash, icons, selection and small marks.
  */
 @theme {
   --color-accent: #ff701f;
@@ -17,6 +18,10 @@
   /* Text and icons on an accent fill, and accent used as text/icon on white (≥ 3:1). Business pages override these with their own accent. */
   --color-on-accent: #111111;
   --color-accent-ink: #b8541b;
+  /* Filled action buttons (white text, WCAG AA). Business pages map these to their own accent. */
+  --color-cta: #cc4a0a;
+  --color-cta-hover: #b44106;
+  --color-on-cta: #ffffff;
   --color-ink: #111111;
   --color-surface-dark: #1a1a1a;
   --color-graphite: #2b2b2b;
@@ -30,15 +35,23 @@
   --color-danger: #b42318;
   --color-warning: #8a5a00;
 
-  --font-sans: "Heebo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-sans: "IBM Plex Sans Hebrew", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
 
   --radius-control: 10px;
   --radius-card: 12px;
   --radius-media: 20px;
 
+  /* Motion system: every animation picks one of these. Transform and opacity only where possible. */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-swift: cubic-bezier(0.32, 0.72, 0, 1);
   --duration-fast: 150ms;
   --duration-normal: 240ms;
+  --duration-hover: 200ms;
+  --duration-button: 300ms;
+  --duration-dialog: 240ms;
+  --duration-step: 300ms;
+  --duration-drawer: 360ms;
 
   --text-display: clamp(3rem, 1.6rem + 5.6vw, 6.5rem);
   --text-display--line-height: 0.98;
@@ -362,28 +375,51 @@
   border-radius: 2px;
   background: linear-gradient(90deg, #1f1f22, #4a4a4e);
 }
-.iphone-tap {
+/* Demo cursor: an arrow whose tip is the click point; a short press and a small ring on click. */
+.demo-cursor {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 60;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
-  border-radius: 9999px;
-  background: rgb(17 17 17 / 0.22);
-  box-shadow:
-    0 0 0 2px rgb(255 255 255 / 0.9),
-    0 6px 16px rgb(0 0 0 / 0.25);
+  z-index: 65;
   pointer-events: none;
   opacity: 0;
-  transition:
-    transform 650ms var(--ease-out),
-    opacity 250ms ease;
+  will-change: transform;
+  transition: opacity 220ms ease;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.25));
 }
-.iphone-tap[data-down] {
-  scale: 0.8;
-  background: rgb(17 17 17 / 0.35);
+.demo-cursor svg {
+  display: block;
+  margin: -2px 0 0 -3px;
+  transform-origin: 3px 2px;
+  transition: transform 110ms var(--ease-out);
+}
+.demo-cursor[data-down] svg {
+  transform: scale(0.86);
+}
+.demo-cursor::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 2px solid rgb(17 17 17 / 0.35);
+  opacity: 0;
+  transform: scale(0.3);
+}
+.demo-cursor[data-click]::before {
+  animation: demo-click 420ms var(--ease-out);
+}
+@keyframes demo-click {
+  from {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
 }
 
 /* In-frame booking sheet (embedded business page). */
@@ -404,14 +440,194 @@
   animation: frame-fade-in 240ms ease;
 }
 
-/* Thick orange slash closing a section heading (same mark as business-page headings). */
+/*
+ * The 9line slash: a solid orange parallelogram that opens a section heading (right side in RTL).
+ * Sized in em so it follows the heading at every breakpoint; <Slashed> keeps it on the line of the
+ * first word.
+ */
 .heading-slash {
   display: inline-block;
-  width: 0.17em;
-  height: 0.78em;
-  margin-inline-start: 0.32em;
-  border-radius: 0.03em;
+  width: 0.23em;
+  height: 0.74em;
+  margin-inline-end: 0.3em;
+  border-radius: 0.04em;
   background: var(--color-accent);
-  transform: skewX(-18deg);
-  vertical-align: -0.04em;
+  transform: skewX(-17deg);
+  vertical-align: -0.02em;
+}
+
+/*
+ * Text swap on hover: the label slides up and out while the second label (with an arrow) rises in.
+ * Both sit in one grid cell, so the button keeps the width of the longer one and nothing moves.
+ * Only for real hover pointers; touch shows the first label and works on one tap.
+ */
+.swap {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: top;
+}
+.swap > * {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  transition:
+    transform var(--duration-button) var(--ease-swift),
+    opacity var(--duration-button) var(--ease-swift);
+}
+.swap > .swap-next {
+  transform: translateY(105%);
+  opacity: 0;
+}
+.swap .swap-arrow {
+  transition: transform var(--duration-button) var(--ease-swift);
+  transform: translateX(0.5em);
+}
+@media (hover: hover) and (pointer: fine) {
+  .swap-trigger:hover .swap > .swap-now,
+  .swap-trigger:focus-visible .swap > .swap-now {
+    transform: translateY(-105%);
+    opacity: 0;
+  }
+  .swap-trigger:hover .swap > .swap-next,
+  .swap-trigger:focus-visible .swap > .swap-next {
+    transform: none;
+    opacity: 1;
+  }
+  .swap-trigger:hover .swap-arrow,
+  .swap-trigger:focus-visible .swap-arrow {
+    transform: none;
+  }
+}
+
+/* ── Phone menu: a drawer from the left (the side of its button), over a dimmed page ── */
+.menu-glyph {
+  position: relative;
+  display: block;
+  width: 22px;
+  height: 16px;
+}
+.menu-glyph > span {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition:
+    transform var(--duration-drawer) var(--ease-swift),
+    opacity var(--duration-hover) ease;
+}
+.menu-glyph > span:nth-child(1) {
+  top: 0;
+}
+.menu-glyph > span:nth-child(2) {
+  top: 7px;
+}
+.menu-glyph > span:nth-child(3) {
+  top: 14px;
+}
+.menu-glyph[data-open] > span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+.menu-glyph[data-open] > span:nth-child(2) {
+  opacity: 0;
+}
+.menu-glyph[data-open] > span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+dialog.nav-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  width: min(22rem, 88vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.nav-drawer-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-white);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  padding-left: env(safe-area-inset-left);
+  box-shadow: 24px 0 60px -40px rgb(0 0 0 / 0.5);
+}
+dialog.nav-drawer[open] .nav-drawer-panel {
+  animation: nav-drawer-in var(--duration-drawer) var(--ease-swift) both;
+}
+dialog.nav-drawer[open]::backdrop {
+  background: rgb(17 17 17 / 0.42);
+  animation: nav-backdrop-in var(--duration-drawer) ease both;
+}
+dialog.nav-drawer[open] .nav-drawer-item {
+  animation: nav-item-in 420ms var(--ease-swift) both;
+  animation-delay: calc(90ms + var(--i, 0) * 45ms);
+}
+dialog.nav-drawer[data-closing] .nav-drawer-panel {
+  animation: nav-drawer-out var(--duration-drawer) var(--ease-swift) both;
+}
+dialog.nav-drawer[data-closing]::backdrop {
+  animation: nav-backdrop-out var(--duration-drawer) ease both;
+}
+@keyframes nav-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes nav-drawer-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes nav-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes nav-backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes nav-item-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+/* ── Auth screens ─────────────────────────────────────────────────────────── */
+/* On a phone the column is the whole screen: keep it clear of the notch and the home indicator. */
+.auth-column {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-inline-start: max(1.25rem, env(safe-area-inset-right));
+  padding-inline-end: max(1.25rem, env(safe-area-inset-left));
+}
+@media (min-width: 40rem) {
+  .auth-column {
+    padding-inline: 2.5rem;
+  }
+}
+/* A focused field slides above the on-screen keyboard with room for its label. */
+.auth-column input {
+  scroll-margin-block: 7rem;
+}
+.auth-enter {
+  animation: auth-enter var(--duration-step) var(--ease-out) both;
+}
+@keyframes auth-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }

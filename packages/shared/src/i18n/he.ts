@@ -24,6 +24,8 @@ export const he = {
     faq: 'שאלות נפוצות',
     login: 'התחברות',
     startFree: 'פתיחת עסק בחינם',
+    /** Shown on hover over the start-free buttons (mouse only). */
+    startFreeHover: 'בואו נתחיל',
     dashboard: 'למערכת הניהול',
   },
   landing: {
@@ -278,9 +280,16 @@ export const he = {
   },
   auth: {
     loginTitle: 'התחברות',
-    loginSubtitle: 'ברוכים השבים.',
+    loginHeadline: 'טוב שחזרת.',
+    loginSubtitle: 'התחברו כדי לראות את התורים ולנהל את העסק.',
     registerTitle: 'פתיחת עסק בחינם',
-    registerSubtitle: 'כמה דקות, בלי כרטיס אשראי.',
+    registerHeadline: 'העסק שלך מתחיל כאן.',
+    registerSubtitle: 'עמוד עסקי, יומן ותורים. כמה דקות, בלי כרטיס אשראי.',
+    back: 'חזרה',
+    backToLogin: 'חזרה להתחברות',
+    providerOff: 'לא פעיל',
+    providersOff: (names: string) =>
+      `ההתחברות עם ${names} עדיין לא פעילה כאן. בינתיים אפשר להמשיך עם אימייל וסיסמה.`,
     name: 'שם מלא',
     email: 'אימייל',
     password: 'סיסמה',
@@ -309,7 +318,7 @@ export const he = {
     verifyResend: 'שליחה חוזרת',
     verifySent: 'שלחנו קישור אימות חדש.',
     emailUnavailable: 'שליחת אימיילים עדיין לא מוגדרת בסביבה הזו.',
-    or: 'או',
+    or: 'או עם אימייל',
     withGoogle: 'המשך עם Google',
     withApple: 'המשך עם Apple',
     logout: 'התנתקות',

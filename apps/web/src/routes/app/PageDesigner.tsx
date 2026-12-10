@@ -2,6 +2,7 @@ import {
   ACCENT_PALETTE,
   accentTheme,
   BRAND_ACCENT,
+  DEFAULT_FONT,
   DEFAULT_THEME,
   FONT_KEYS,
   FONTS,
@@ -529,7 +530,7 @@ function FontPanel({
   useEffect(() => {
     for (const k of FONT_KEYS) void loadFont(k);
   }, []);
-  const current = font ?? 'heebo';
+  const current = font ?? DEFAULT_FONT;
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-[15px] font-bold">גופן לעמוד</legend>
@@ -543,18 +544,18 @@ function FontPanel({
             name={group}
             className="sr-only"
             checked={current === k}
-            onChange={() => onChange(k === 'heebo' ? null : k)}
+            onChange={() => onChange(k === DEFAULT_FONT ? null : k)}
           />
           <span className="min-w-0 flex-1">
             <span
               className="block truncate text-[1.375rem] leading-tight font-extrabold"
-              style={{ fontFamily: `${FONTS[k].family}, "Heebo", sans-serif` }}
+              style={{ fontFamily: `${FONTS[k].family}, sans-serif` }}
             >
               {name}
             </span>
             <span className="mt-0.5 block text-[13px] text-muted">
               <bdi dir="ltr">{FONTS[k].label}</bdi> · {FONTS[k].style}
-              {k === 'heebo' && ' · ברירת המחדל'}
+              {k === DEFAULT_FONT && ' · ברירת המחדל'}
             </span>
           </span>
           {current === k && <Check className="size-5 shrink-0" aria-hidden />}

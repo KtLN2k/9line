@@ -10,12 +10,16 @@ import { useSession } from '../../lib/session';
 import { AuthLayout } from './AuthLayout';
 
 const a = he.auth;
+const footerLink =
+  'font-semibold text-ink underline decoration-ink/25 underline-offset-4 hover:decoration-accent';
+const submitClass = 'mt-1 w-full min-h-[3.25rem]! text-[17px]!';
 
 function PasswordInput({
   id,
   describedBy,
   invalid,
   autoComplete,
+  enterKeyHint,
   value,
   onChange,
 }: {
@@ -23,6 +27,7 @@ function PasswordInput({
   describedBy?: string;
   invalid: boolean;
   autoComplete: string;
+  enterKeyHint?: 'go' | 'done' | 'next';
   value: string;
   onChange: (v: string) => void;
 }) {
@@ -35,6 +40,7 @@ function PasswordInput({
         type={shown ? 'text' : 'password'}
         dir="ltr"
         autoComplete={autoComplete}
+        enterKeyHint={enterKeyHint}
         required
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -79,7 +85,22 @@ function GoogleG() {
   );
 }
 
-/** Google / Apple buttons render only when the server has credentials for them — never as decoration. */
+const providerButton =
+  'press flex min-h-[3.25rem] items-center justify-center gap-2.5 rounded-[var(--radius-control)] text-[16px] font-semibold ' +
+  'transition-[background-color,border-color,transform] duration-[var(--duration-hover)] ease-[var(--ease-out)]';
+
+function AppleMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor" aria-hidden>
+      <path d={siApple.path} />
+    </svg>
+  );
+}
+
+/**
+ * Google and Apple, always in the same place. A provider is a working link only when the server has
+ * its credentials; otherwise its button stays visibly off and a line under them says so plainly.
+ */
 function OAuthButtons({ next }: { next: string }) {
   const [providers, setProviders] = useState<{ google: boolean; apple: boolean } | null>(null);
   useEffect(() => {
@@ -87,31 +108,60 @@ function OAuthButtons({ next }: { next: string }) {
       setProviders({ google: false, apple: false }),
     );
   }, []);
-  if (!providers || (!providers.google && !providers.apple)) return null;
   const q = `?returnTo=${encodeURIComponent(next)}`;
+  const list = [
+    {
+      key: 'google' as const,
+      label: a.withGoogle,
+      name: 'Google',
+      icon: <GoogleG />,
+      on: 'border border-ink/15 bg-white text-ink hover:border-ink/40',
+    },
+    {
+      key: 'apple' as const,
+      label: a.withApple,
+      name: 'Apple',
+      icon: <AppleMark />,
+      on: 'bg-ink text-white hover:bg-graphite',
+    },
+  ];
+  const off = providers ? list.filter((p) => !providers[p.key]) : [];
   return (
-    <div className="mb-6 flex flex-col gap-2">
-      {providers.google && (
-        <a
-          href={`/api/v1/auth/oauth/google/start${q}`}
-          className="press flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-ink/15 bg-white font-bold transition-colors hover:border-ink/40"
-        >
-          <GoogleG />
-          {a.withGoogle}
-        </a>
+    <div className="mb-7 flex flex-col gap-2.5" aria-busy={!providers || undefined}>
+      {list.map((p) =>
+        providers?.[p.key] ? (
+          <a
+            key={p.key}
+            href={`/api/v1/auth/oauth/${p.key}/start${q}`}
+            className={`${providerButton} ${p.on}`}
+          >
+            {p.icon}
+            {p.label}
+          </a>
+        ) : (
+          <button
+            key={p.key}
+            type="button"
+            disabled
+            aria-describedby={providers ? 'oauth-off' : undefined}
+            className={`${providerButton} cursor-not-allowed border border-line bg-paper text-ink/45`}
+          >
+            <span className={providers ? 'opacity-50 grayscale' : ''}>{p.icon}</span>
+            {p.label}
+            {providers && (
+              <span className="rounded-full bg-ink/6 px-2 py-0.5 text-[12px] font-medium text-muted">
+                {a.providerOff}
+              </span>
+            )}
+          </button>
+        ),
       )}
-      {providers.apple && (
-        <a
-          href={`/api/v1/auth/oauth/apple/start${q}`}
-          className="press flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-ink font-bold text-white transition-colors hover:bg-graphite"
-        >
-          <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor" aria-hidden>
-            <path d={siApple.path} />
-          </svg>
-          {a.withApple}
-        </a>
+      {off.length > 0 && (
+        <p id="oauth-off" className="text-[13px] leading-relaxed text-muted">
+          {a.providersOff(off.map((p) => p.name).join(' ועם '))}
+        </p>
       )}
-      <p className="my-2 flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+      <p className="mt-3 flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
         {a.or}
       </p>
     </div>
@@ -166,11 +216,12 @@ export function LoginPage() {
   return (
     <AuthLayout
       title={a.loginTitle}
+      heading={a.loginHeadline}
       subtitle={a.loginSubtitle}
       footer={
         <p>
           {a.noAccount}{' '}
-          <Link to="/register" className="font-bold underline underline-offset-4 hover:decoration-accent">
+          <Link to="/register" className={footerLink}>
             {a.registerTitle}
           </Link>
         </p>
@@ -186,8 +237,12 @@ export function LoginPage() {
               id={id}
               name="email"
               type="email"
+              inputMode="email"
+              enterKeyHint="next"
               dir="ltr"
-              autoComplete="email"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -196,21 +251,29 @@ export function LoginPage() {
             />
           )}
         </Field>
-        <Field label={a.password}>
-          {(ids) => (
-            <PasswordInput {...ids} autoComplete="current-password" value={password} onChange={setPassword} />
-          )}
-        </Field>
-        <Button type="submit" size="lg" className="w-full" loading={busy}>
+        <div className="flex flex-col gap-2.5">
+          <Field label={a.password}>
+            {(ids) => (
+              <PasswordInput
+                {...ids}
+                autoComplete="current-password"
+                enterKeyHint="go"
+                value={password}
+                onChange={setPassword}
+              />
+            )}
+          </Field>
+          <Link
+            to="/forgot-password"
+            className="self-end rounded-sm text-[14px] font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline"
+          >
+            {a.forgot}
+          </Link>
+        </div>
+        <Button type="submit" size="lg" className={submitClass} loading={busy}>
           {a.loginCta}
         </Button>
       </form>
-      <Link
-        to="/forgot-password"
-        className="mt-4 inline-block text-[14px] font-bold underline underline-offset-4 hover:decoration-accent"
-      >
-        {a.forgot}
-      </Link>
     </AuthLayout>
   );
 }
@@ -266,11 +329,12 @@ export function RegisterPage() {
   return (
     <AuthLayout
       title={a.registerTitle}
+      heading={a.registerHeadline}
       subtitle={a.registerSubtitle}
       footer={
         <p>
           {a.haveAccount}{' '}
-          <Link to="/login" className="font-bold underline underline-offset-4 hover:decoration-accent">
+          <Link to="/login" className={footerLink}>
             {a.loginTitle}
           </Link>
         </p>
@@ -285,6 +349,7 @@ export function RegisterPage() {
               id={id}
               name="name"
               autoComplete="name"
+              enterKeyHint="next"
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -299,8 +364,12 @@ export function RegisterPage() {
               id={id}
               name="email"
               type="email"
+              inputMode="email"
+              enterKeyHint="next"
               dir="ltr"
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               required
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -314,24 +383,27 @@ export function RegisterPage() {
             <PasswordInput
               {...ids}
               autoComplete="new-password"
+              enterKeyHint="go"
               value={form.password}
               onChange={(v) => setForm({ ...form, password: v })}
             />
           )}
         </Field>
-        <Button type="submit" size="lg" className="w-full" loading={busy}>
+        <Button type="submit" size="lg" className={submitClass} loading={busy}>
           {a.registerCta}
         </Button>
       </form>
-      <p className="mt-4 text-[13px] text-muted">
+      <p className="mt-4 text-center text-[13px] leading-relaxed text-muted">
         {a.terms}{' '}
-        <Link to="/terms" className="underline underline-offset-2">
-          {he.legal.termsTitle}
-        </Link>
-        {' · '}
-        <Link to="/privacy" className="underline underline-offset-2">
-          {he.legal.privacyTitle}
-        </Link>
+        <span className="inline-block whitespace-nowrap">
+          <Link to="/terms" className="underline underline-offset-2 hover:text-ink">
+            {he.legal.termsTitle}
+          </Link>
+          {' · '}
+          <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">
+            {he.legal.privacyTitle}
+          </Link>
+        </span>
       </p>
     </AuthLayout>
   );
@@ -370,8 +442,9 @@ export function ForgotPasswordPage() {
     <AuthLayout
       title={a.forgotTitle}
       subtitle={a.forgotBody}
+      back={{ to: '/login', label: a.backToLogin }}
       footer={
-        <Link to="/login" className="font-bold underline underline-offset-4 hover:decoration-accent">
+        <Link to="/login" className={footerLink}>
           {a.loginTitle}
         </Link>
       }
@@ -464,7 +537,7 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout title={a.resetTitle}>
+    <AuthLayout title={a.resetTitle} back={{ to: '/login', label: a.backToLogin }}>
       {!token ? (
         <div className="flex flex-col gap-4">
           <FormError message={a.resetInvalid} />

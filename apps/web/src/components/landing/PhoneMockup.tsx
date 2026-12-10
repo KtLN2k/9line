@@ -45,6 +45,7 @@ export function PhoneMockup({
   scrollerRef,
   overlay,
   className = '',
+  contentClassName = '',
   label,
 }: {
   /** CSS length for the whole device width, e.g. "clamp(240px, 22vw, 320px)". */
@@ -57,6 +58,8 @@ export function PhoneMockup({
   /** Drawn above the page, inside the scaled layer. */
   overlay?: ReactNode;
   className?: string;
+  /** Extra classes on the scrolling page area (e.g. a fade between demo runs). */
+  contentClassName?: string;
   label?: string;
 }) {
   const outer = useRef<HTMLDivElement>(null);
@@ -85,7 +88,7 @@ export function PhoneMockup({
             <StatusBar />
             <div
               ref={scrollerRef}
-              className="no-scrollbar absolute inset-x-0 bottom-0 overflow-x-hidden overflow-y-auto overscroll-contain"
+              className={`no-scrollbar absolute inset-x-0 bottom-0 overflow-x-hidden overflow-y-auto overscroll-contain ${contentClassName}`}
               style={{ top: STATUS_H }}
             >
               {children}

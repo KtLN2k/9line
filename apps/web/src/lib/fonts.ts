@@ -1,12 +1,20 @@
-import type { FontKey } from '@9line/shared';
+import { DEFAULT_FONT, type FontKey } from '@9line/shared';
 import { useEffect } from 'react';
 
 /**
- * Business-page fonts are loaded only when a page uses them (Heebo, the 9line font, is always
- * bundled). Each loader pulls the weights the page uses; fonts without a weight fall back to the
+ * Business-page fonts are loaded only when a page uses them (IBM Plex Sans Hebrew, the 9line
+ * font, is always bundled). Each loader pulls the weights the page uses; fonts without a weight fall back to the
  * nearest one the browser has.
  */
-const loaders: Record<Exclude<FontKey, 'heebo'>, () => Promise<unknown>> = {
+const loaders: Record<Exclude<FontKey, typeof DEFAULT_FONT>, () => Promise<unknown>> = {
+  heebo: () =>
+    Promise.all([
+      import('@fontsource/heebo/400.css'),
+      import('@fontsource/heebo/500.css'),
+      import('@fontsource/heebo/700.css'),
+      import('@fontsource/heebo/800.css'),
+      import('@fontsource/heebo/900.css'),
+    ]),
   rubik: () =>
     Promise.all([
       import('@fontsource/rubik/400.css'),
@@ -44,7 +52,7 @@ const loaders: Record<Exclude<FontKey, 'heebo'>, () => Promise<unknown>> = {
 const loaded = new Map<FontKey, Promise<unknown>>();
 
 export function loadFont(key: FontKey | null | undefined): Promise<unknown> {
-  if (!key || key === 'heebo') return Promise.resolve();
+  if (!key || key === DEFAULT_FONT) return Promise.resolve();
   let p = loaded.get(key);
   if (!p) {
     p = loaders[key]().catch(() => loaded.delete(key));

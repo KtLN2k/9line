@@ -35,7 +35,7 @@ import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
 import { AdSlot } from '../AdSlot';
 import { BookingFlow } from '../booking/BookingFlow';
-import { Button, Dialog, Logo, Ltr } from '../ui';
+import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
 import { Heading, HeadingOffset } from './heading';
 import { groupHours } from './hours';
 import { InlineSchedule } from './InlineSchedule';
@@ -709,19 +709,20 @@ function ServicesSection({
     <Heading
       level={2}
       id={ids.servicesTitle}
-      className="flex items-center gap-2 text-[1.625rem] font-black tracking-tight @5xl:text-[2rem]"
+      className="text-[1.625rem] leading-tight font-black tracking-tight @5xl:text-[2rem]"
     >
       {selectable ? (
         <>
-          <span className="@5xl:hidden">השירותים שלנו</span>
-          <span className="hidden @5xl:inline">בחירת שירות</span>
+          <span className="@5xl:hidden">
+            <Slashed text="השירותים שלנו" />
+          </span>
+          <span className="hidden @5xl:inline">
+            <Slashed text="בחירת שירות" />
+          </span>
         </>
       ) : (
-        t.services
+        <Slashed text={t.services} />
       )}
-      <span aria-hidden className="font-black text-accent">
-        /
-      </span>
     </Heading>
   );
   if (b.services.length === 0) {
