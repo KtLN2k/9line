@@ -2,7 +2,17 @@ import { he } from '@9line/shared/i18n';
 import { Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Button, buttonClass, Dialog, Field, FormError, Input, Select, Textarea } from '../../components/ui';
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Dialog,
+  Field,
+  FormError,
+  Input,
+  Select,
+  Textarea,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtWindow } from '../../lib/format';
 import { useSession } from '../../lib/session';
@@ -162,6 +172,7 @@ export function PageEditorPage() {
   useTitle(`${tp.title} · 9line`);
   const b = bundle.business;
   const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
   const refresh = () => {
     reload();
     void session.refresh();
@@ -188,7 +199,30 @@ export function PageEditorPage() {
     <>
       <PageHeader
         title={tp.title}
-        eyebrow={`${tp.status}: ${b.status === 'published' ? tp.published : b.status === 'suspended' ? he.admin.statuses.suspended : tp.draft}`}
+        eyebrow={
+          <span className="inline-flex items-center gap-2">
+            {tp.status}:
+            <Badge
+              tone={
+                b.status === 'suspended'
+                  ? 'danger'
+                  : b.status !== 'published'
+                    ? 'neutral'
+                    : pending
+                      ? 'accent'
+                      : 'success'
+              }
+            >
+              {b.status === 'suspended'
+                ? he.admin.statuses.suspended
+                : b.status !== 'published'
+                  ? tp.notPublished
+                  : pending
+                    ? tp.pendingChanges
+                    : tp.published}
+            </Badge>
+          </span>
+        }
       />
       <div className="flex flex-col gap-6">
         <Section title={tp.link}>
@@ -224,7 +258,7 @@ export function PageEditorPage() {
           <DetailsForm bundle={bundle} onSaved={refresh} />
         </Section>
         <Section title="עיצוב העמוד">
-          <PageDesigner bundle={bundle} onChanged={reload} />
+          <PageDesigner bundle={bundle} onChanged={reload} onPendingChange={setPending} />
         </Section>
       </div>
       <Dialog

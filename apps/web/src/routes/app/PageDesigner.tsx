@@ -66,7 +66,16 @@ const TABS: { key: Tab; label: string }[] = [
  * preview built from the same components as the public page (desktop window and iPhone). Changes
  * stay in a draft until published. The preview runs in sandbox mode: it can never book.
  */
-export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; onChanged: () => void }) {
+export function PageDesigner({
+  bundle,
+  onChanged,
+  onPendingChange,
+}: {
+  bundle: BusinessBundle;
+  onChanged: () => void;
+  /** Reports whether the design has changes that are not on the live page yet. */
+  onPendingChange?: (pending: boolean) => void;
+}) {
   const toast = useToast();
   const [state, setState] = useState<DesignState | null>(null);
   const [design, setDesign] = useState<PageDesignInput | null>(null);
@@ -100,6 +109,9 @@ export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; on
 
   const dirty = !!(state && design && !same(design, state.draft ?? state.published));
   const differsFromLive = !!(state && design && !same(design, state.published));
+  useEffect(() => {
+    if (state) onPendingChange?.(differsFromLive);
+  }, [state, differsFromLive, onPendingChange]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();

@@ -643,6 +643,8 @@ export const he = {
       status: 'סטטוס',
       published: 'פורסם',
       draft: 'טיוטה',
+      notPublished: 'לא פורסם',
+      pendingChanges: 'קיימים שינויים שלא פורסמו',
       publish: 'פרסום',
       unpublish: 'הסתרת העמוד',
       unpublishConfirm: 'להסתיר את העמוד? לקוחות לא יוכלו לקבוע תורים עד שתפרסמו שוב.',
