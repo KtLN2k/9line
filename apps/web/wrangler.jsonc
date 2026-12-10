@@ -27,6 +27,7 @@
   "env": {
     "preview": {
       "name": "9line-preview",
+      "triggers": { "crons": ["*/15 * * * *"] },
       "vars": { "APP_ENV": "preview", "PUBLIC_ORIGIN": "https://9line-preview.versus-magazine.workers.dev" },
       "d1_databases": [
         {
