@@ -19,8 +19,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { InstallApp } from '../../components/InstallApp';
 import { Dialog, ErrorState, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
+import { useInstall } from '../../lib/pwa';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { FullPageSpinner } from '../RequireAuth';
 import { BusinessProvider, useBusinessLoader } from './BusinessContext';
@@ -141,6 +143,7 @@ export function AppLayout() {
 
 function Shell({ unread }: { unread: number }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const install = useInstall();
   const { pathname } = useLocation();
   const moreActive = MORE_MOBILE.some((i) => i.to === pathname) && !MY_BUSINESS_PATHS.includes(pathname);
   const session = useSession();
@@ -314,6 +317,14 @@ function Shell({ unread }: { unread: number }) {
             </button>
           </li>
         </ul>
+        {install.kind !== 'installed' && (
+          <section aria-labelledby="install-title" className="mt-4 rounded-xl bg-paper p-4">
+            <h3 id="install-title" className="mb-2 text-[16px] font-extrabold">
+              {he.pwa.installTitle}
+            </h3>
+            <InstallApp compact />
+          </section>
+        )}
       </Dialog>
     </div>
   );

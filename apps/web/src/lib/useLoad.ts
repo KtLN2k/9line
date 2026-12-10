@@ -32,5 +32,10 @@ export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: un
   }, [...deps, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  // Back online: load again, so nothing from before the disconnect stays on screen as current.
+  useEffect(() => {
+    window.addEventListener('online', reload);
+    return () => window.removeEventListener('online', reload);
+  }, [reload]);
   return { data, error, loading, reload, setData };
 }

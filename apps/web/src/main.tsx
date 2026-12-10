@@ -2,6 +2,8 @@ import './styles/index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
+import { OfflineBanner } from './components/OfflineBanner';
+import { setupPwa } from './lib/pwa';
 import { SessionProvider } from './lib/session';
 import { ToastProvider } from './lib/toast';
 import { AdminPage } from './routes/admin/AdminPage';
@@ -30,6 +32,7 @@ function Root() {
   return (
     <SessionProvider>
       <ToastProvider>
+        <OfflineBanner />
         <Outlet />
       </ToastProvider>
     </SessionProvider>
@@ -100,6 +103,7 @@ const router = createBrowserRouter([
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root missing');
+setupPwa();
 createRoot(root).render(
   <StrictMode>
     <RouterProvider router={router} />

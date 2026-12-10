@@ -2,6 +2,7 @@ import { he } from '@9line/shared/i18n';
 import { Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { InstallApp } from '../../components/InstallApp';
 import {
   Badge,
   Button,
@@ -386,14 +387,13 @@ export function SettingsPage() {
         <Section title={ts.integrations}>
           <ul className="divide-y divide-line rounded-xl border border-line">
             <li className="flex flex-wrap items-center justify-between gap-2 p-3">
-              <span className="font-bold">{ts.googleCalendar}</span>
-              <span className="text-[14px] text-muted">{ts.notConfigured}</span>
-            </li>
-            <li className="flex flex-wrap items-center justify-between gap-2 p-3">
               <span className="font-bold">WhatsApp / SMS</span>
               <span className="text-[14px] text-muted">{ts.notConfigured}</span>
             </li>
           </ul>
+        </Section>
+        <Section title={he.pwa.installTitle}>
+          <InstallApp />
         </Section>
         <Section title={ts.account}>
           <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">

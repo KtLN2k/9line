@@ -1,0 +1,99 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+
+/** Chromium's install prompt event (not in the DOM typings). */
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+let deferred: BeforeInstallPromptEvent | null = null;
+const listeners = new Set<() => void>();
+const notify = () => {
+  for (const l of listeners) l();
+};
+
+/**
+ * Registers the service worker (production builds only, never inside an embed) and keeps
+ * the browser's install prompt for a later button press. Called once, before the app renders,
+ * so an early `beforeinstallprompt` is not missed.
+ */
+export function setupPwa() {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferred = e as BeforeInstallPromptEvent;
+    notify();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferred = null;
+    notify();
+  });
+  const embedded = window.top !== window.self;
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && !embedded) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+}
+
+export function isStandalone() {
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
+function isIos() {
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+export type InstallState =
+  /** Already running from the home screen. */
+  | { kind: 'installed' }
+  /** Chromium (Android, desktop): a real install prompt is available. */
+  | { kind: 'prompt'; install: () => Promise<boolean> }
+  /** iPhone/iPad: Safari has no prompt; the owner adds it from the share menu. */
+  | { kind: 'ios' }
+  /** Anything else: the browser's own menu, if it supports it. */
+  | { kind: 'manual' };
+
+async function install() {
+  const e = deferred;
+  if (!e) return false;
+  deferred = null;
+  notify();
+  await e.prompt();
+  return (await e.userChoice).outcome === 'accepted';
+}
+
+export function useInstall(): InstallState {
+  const has = useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => deferred !== null,
+    () => false,
+  );
+  if (isStandalone()) return { kind: 'installed' };
+  if (has) return { kind: 'prompt', install };
+  if (isIos()) return { kind: 'ios' };
+  return { kind: 'manual' };
+}
+
+/** True while the browser reports a connection. */
+export function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}

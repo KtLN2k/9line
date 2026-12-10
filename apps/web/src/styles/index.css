@@ -942,3 +942,8 @@ dialog.nav-drawer[data-closing]::backdrop {
     background: var(--color-accent-soft);
   }
 }
+
+/* Offline notice: clears the iPhone status bar / notch when running from the home screen. */
+.offline-banner {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
+}

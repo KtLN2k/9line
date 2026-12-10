@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light;
+  font-family: "IBM Plex Sans Hebrew", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #f2f6f6;
+  color: #0b202b;
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
+    max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+}
+main {
+  width: 100%;
+  max-width: 26rem;
+  background: #fff;
+  border: 1px solid #d4dfe0;
+  border-radius: 1.25rem;
+  padding: 2rem 1.5rem;
+  text-align: center;
+}
+h1 {
+  font-size: 1.5rem;
+  margin: 1.25rem 0 0.5rem;
+}
+p {
+  margin: 0 0 0.75rem;
+  line-height: 1.6;
+}
+.hint {
+  color: #5a6e74;
+  font-size: 0.9375rem;
+}
+.retry {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  margin-top: 0.75rem;
+  padding: 0 1.5rem;
+  border-radius: 0.75rem;
+  background: #23777c;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.retry:focus-visible {
+  outline: 3px solid #0b202b;
+  outline-offset: 3px;
+}
