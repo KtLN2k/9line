@@ -1436,6 +1436,15 @@ owner.get('/:businessId/notifications', async (c) => {
   return c.json({ notifications: results, unread: unread?.n ?? 0 });
 });
 
+owner.post('/:businessId/notifications/:notificationId/read', async (c) => {
+  await c.env.DB.prepare(
+    'UPDATE notifications SET read_at = ?3 WHERE id = ?1 AND business_id = ?2 AND read_at IS NULL',
+  )
+    .bind(c.req.param('notificationId'), bid(c), Date.now())
+    .run();
+  return c.json({ ok: true });
+});
+
 owner.post('/:businessId/notifications/read', async (c) => {
   await c.env.DB.prepare('UPDATE notifications SET read_at = ?2 WHERE business_id = ?1 AND read_at IS NULL')
     .bind(bid(c), Date.now())

@@ -528,6 +528,16 @@ describe('Google Calendar sync', () => {
     let s = await status(biz.client, biz.businessId);
     expect(s.google.state).toBe('error');
     expect(s.google.error).toBe('reauth_required');
+    // The owner hears about it once, however many bookings keep failing.
+    await manualBooking(biz, tenAm(9), 'עוד אחד');
+    await drain();
+    const inbox = async () =>
+      (
+        (await (await biz.client.get(`/api/v1/biz/${biz.businessId}/notifications`)).json()) as {
+          notifications: { type: string; readAt: number | null }[];
+        }
+      ).notifications.filter((n) => n.type.startsWith('calendar_'));
+    expect(await inbox()).toEqual([expect.objectContaining({ type: 'calendar_reconnect', readAt: null })]);
 
     // Reconnecting the same account keeps the calendar and catches up.
     fake.refreshRevoked = false;
@@ -537,7 +547,9 @@ describe('Google Calendar sync', () => {
     s = await status(biz.client, biz.businessId);
     expect(s.google.state).toBe('connected');
     expect(s.google.calendarName).toBe('צוות');
-    expect(fake.live()).toHaveLength(2);
+    expect(fake.live()).toHaveLength(3);
+    // Reconnecting settles the alert.
+    expect((await inbox())[0]?.readAt).toBeGreaterThan(0);
 
     expect((await biz.client.del(`/api/v1/biz/${biz.businessId}/integrations/google`)).status).toBe(200);
     await new Promise((r) => setTimeout(r, 20));

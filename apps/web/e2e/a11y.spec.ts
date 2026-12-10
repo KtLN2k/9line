@@ -51,6 +51,8 @@ test('axe: signed-in owner screens have no WCAG A/AA violations', async ({ page 
     '/app/availability',
     '/app/page',
     '/app/integrations',
+    '/app/notifications',
+    '/app/team',
     '/app/settings',
     '/onboarding',
     `/b/${slug}`,

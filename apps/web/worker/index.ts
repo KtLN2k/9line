@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { ApiError, errorResponse } from './lib/errors';
+import { queueUpcomingAlerts } from './lib/inbox';
 import { log } from './lib/log';
 import { processOutbox } from './lib/notify';
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './lib/security';
@@ -44,8 +45,9 @@ app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default {
   fetch: app.fetch,
-  /** Due notifications (e.g. reminders). Needs a cron trigger in wrangler config to run on a schedule. */
+  /** Due notifications (e.g. reminders) and "starting soon" inbox items. Runs on the cron trigger in wrangler config. */
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(processOutbox(env, 50));
+    ctx.waitUntil(queueUpcomingAlerts(env.DB, Date.now()));
   },
 } satisfies ExportedHandler<Env>;

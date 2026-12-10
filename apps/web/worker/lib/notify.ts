@@ -12,6 +12,7 @@ import {
   welcomeEmail,
 } from './email-templates';
 import { syncBookingToGoogle } from './google-calendar';
+import { inboxAlertStmt } from './inbox';
 import { manageTokenFor, manageUrls } from './manage-link';
 import type { AppEnv } from './types';
 
@@ -85,6 +86,9 @@ export async function processOutbox(env: AppEnv['Bindings'], limit = 20): Promis
             ? 'dead'
             : 'canceled';
     if (outcome === 'sent') sent++;
+    // Retries are used up: the owner should know this booking is missing from Google Calendar.
+    if (status === 'dead' && row.channel === 'calendar' && row.business_id)
+      await inboxAlertStmt(env.DB, row.business_id, 'calendar_sync_failed', now).run();
     await env.DB.prepare(
       `UPDATE notification_outbox SET status = ?2, last_error = ?3, run_at = ?4, updated_at = ?5 WHERE id = ?1`,
     )

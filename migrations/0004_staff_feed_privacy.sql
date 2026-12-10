@@ -1,5 +1,5 @@
 -- 9line Phase 3: staff photos and a private-by-default Apple/ICS calendar feed.
--- Additive only: two new objects, no table is rebuilt, dropped or rewritten, no data is changed
+-- Additive only: new tables, columns and indexes; no table is rebuilt, dropped or rewritten, no data is changed
 -- other than the new column's default on existing feed rows.
 
 -- ───────────── Staff photo ─────────────
@@ -22,3 +22,9 @@ CREATE INDEX idx_staff_photos_business ON staff_photos(business_id);
 -- Existing feeds become private too; the owner can turn details back on in the integrations screen.
 ALTER TABLE calendar_feeds ADD COLUMN include_details INTEGER NOT NULL DEFAULT 0
   CHECK (include_details IN (0, 1));
+
+-- ───────────── In-app "starting soon" alerts ─────────────
+-- A cron job looks for confirmed bookings starting within the hour across all businesses, then
+-- checks whether each one was already announced. These two indexes keep both lookups narrow.
+CREATE INDEX idx_bookings_status_start ON bookings(status, starts_at);
+CREATE INDEX idx_notifications_booking ON notifications(booking_id, type);

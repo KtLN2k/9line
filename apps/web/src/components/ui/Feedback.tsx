@@ -86,8 +86,8 @@ export function Badge({
     neutral: 'bg-paper text-ink border border-line',
     accent: 'bg-accent text-ink',
     dark: 'bg-ink text-white',
-    success: 'bg-success/10 text-success border border-success/25',
-    danger: 'bg-danger/10 text-danger border border-danger/25',
+    success: 'bg-white text-success border border-success/40',
+    danger: 'bg-white text-danger border border-danger/40',
   };
   return (
     <span

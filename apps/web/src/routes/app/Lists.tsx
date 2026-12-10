@@ -1,8 +1,19 @@
 import { formatPrice } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Bell, CalendarPlus, Mail, Search, Users } from 'lucide-react';
+import {
+  AlarmClock,
+  Bell,
+  CalendarClock,
+  CalendarPlus,
+  CalendarX,
+  Link2Off,
+  Mail,
+  Search,
+  TriangleAlert,
+  Users,
+} from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   type BookingStatus,
   Button,
@@ -542,12 +553,35 @@ interface NotificationRow {
   customerName: string | null;
 }
 
+const CALENDAR_ALERTS: Record<string, string> = {
+  calendar_reconnect: he.notifications.calendarReconnectBody,
+  calendar_sync_failed: he.notifications.calendarSyncFailedBody,
+};
+
+function NotificationIcon({ type }: { type: string }) {
+  const map: Record<string, [typeof Bell, string]> = {
+    booking_created: [CalendarPlus, 'bg-accent-soft text-accent-ink'],
+    booking_rescheduled: [CalendarClock, 'bg-paper text-ink'],
+    booking_canceled: [CalendarX, 'bg-paper text-muted'],
+    booking_upcoming: [AlarmClock, 'bg-ink text-white'],
+    calendar_reconnect: [Link2Off, 'bg-danger/10 text-danger'],
+    calendar_sync_failed: [TriangleAlert, 'bg-warning/10 text-warning'],
+  };
+  const [Icon, tone] = map[type] ?? [Bell, 'bg-paper text-ink'];
+  return (
+    <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-full ${tone}`}>
+      <Icon className="size-[18px]" />
+    </span>
+  );
+}
+
 export function NotificationsPage() {
   const { bundle } = useBusiness();
+  const navigate = useNavigate();
   const tn = he.notifications;
   useTitle(`${tn.title} · 9line`);
   const tz = bundle.business.timezone;
-  const { data, error, loading, reload } = useLoad(
+  const { data, error, loading, reload, setData } = useLoad(
     (signal) =>
       api<{ notifications: NotificationRow[]; unread: number }>(bizPath(bundle, '/notifications'), {
         signal,
@@ -555,10 +589,27 @@ export function NotificationsPage() {
     [bundle.business.id],
   );
   const [open, setOpen] = useState<string | null>(null);
-  async function markRead() {
+  async function markAllRead() {
     await api(bizPath(bundle, '/notifications/read'), { method: 'POST' }).catch(() => {});
     window.dispatchEvent(new Event('9line:notifications-read'));
     reload();
+  }
+  function openItem(n: NotificationRow) {
+    if (!n.readAt) {
+      // Shown as read at once; the server call only has to land eventually.
+      setData(
+        (d) =>
+          d && {
+            unread: Math.max(0, d.unread - 1),
+            notifications: d.notifications.map((x) => (x.id === n.id ? { ...x, readAt: Date.now() } : x)),
+          },
+      );
+      void api(bizPath(bundle, `/notifications/${n.id}/read`), { method: 'POST' })
+        .catch(() => {})
+        .then(() => window.dispatchEvent(new Event('9line:notifications-read')));
+    }
+    if (n.type in CALENDAR_ALERTS) navigate('/app/integrations');
+    else if (n.bookingId) setOpen(n.bookingId);
   }
   return (
     <>
@@ -566,7 +617,7 @@ export function NotificationsPage() {
         title={tn.title}
         actions={
           data && data.unread > 0 ? (
-            <Button variant="secondary" onClick={() => void markRead()}>
+            <Button variant="secondary" onClick={() => void markAllRead()}>
               {tn.markRead}
             </Button>
           ) : undefined
@@ -579,41 +630,55 @@ export function NotificationsPage() {
       )}
       {data && data.notifications.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
-          {data.notifications.map((n) => (
-            <li key={n.id}>
-              <button
-                type="button"
-                disabled={!n.bookingId}
-                onClick={() => n.bookingId && setOpen(n.bookingId)}
-                className="flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-paper sm:p-4"
-              >
-                <span
-                  aria-hidden
-                  className={`mt-2 size-2 shrink-0 rounded-full ${n.readAt ? 'bg-transparent' : 'bg-accent'}`}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-bold">
-                    {n.title}
-                    {!n.readAt && <span className="sr-only"> (חדש)</span>}
-                  </span>
-                  {n.customerName && (
-                    <span className="block text-[14px] text-muted">
-                      {n.customerName} · {n.serviceName}
-                      {n.startsAt && (
-                        <>
-                          {' '}
-                          · {fmtShortDate(n.startsAt, tz)} <Ltr>{fmtTime(n.startsAt, tz)}</Ltr>
-                        </>
+          {data.notifications.map((n) => {
+            const alert = CALENDAR_ALERTS[n.type];
+            const actionable = Boolean(alert || n.bookingId);
+            return (
+              <li key={n.id}>
+                <button
+                  type="button"
+                  disabled={!actionable}
+                  onClick={() => openItem(n)}
+                  className={`flex w-full items-start gap-3 p-3 text-start transition-colors enabled:hover:bg-paper sm:p-4 ${n.readAt ? '' : 'bg-accent-soft/40'}`}
+                >
+                  <NotificationIcon type={n.type} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold">
+                      {n.title}
+                      {!n.readAt && (
+                        <span className="rounded-full bg-cta px-1.5 text-[11px] leading-5 text-on-cta">
+                          {tn.unreadOnly}
+                        </span>
                       )}
                     </span>
-                  )}
-                </span>
-                <span className="shrink-0 text-[12px] text-muted">
-                  {fmtShortDate(n.createdAt, tz)} <Ltr>{fmtTime(n.createdAt, tz)}</Ltr>
-                </span>
-              </button>
-            </li>
-          ))}
+                    {alert && (
+                      <span className="block text-[14px] text-muted">
+                        {alert}{' '}
+                        <span className="font-semibold text-ink underline">{tn.openIntegrations}</span>
+                      </span>
+                    )}
+                    {n.customerName && (
+                      <span className="block text-[14px] text-muted">
+                        {n.customerName} · {n.serviceName}
+                        {n.startsAt && (
+                          <>
+                            {' '}
+                            · {fmtShortDate(n.startsAt, tz)} <Ltr>{fmtTime(n.startsAt, tz)}</Ltr>
+                          </>
+                        )}
+                      </span>
+                    )}
+                    <span className="mt-1 block text-[12px] text-muted sm:hidden">
+                      {fmtShortDate(n.createdAt, tz)} <Ltr>{fmtTime(n.createdAt, tz)}</Ltr>
+                    </span>
+                  </span>
+                  <span className="hidden shrink-0 text-[12px] text-muted sm:block">
+                    {fmtShortDate(n.createdAt, tz)} <Ltr>{fmtTime(n.createdAt, tz)}</Ltr>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
       <p className="mt-4 text-[13px] text-muted">

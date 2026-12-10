@@ -23,6 +23,7 @@ import {
 } from '../lib/google-calendar';
 import { body, defer } from '../lib/http';
 import { bookingsFeed } from '../lib/ics';
+import { resolveCalendarAlertsStmt } from '../lib/inbox';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { open } from '../lib/secretbox';
@@ -151,6 +152,7 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
       c.env.DB.prepare(
         `UPDATE calendar_connections SET external_calendar_id = ?2, calendar_name = ?3, status = 'active', last_error = NULL, updated_at = ?4 WHERE id = ?1`,
       ).bind(conn.id, chosen.id, chosen.summary, now),
+      resolveCalendarAlertsStmt(c.env.DB, bid(c), now),
       auditStmt(c.env.DB, 'integration.google_calendar_chosen', {
         actorUserId: user.id,
         businessId: bid(c),
@@ -176,11 +178,12 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
       throw new ApiError('BUSINESS_RULE', 'צריך לחבר מחדש את חשבון Google.');
     await rateLimit(c, 'gcal-sync', { limit: 10, windowSeconds: 600, key: bid(c) });
     const now = Date.now();
-    await c.env.DB.prepare(
-      `UPDATE calendar_connections SET status = 'active', last_error = NULL, updated_at = ?2 WHERE id = ?1`,
-    )
-      .bind(conn.id, now)
-      .run();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE calendar_connections SET status = 'active', last_error = NULL, updated_at = ?2 WHERE id = ?1`,
+      ).bind(conn.id, now),
+      resolveCalendarAlertsStmt(c.env.DB, bid(c), now),
+    ]);
     const queued = await enqueueBusinessSync(c.env.DB, bid(c), now);
     defer(c, processOutbox(c.env, 25));
     return c.json({ ok: true, queued });
@@ -198,6 +201,7 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
         `UPDATE calendar_connections SET status = 'revoked', access_token_enc = NULL, refresh_token_enc = NULL,
                 token_expires_at = NULL, updated_at = ?2 WHERE id = ?1`,
       ).bind(conn.id, now),
+      resolveCalendarAlertsStmt(c.env.DB, bid(c), now),
       c.env.DB.prepare(
         `UPDATE notification_outbox SET status = 'canceled', last_error = 'disconnected', updated_at = ?2
           WHERE business_id = ?1 AND channel = 'calendar' AND status = 'pending'`,
@@ -393,6 +397,7 @@ integrationsPublic.get('/integrations/google/callback', async (c) => {
     );
   }
   stmts.push(
+    resolveCalendarAlertsStmt(c.env.DB, stored.businessId, now),
     auditStmt(c.env.DB, 'integration.google_calendar_connected', {
       actorUserId: user.id,
       businessId: stored.businessId,
