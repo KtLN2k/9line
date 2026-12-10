@@ -1,6 +1,6 @@
 // 9line Worker: serves the SPA (static assets) and the Hono API from one deployable (ADR-0001).
 // Local dev uses Miniflare's local D1 — no Cloudflare account needed.
-// preview/production IDs are intentionally placeholders: nothing in this repo deploys anywhere.
+// Preview is connected to Cloudflare D1; production remains unconfigured.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "9line-dev",
@@ -27,12 +27,12 @@
   "env": {
     "preview": {
       "name": "9line-preview",
-      "vars": { "APP_ENV": "preview", "PUBLIC_ORIGIN": "https://REPLACE-preview-domain" },
+      "vars": { "APP_ENV": "preview", "PUBLIC_ORIGIN": "https://9line-preview.versus-magazine.workers.dev" },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "9line-preview-db",
-          "database_id": "REPLACE_WITH_PREVIEW_D1_ID",
+          "database_id": "efb3221d-a2f6-4e50-a039-8e8e9763f49b",
           "migrations_dir": "../../migrations"
         }
       ]
