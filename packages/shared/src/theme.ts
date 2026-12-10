@@ -169,6 +169,10 @@ export function themeCssVars(theme: Pick<PageTheme, 'accent' | 'font'>): Record<
     vars['--color-accent-soft'] = t.accentSoft;
     vars['--color-on-accent'] = t.onAccent;
     vars['--color-accent-ink'] = t.accentInk;
+    // Filled buttons take the business colour with whichever text reads on it.
+    vars['--color-cta'] = t.accent;
+    vars['--color-cta-hover'] = t.accentHover;
+    vars['--color-on-cta'] = t.onAccent;
   }
   if (theme.font && theme.font !== DEFAULT_FONT) {
     vars['--font-sans'] =

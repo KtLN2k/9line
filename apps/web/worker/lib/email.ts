@@ -70,7 +70,7 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
 <span style="font-family:${FONT};font-size:26px;font-weight:900;letter-spacing:-0.5px;color:#FFFFFF" dir="ltr"><span style="color:${ORANGE}">9</span>line</span>
 </td></tr>
 <tr><td style="background:#FFFFFF;border:1px solid ${LINE};border-top:0;border-radius:0 0 16px 16px;padding:28px 24px 12px;text-align:right">
-<h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:800;color:${INK};text-align:right">${e(c.heading)}<span style="color:${ORANGE}">&nbsp;/</span></h1>
+<h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:800;color:${INK};text-align:right"><span style="color:${ORANGE};font-weight:800">/</span>&nbsp;${e(c.heading)}</h1>
 ${c.paragraphs.map(p).join('')}${details}${button}${notes}
 </td></tr>
 <tr><td style="padding:18px 8px;text-align:right">

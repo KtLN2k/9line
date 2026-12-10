@@ -24,6 +24,8 @@ export const he = {
     faq: 'שאלות נפוצות',
     login: 'התחברות',
     startFree: 'פתיחת עסק בחינם',
+    /** Shown on hover over the start-free buttons (mouse only). */
+    startFreeHover: 'בואו נתחיל',
     dashboard: 'למערכת הניהול',
   },
   landing: {

@@ -4,7 +4,7 @@ import { Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useSession } from '../lib/session';
-import { Container, LinkButton, Logo } from './ui';
+import { Container, LinkButton, Logo, SwapLabel } from './ui';
 
 const anchors = [
   { href: '/#how', label: he.nav.howItWorks },
@@ -81,7 +81,9 @@ export function SiteHeader() {
                 <Link to="/login" className="rounded-md px-3 py-2 text-[15px] font-bold hover:bg-ink/5">
                   {he.nav.login}
                 </Link>
-                <LinkButton to="/register">{he.nav.startFree}</LinkButton>
+                <LinkButton to="/register" className="swap-trigger">
+                  <SwapLabel label={he.nav.startFree} next={he.nav.startFreeHover} />
+                </LinkButton>
               </>
             )}
           </div>

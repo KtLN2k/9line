@@ -7,7 +7,9 @@
 /*
  * 9line design tokens — Phase 2B palette (owner spec). Orange is an accent and action colour, never a background.
  * Contrast (WCAG): ink on accent 6.8:1, ink on accent-hover 5.5:1, muted #666 on paper #F4F4F4 5.2:1, on white 5.7:1.
- * White text on orange fails (2.9:1) — CTA labels are always ink.
+ * White text on the brand orange fails (2.8:1), so filled action buttons use a deeper orange
+ * (--color-cta #CC4A0A, white text 4.6:1; hover #B44106, 5.6:1). The brand orange stays for
+ * accents: the slash, icons, selection and small marks.
  */
 @theme {
   --color-accent: #ff701f;
@@ -16,6 +18,10 @@
   /* Text and icons on an accent fill, and accent used as text/icon on white (≥ 3:1). Business pages override these with their own accent. */
   --color-on-accent: #111111;
   --color-accent-ink: #b8541b;
+  /* Filled action buttons (white text, WCAG AA). Business pages map these to their own accent. */
+  --color-cta: #cc4a0a;
+  --color-cta-hover: #b44106;
+  --color-on-cta: #ffffff;
   --color-ink: #111111;
   --color-surface-dark: #1a1a1a;
   --color-graphite: #2b2b2b;
@@ -35,9 +41,17 @@
   --radius-card: 12px;
   --radius-media: 20px;
 
+  /* Motion system: every animation picks one of these. Transform and opacity only where possible. */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-swift: cubic-bezier(0.32, 0.72, 0, 1);
   --duration-fast: 150ms;
   --duration-normal: 240ms;
+  --duration-hover: 200ms;
+  --duration-button: 300ms;
+  --duration-dialog: 240ms;
+  --duration-step: 300ms;
+  --duration-drawer: 360ms;
 
   --text-display: clamp(3rem, 1.6rem + 5.6vw, 6.5rem);
   --text-display--line-height: 0.98;
@@ -403,14 +417,63 @@
   animation: frame-fade-in 240ms ease;
 }
 
-/* Thick orange slash closing a section heading (same mark as business-page headings). */
+/*
+ * The 9line slash: a solid orange parallelogram that opens a section heading (right side in RTL).
+ * Sized in em so it follows the heading at every breakpoint; <Slashed> keeps it on the line of the
+ * first word.
+ */
 .heading-slash {
   display: inline-block;
-  width: 0.17em;
-  height: 0.78em;
-  margin-inline-start: 0.32em;
-  border-radius: 0.03em;
+  width: 0.23em;
+  height: 0.74em;
+  margin-inline-end: 0.3em;
+  border-radius: 0.04em;
   background: var(--color-accent);
-  transform: skewX(-18deg);
-  vertical-align: -0.04em;
+  transform: skewX(-17deg);
+  vertical-align: -0.02em;
+}
+
+/*
+ * Text swap on hover: the label slides up and out while the second label (with an arrow) rises in.
+ * Both sit in one grid cell, so the button keeps the width of the longer one and nothing moves.
+ * Only for real hover pointers; touch shows the first label and works on one tap.
+ */
+.swap {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: top;
+}
+.swap > * {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  transition:
+    transform var(--duration-button) var(--ease-swift),
+    opacity var(--duration-button) var(--ease-swift);
+}
+.swap > .swap-next {
+  transform: translateY(105%);
+  opacity: 0;
+}
+.swap .swap-arrow {
+  transition: transform var(--duration-button) var(--ease-swift);
+  transform: translateX(0.5em);
+}
+@media (hover: hover) and (pointer: fine) {
+  .swap-trigger:hover .swap > .swap-now,
+  .swap-trigger:focus-visible .swap > .swap-now {
+    transform: translateY(-105%);
+    opacity: 0;
+  }
+  .swap-trigger:hover .swap > .swap-next,
+  .swap-trigger:focus-visible .swap > .swap-next {
+    transform: none;
+    opacity: 1;
+  }
+  .swap-trigger:hover .swap-arrow,
+  .swap-trigger:focus-visible .swap-arrow {
+    transform: none;
+  }
 }
