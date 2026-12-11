@@ -50,7 +50,7 @@ function Root() {
  */
 function freshLoadGuard({ request }: { request: Request }) {
   const url = new URL(request.url);
-  if (!needsFreshLoad(url.pathname)) return null;
+  if (!needsFreshLoad(url.pathname, url.search)) return null;
   window.location.assign(`${url.pathname}${url.search}${url.hash}`);
   return new Promise<null>(() => {});
 }

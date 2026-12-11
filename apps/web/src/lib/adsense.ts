@@ -8,15 +8,16 @@ import { isNativeApp } from './native';
  * on; it then marks the document with <meta name="9line-ads" content="on">. Without that mark (any
  * other page, the app, an old cached shell) nothing here ever loads a Google script.
  */
-export function adsPath(pathname: string): boolean {
+export function adsPath(pathname: string, search = ''): boolean {
+  if (new URLSearchParams(search).has('book')) return false;
   if (pathname === '/') return true;
-  // The sample business is a demo, never an ad page.
-  return pathname.startsWith('/b/') && !pathname.startsWith(`/b/${SAMPLE_SLUG}`);
+  const slug = /^\/b\/([^/]+)\/?$/.exec(pathname)?.[1];
+  return Boolean(slug && slug !== SAMPLE_SLUG);
 }
 
 export function adsPageAllowed(): boolean {
   if (typeof document === 'undefined' || isNativeApp()) return false;
-  if (!adsPath(window.location.pathname)) return false;
+  if (!adsPath(window.location.pathname, window.location.search)) return false;
   return document.querySelector('meta[name="9line-ads"][content="on"]') !== null;
 }
 
@@ -52,6 +53,6 @@ export function fillAdsenseSlot(): void {
  * management screens, sign-in, the sample page and the booking manage link always get the strict
  * policy and no Google script.
  */
-export function needsFreshLoad(pathname: string): boolean {
-  return adsPolicyOpen() && !adsPath(pathname);
+export function needsFreshLoad(pathname: string, search: string): boolean {
+  return adsPolicyOpen() && !adsPath(pathname, search);
 }

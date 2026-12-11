@@ -1,9 +1,11 @@
 import { SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
+import { getCookie } from 'hono/cookie';
 import { adsPageCsp, adsTxt, externalAdsOn, newNonce } from '../lib/adsense';
 import { getPublishedBusiness } from '../lib/businesses';
 import { escapeHtml } from '../lib/security';
+import { sessionCookieName } from '../lib/session';
 import type { AppEnv } from '../lib/types';
 
 /**
@@ -11,6 +13,10 @@ import type { AppEnv } from '../lib/types';
  * Unknown / draft / suspended → same shell with 404 status + noindex. No personal data ever goes into metadata.
  */
 export const publicPages = new Hono<AppEnv>();
+
+function eligibleForAds(c: Context<AppEnv>): boolean {
+  return c.req.query('book') === undefined && !getCookie(c, sessionCookieName(c));
+}
 
 /** ads.txt for Google AdSense, only once the publisher id is configured. */
 publicPages.get('/ads.txt', (c) => {
@@ -25,7 +31,8 @@ publicPages.get('/ads.txt', (c) => {
  */
 publicPages.get('/', async (c) => {
   const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url));
-  const ads = shell.ok ? await externalAdsOn(c.env, 'landing_page') : null;
+  const ads =
+    shell.ok && eligibleForAds(c) ? await externalAdsOn(c.env, 'landing_page').catch(() => null) : null;
   // An asset response's headers are immutable, and the app adds its security headers on the way
   // out, so pass on a copy rather than the response itself.
   if (!ads) return new Response(shell.body, shell);
@@ -63,7 +70,11 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
       business.isDemo ? '<meta name="robots" content="noindex, nofollow">' : '',
     ].join('');
     // Google ads only on a real business page, and only when every ads switch is on.
-    const ads = business.isDemo ? null : await externalAdsOn(c.env);
+    const isBusinessView = c.req.path.replace(/\/$/, '') === `/b/${slug}`;
+    const ads =
+      !business.isDemo && isBusinessView && eligibleForAds(c)
+        ? await externalAdsOn(c.env).catch(() => null)
+        : null;
     if (!ads) return rewrite(shell, title, description, head, 200);
     // Tells the page that this document may load the ad script (see src/lib/adsense.ts).
     head += '<meta name="9line-ads" content="on">';
