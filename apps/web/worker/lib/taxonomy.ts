@@ -14,14 +14,19 @@ import { ApiError } from './errors';
 export async function resolveCategory(
   db: D1Database,
   input: { category: BusinessCategory; categoryKey?: string | null },
+  /** The business being edited: its current category stays allowed even if the admin turned it off. */
+  businessId?: string,
 ): Promise<{ category: BusinessCategory; categoryKey: string }> {
   const key = input.categoryKey ?? input.category;
   if ((BUSINESS_CATEGORIES as readonly string[]).includes(key)) {
     return { category: key as BusinessCategory, categoryKey: key };
   }
   const row = await db
-    .prepare('SELECT key FROM categories WHERE key = ?1 AND is_active = 1')
-    .bind(key)
+    .prepare(
+      `SELECT key FROM categories WHERE key = ?1 AND (is_active = 1
+          OR EXISTS (SELECT 1 FROM businesses WHERE id = ?2 AND category_key = ?1))`,
+    )
+    .bind(key, businessId ?? '')
     .first<{ key: string }>();
   if (!row) throw new ApiError('VALIDATION_FAILED', undefined, { category: 'invalid' });
   return { category: baseCategory(key), categoryKey: key };

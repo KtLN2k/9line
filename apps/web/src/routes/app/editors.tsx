@@ -1,5 +1,7 @@
 import {
+  AREAS,
   BusinessDetailsInput,
+  baseCategory,
   fieldErrors,
   formatPrice,
   GALLERY_LIMIT,
@@ -11,6 +13,7 @@ import {
 import { he } from '@9line/shared/i18n';
 import { ArrowDown, ArrowUp, Check, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { SuggestDialog } from '../../components/SuggestDialog';
 import {
   Button,
   Dialog,
@@ -25,6 +28,7 @@ import {
 } from '../../components/ui';
 import { api, mediaUrl } from '../../lib/api';
 import { fmtMinutes } from '../../lib/format';
+import { categoryName, useTaxonomy } from '../../lib/taxonomy';
 import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
 import { type BusinessBundle, bizPath, type OwnerMedia } from './BusinessContext';
@@ -46,7 +50,8 @@ export function DetailsForm({
   const toast = useToast();
   const [v, setV] = useState({
     name: b.name,
-    category: b.category,
+    category: b.categoryKey ?? b.category,
+    area: b.area ?? '',
     description: b.description ?? '',
     address: b.address ?? '',
     city: b.city ?? '',
@@ -58,16 +63,31 @@ export function DetailsForm({
     tiktok: b.tiktok ?? '',
     website: b.website ?? '',
   });
+  const [searchListed, setSearchListed] = useState(b.searchListed ?? true);
+  const [suggesting, setSuggesting] = useState(false);
+  const taxonomy = useTaxonomy().data;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) =>
     setV((s) => ({ ...s, [k]: e.target.value }));
+  // The list offered: active categories, plus the business's own if the admin has since turned it off.
+  const categories = taxonomy
+    ? taxonomy.categories.some((c) => c.key === v.category)
+      ? taxonomy.categories
+      : [...taxonomy.categories, { key: v.category, label: categoryName(taxonomy, v.category) }]
+    : Object.entries(he.categories).map(([key, label]) => ({ key, label }));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
-    const parsed = BusinessDetailsInput.safeParse(v);
+    const parsed = BusinessDetailsInput.safeParse({
+      ...v,
+      category: baseCategory(v.category),
+      categoryKey: v.category,
+      area: v.area || null,
+      searchListed,
+    });
     if (!parsed.success) {
       const f = fieldErrors(parsed.error);
       setErrors(Object.fromEntries(Object.entries(f).map(([k, c]) => [k, fieldMessage(c) ?? ''])));
@@ -118,15 +138,25 @@ export function DetailsForm({
         <Field label={tb.category} error={errors.category}>
           {({ id, describedBy }) => (
             <Select id={id} aria-describedby={describedBy} value={v.category} onChange={set('category')}>
-              {Object.entries(he.categories).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
+              {categories.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
                 </option>
               ))}
             </Select>
           )}
         </Field>
       </div>
+      <p className="-mt-2 text-[13px] text-muted">
+        לא מוצאים את סוג העסק?{' '}
+        <button
+          type="button"
+          className="font-bold underline underline-offset-4"
+          onClick={() => setSuggesting(true)}
+        >
+          הצעה לקטגוריה חדשה
+        </button>
+      </p>
       <Field label={tb.description} error={errors.description} optional hint={tb.descriptionHint}>
         {({ id, describedBy, invalid }) => (
           <Textarea
@@ -143,6 +173,18 @@ export function DetailsForm({
       <div className="grid gap-4 sm:grid-cols-2">
         {input('address', tb.address, { autoComplete: 'street-address', maxLength: 160 })}
         {input('city', tb.city, { autoComplete: 'address-level2', maxLength: 60 })}
+        <Field label="אזור בארץ" error={errors.area} optional hint="כך לקוחות ימצאו את העסק בחיפוש לפי אזור.">
+          {({ id, describedBy }) => (
+            <Select id={id} aria-describedby={describedBy} value={v.area} onChange={set('area')}>
+              <option value="">לא נבחר</option>
+              {AREAS.map((a) => (
+                <option key={a.key} value={a.key}>
+                  {a.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
         {input('phone', tb.phone, { type: 'tel', inputMode: 'tel', dir: 'ltr', autoComplete: 'tel' })}
         {input(
           'whatsapp',
@@ -168,11 +210,23 @@ export function DetailsForm({
         {input('facebook', tb.facebook, { dir: 'ltr', placeholder: 'facebook.com/…' })}
         {input('tiktok', tb.tiktok, { dir: 'ltr', placeholder: '@' })}
       </fieldset>
+      <Toggle
+        checked={searchListed}
+        onChange={setSearchListed}
+        label="להופיע בחיפוש העסקים של 9line"
+        hint="כשהחיפוש ייפתח ללקוחות, הם יוכלו למצוא את העסק לפי סוג העסק, סוג השירות והאזור. הקישור הישיר לעמוד העסק עובד בכל מקרה."
+      />
       <div>
         <Button type="submit" variant="primary" loading={busy}>
           {submitLabel ?? he.services.save}
         </Button>
       </div>
+      <SuggestDialog
+        open={suggesting}
+        onClose={() => setSuggesting(false)}
+        categories={categories}
+        initialCategoryKey={v.category}
+      />
     </form>
   );
 }
@@ -396,6 +450,7 @@ export interface OwnerService {
   combinable: boolean;
   sortOrder: number;
   imageMediaId: string | null;
+  serviceTypeKey: string | null;
 }
 
 const ts = he.services;
@@ -492,7 +547,12 @@ function ServiceDialog({
     isActive: service?.isActive ?? true,
     combinable: service?.combinable ?? false,
     imageMediaId: service?.imageMediaId ?? null,
+    serviceTypeKey: service?.serviceTypeKey ?? '',
   }));
+  const taxonomy = useTaxonomy().data;
+  const businessCategory = bundle.business.categoryKey ?? bundle.business.category;
+  const types = (taxonomy?.serviceTypes ?? []).filter((t) => t.categoryKey === businessCategory);
+  const initialType = service?.serviceTypeKey ?? '';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -510,6 +570,8 @@ function ServiceDialog({
       isActive: v.isActive,
       combinable: v.combinable,
       imageMediaId: v.imageMediaId,
+      // Sent only when changed, so a type the admin later turned off stays on the service.
+      ...(v.serviceTypeKey !== initialType ? { serviceTypeKey: v.serviceTypeKey || null } : {}),
     });
     if (!parsed.success) {
       const f = fieldErrors(parsed.error);
@@ -631,6 +693,28 @@ function ServiceDialog({
             </Select>
           )}
         </Field>
+        {(types.length > 0 || v.serviceTypeKey) && (
+          <Field label="סוג השירות" optional hint="לחיפוש העסקים: לקוחות מחפשים לפי סוגי השירות האלה.">
+            {({ id, describedBy }) => (
+              <Select
+                id={id}
+                aria-describedby={describedBy}
+                value={v.serviceTypeKey}
+                onChange={(e) => setV({ ...v, serviceTypeKey: e.target.value })}
+              >
+                <option value="">לא נבחר</option>
+                {types.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+                {v.serviceTypeKey && !types.some((t) => t.key === v.serviceTypeKey) && (
+                  <option value={v.serviceTypeKey}>הסוג הנוכחי</option>
+                )}
+              </Select>
+            )}
+          </Field>
+        )}
         <ServiceImagePicker
           bundle={bundle}
           value={v.imageMediaId}

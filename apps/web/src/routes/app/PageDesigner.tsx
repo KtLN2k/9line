@@ -148,6 +148,7 @@ export function PageDesigner({
       slug: b.slug,
       name: b.name,
       category: b.category as PublicBusiness['category'],
+      categoryLabel: null,
       description: b.description,
       timezone: b.timezone,
       address: b.address,

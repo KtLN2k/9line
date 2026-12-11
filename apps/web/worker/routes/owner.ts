@@ -215,7 +215,7 @@ owner.get('/:businessId', async (c) => {
 owner.patch('/:businessId/details', async (c) => {
   requireOwner(c);
   const input = await body(c, BusinessDetailsInput);
-  const cat = await resolveCategory(c.env.DB, input);
+  const cat = await resolveCategory(c.env.DB, input, bid(c));
   const now = Date.now();
   await c.env.DB.batch([
     c.env.DB.prepare(

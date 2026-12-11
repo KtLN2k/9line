@@ -43,7 +43,12 @@ export function AdSlot({
         setAd(r.ad);
         // Google ads only in the business-page and home-page slots, and only where the page allows them.
         setAdsense(
-          !r.ad && r.adsense && placement !== 'booking_confirmation' && adsPageAllowed() ? r.adsense : null,
+          !r.ad &&
+            r.adsense &&
+            (placement === 'business_after_services' || placement === 'landing_page') &&
+            adsPageAllowed()
+            ? r.adsense
+            : null,
         );
       },
       () => {

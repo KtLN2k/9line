@@ -42,7 +42,14 @@ interface Signup {
   createdAt: number;
   blocked: boolean;
   isAdmin: boolean;
-  businesses: { id: string; name: string; slug: string; status: string; services: number; bookings: number }[];
+  businesses: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    services: number;
+    bookings: number;
+  }[];
   signals: string[];
 }
 
@@ -85,8 +92,8 @@ export function Signups() {
   return (
     <>
       <p className="mb-3 text-[14px] text-muted">
-        100 החשבונות האחרונים. המייל מוצג חלקית, ואין כאן שמות, טלפונים או פרטי לקוחות. הסימנים הם רמזים
-        בלבד, לא הוכחה.
+        100 החשבונות האחרונים. המייל מוצג חלקית, ואין כאן שמות, טלפונים או פרטי לקוחות. הסימנים הם רמזים בלבד,
+        לא הוכחה.
       </p>
       <div className="mb-4">
         <Toggle checked={onlyFlagged} onChange={setOnlyFlagged} label="רק חשבונות עם סימנים" />
@@ -270,7 +277,10 @@ export function Categories() {
   );
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
-  async function save(c: AdminCategory, patch: Partial<{ label: string; isActive: boolean; sortOrder: number }>) {
+  async function save(
+    c: AdminCategory,
+    patch: Partial<{ label: string; isActive: boolean; sortOrder: number }>,
+  ) {
     try {
       await api(`/admin/categories/${c.key}`, {
         method: 'PATCH',
@@ -310,7 +320,9 @@ export function Categories() {
     <div className="flex flex-col gap-4">
       <form onSubmit={add} className="flex flex-wrap items-end gap-2">
         <Field label="קטגוריה חדשה" className="min-w-56 flex-1">
-          {({ id }) => <Input id={id} maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />}
+          {({ id }) => (
+            <Input id={id} maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
+          )}
         </Field>
         <Button type="submit" loading={busy} disabled={label.trim().length < 2}>
           הוספה
@@ -427,15 +439,17 @@ export function ServiceTypes() {
           )}
         </Field>
         <Field label="סוג שירות חדש" className="min-w-56 flex-1">
-          {({ id }) => <Input id={id} maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />}
+          {({ id }) => (
+            <Input id={id} maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
+          )}
         </Field>
         <Button type="submit" disabled={!categoryKey || label.trim().length < 2}>
           הוספה
         </Button>
       </form>
       <p className="text-[13px] text-muted">
-        בעלי עסקים משייכים כל שירות לסוג מהרשימה, והלקוחות מחפשים לפי הסוגים האלה. סוג כבוי לא מוצע ולא
-        מופיע בחיפוש.
+        בעלי עסקים משייכים כל שירות לסוג מהרשימה, והלקוחות מחפשים לפי הסוגים האלה. סוג כבוי לא מוצע ולא מופיע
+        בחיפוש.
       </p>
       {categories.map((c) => {
         const list = serviceTypes.filter((t) => t.categoryKey === c.key);
@@ -498,7 +512,12 @@ export function ServiceTypes() {
         >
           <Field label="שם">
             {({ id }) => (
-              <Input id={id} maxLength={40} value={editLabel} onChange={(e) => setEditLabel(e.target.value)} />
+              <Input
+                id={id}
+                maxLength={40}
+                value={editLabel}
+                onChange={(e) => setEditLabel(e.target.value)}
+              />
             )}
           </Field>
         </form>
@@ -532,7 +551,10 @@ export function Suggestions() {
   const [accepting, setAccepting] = useState<Suggestion | null>(null);
   const [label, setLabel] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  async function act(s: Suggestion, json: { status: 'accepted' | 'dismissed'; create?: boolean; label?: string }) {
+  async function act(
+    s: Suggestion,
+    json: { status: 'accepted' | 'dismissed'; create?: boolean; label?: string },
+  ) {
     try {
       await api(`/admin/suggestions/${s.id}`, { method: 'POST', json });
       setAccepting(null);
@@ -545,7 +567,9 @@ export function Suggestions() {
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   if (!data.suggestions.length)
-    return <p className="text-muted">אין הצעות. בעלי עסקים ומבקרים יכולים להציע קטגוריה או סוג שירות חסרים.</p>;
+    return (
+      <p className="text-muted">אין הצעות. בעלי עסקים ומבקרים יכולים להציע קטגוריה או סוג שירות חסרים.</p>
+    );
   return (
     <>
       <ul className={`divide-y divide-line ${card}`}>
@@ -557,7 +581,8 @@ export function Suggestions() {
               </p>
               {s.note && <p className="text-[14px] whitespace-pre-wrap wrap-anywhere">{s.note}</p>}
               <p className="text-[12px] text-muted">
-                {fmtShortDate(s.createdAt)} · {s.source === 'owner' ? 'בעל עסק' : 'מבקר באתר'} · {STATUS[s.status]}
+                {fmtShortDate(s.createdAt)} · {s.source === 'owner' ? 'בעל עסק' : 'מבקר באתר'} ·{' '}
+                {STATUS[s.status]}
               </p>
             </div>
             {s.status === 'open' && (
@@ -611,7 +636,9 @@ export function Suggestions() {
           <p className="text-[14px] text-muted">אפשר לתקן את השם לפני שהוא נכנס לרשימה.</p>
           <FormError message={formError} />
           <Field label="שם">
-            {({ id }) => <Input id={id} maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />}
+            {({ id }) => (
+              <Input id={id} maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
+            )}
           </Field>
         </form>
       </Dialog>

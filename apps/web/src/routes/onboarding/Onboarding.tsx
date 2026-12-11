@@ -1,4 +1,4 @@
-import { BusinessDetailsInput, fieldErrors } from '@9line/shared';
+import { BusinessDetailsInput, baseCategory, fieldErrors } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Check, ChevronDown, MailWarning } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
@@ -16,6 +16,7 @@ import {
 } from '../../components/ui';
 import { api } from '../../lib/api';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
+import { useTaxonomy } from '../../lib/taxonomy';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusinessLoader } from '../app/BusinessContext';
 import { DetailsForm, ExceptionsEditor, HoursEditor, ServicesEditor } from '../app/editors';
@@ -88,12 +89,17 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
     phone: '',
     whatsapp: '',
   });
+  const taxonomy = useTaxonomy().data;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const parsed = BusinessDetailsInput.safeParse(v);
+    const parsed = BusinessDetailsInput.safeParse({
+      ...v,
+      category: baseCategory(v.category),
+      categoryKey: v.category,
+    });
     if (!parsed.success) {
       const f = fieldErrors(parsed.error);
       setErrors(Object.fromEntries(Object.entries(f).map(([k, c]) => [k, fieldMessage(c) ?? ''])));
@@ -134,9 +140,11 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
         <Field label={tb.category}>
           {({ id }) => (
             <Select id={id} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })}>
-              {Object.entries(he.categories).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
+              {(
+                taxonomy?.categories ?? Object.entries(he.categories).map(([key, label]) => ({ key, label }))
+              ).map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
                 </option>
               ))}
             </Select>
