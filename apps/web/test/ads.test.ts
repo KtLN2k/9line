@@ -114,7 +114,39 @@ describe('business page with Google ads', () => {
   });
 });
 
+/** Like the real ASSETS binding: the response's headers cannot be changed. */
+const lockedAssets = {
+  fetch: async () => {
+    const res = new Response(BUILT_SHELL, { headers: { 'content-type': 'text/html' } });
+    const locked = () => {
+      throw new TypeError("Can't modify immutable headers.");
+    };
+    const headers = new Proxy(res.headers, {
+      get(target, prop) {
+        if (prop === 'set' || prop === 'append' || prop === 'delete') return locked;
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    return new Proxy(res, {
+      get(target, prop) {
+        if (prop === 'headers') return headers;
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  },
+} as unknown as Fetcher;
+
 describe('home page with Google ads', () => {
+  it('serves the home page with ads off even though asset headers are locked', async () => {
+    await setLanding(0);
+    const res = await call('/', undefined, { ASSETS: lockedAssets });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
+    expect(await res.text()).toContain('<div id="root">');
+  });
+
   it('keeps the static page and the strict policy until its own spot is switched on', async () => {
     await setAds(1); // business pages on, home page still off
     for (const [flag, landing, cfg] of [

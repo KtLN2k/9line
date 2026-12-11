@@ -26,7 +26,9 @@ publicPages.get('/ads.txt', (c) => {
 publicPages.get('/', async (c) => {
   const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url));
   const ads = shell.ok ? await externalAdsOn(c.env, 'landing_page') : null;
-  if (!ads) return shell;
+  // An asset response's headers are immutable, and the app adds its security headers on the way
+  // out, so pass on a copy rather than the response itself.
+  if (!ads) return new Response(shell.body, shell);
   return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, newNonce());
 });
 
