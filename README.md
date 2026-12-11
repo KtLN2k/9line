@@ -31,7 +31,7 @@ pnpm screenshots                  # writes docs/screenshots/*.png
 
 Layout: `apps/web` (React SPA + Hono Worker, one deployable), `packages/shared` (domain logic, Hebrew strings,
 contracts), `migrations/` (D1 schema), `seed/` (dev-only demo). Plan & decisions: [docs/PRODUCT.md](docs/PRODUCT.md),
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/adr](docs/adr).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/adr](docs/adr). Native app plan (draft): [docs/APP-PLAN.md](docs/APP-PLAN.md).
 Nothing in this repository deploys by itself; Cloudflare builds `main` automatically after a reviewed merge.
 
 ## Deploying a branch that adds a migration
