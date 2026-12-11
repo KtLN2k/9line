@@ -24,6 +24,8 @@ export interface OwnerBusiness {
   whatsapp: string | null;
   publicEmail: string | null;
   instagram: string | null;
+  facebook: string | null;
+  tiktok: string | null;
   website: string | null;
   cancellationPolicy: string | null;
   logoMediaId: string | null;

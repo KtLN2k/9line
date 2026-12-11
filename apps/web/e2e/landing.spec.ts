@@ -19,12 +19,66 @@ test.describe('landing', () => {
   test('benefits strip, three steps, and no invented numbers', async ({ page }) => {
     await page.goto('/');
     const benefits = page.locator('#benefits');
-    for (const v of ['0 ₪ בחודש', 'תורים ללא הגבלה', 'עמוד עסקי משלך', 'ללא עמלות']) {
+    for (const v of [
+      '0 ₪ בחודש',
+      'תורים ללא הגבלה',
+      'עמוד עסקי משלך',
+      // Each benefit has its short line underneath.
+      'ללא עמלות וללא כרטיס אשראי',
+      'כמה שהעסק צריך, בלי תקרה',
+      'שירותים, מחירים ושעות בקישור אחד',
+    ]) {
       await expect(benefits.getByText(v, { exact: true })).toBeVisible();
     }
-    await expect(page.locator('#how ol > li')).toHaveCount(3);
-    // Illustrations are labeled as such.
-    await expect(page.getByText('המחשה').first()).toBeAttached();
+  });
+
+  test('three steps: cards side by side on a wide screen, 1 · 2 · 3 beside one card on a phone', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const how = page.locator('#how');
+    await how.scrollIntoViewIfNeeded();
+    const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+    if (wide) {
+      await expect(how.locator('ol > li')).toHaveCount(3);
+      for (const title of ['פותחים עסק', 'משתפים קישור ומקבלים תורים', 'מנהלים הכל במקום אחד']) {
+        await expect(how.getByRole('heading', { name: title })).toBeVisible();
+      }
+      await expect(how.getByRole('tablist')).toHaveCount(0);
+    } else {
+      const tabs = how.getByRole('tab');
+      await expect(tabs).toHaveCount(3);
+      await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+      await expect(how.getByRole('tabpanel')).toHaveCount(1);
+      await expect(how.getByRole('tabpanel')).toContainText('פותחים עסק');
+      // Tapping a number shows its card and stops the steps from changing by themselves.
+      await tabs.nth(2).click();
+      await expect(how.getByRole('tabpanel')).toHaveCount(1);
+      await expect(how.getByRole('tabpanel')).toContainText('מנהלים הכל במקום אחד');
+      await page.waitForTimeout(5500);
+      await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+      // Arrow keys move along the column.
+      await tabs.nth(2).press('ArrowUp');
+      await expect(tabs.nth(1)).toBeFocused();
+      await expect(how.getByRole('tabpanel')).toHaveCount(1);
+      await expect(how.getByRole('tabpanel')).toContainText('משתפים קישור ומקבלים תורים');
+      // The section is short: one card, not three screens of them.
+      const box = await how.boundingBox();
+      expect(box?.height ?? 0).toBeLessThan(900);
+    }
+    // Every step has its illustration, loaded from this site.
+    const art = how.locator('img.how-art');
+    await expect(art).toHaveCount(3);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test('three steps on a phone change by themselves while in view', async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) >= 1024, 'phone layout only');
+    await page.goto('/');
+    const how = page.locator('#how');
+    await how.getByRole('tablist').scrollIntoViewIfNeeded();
+    await expect(how.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
+    await expect(how.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true', { timeout: 8000 });
   });
 
   test('has at most 5 content sections and no ads', async ({ page }) => {

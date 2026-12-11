@@ -1,4 +1,5 @@
 import {
+  addOnCandidates,
   formatIsraeliPhone,
   formatPrice,
   type PublicBusiness,
@@ -7,7 +8,22 @@ import {
   themeCssVars,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { AtSign, Check, Clock, Globe, Info, Mail, MapPin, MessageCircle, Phone, Plus, X } from 'lucide-react';
+import {
+  CalendarCheck,
+  Check,
+  Clock,
+  Globe,
+  Info,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react';
 import {
   type CSSProperties,
   createContext,
@@ -23,13 +39,16 @@ import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
 import { countPageEvent } from '../../lib/pageStats';
 import { AdSlot } from '../AdSlot';
+import { AddOnPicker } from '../booking/AddOnPicker';
 import { BookingFlow } from '../booking/BookingFlow';
+import { pickServices } from '../booking/backend';
 import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
 import { ArrowForward } from '../ui/DirIcons';
 import { Heading, HeadingOffset } from './heading';
 import { groupHours } from './hours';
 import { InlineSchedule } from './InlineSchedule';
 import { PhotoMosaic } from './PhotoMosaic';
+import { SocialGlyph, type SocialKind, socialHandles, socialHref } from './social';
 
 const t = he.business;
 const tb = he.booking;
@@ -89,10 +108,15 @@ function contactOf(b: PublicBusiness): Contact {
   };
 }
 
-const SANDBOX_NOTE: Record<'whatsapp' | 'phone' | 'maps', string> = {
+type LinkKind = 'whatsapp' | 'phone' | 'maps' | SocialKind;
+
+const SANDBOX_NOTE: Record<LinkKind, string> = {
   whatsapp: 'בעמוד אמיתי הכפתור פותח שיחת וואטסאפ עם העסק.',
   phone: 'בעמוד אמיתי הכפתור מחייג לעסק.',
   maps: 'בעמוד אמיתי הכפתור פותח ניווט לכתובת העסק.',
+  instagram: 'בעמוד אמיתי הכפתור פותח את העמוד של העסק באינסטגרם.',
+  facebook: 'בעמוד אמיתי הכפתור פותח את העמוד של העסק בפייסבוק.',
+  tiktok: 'בעמוד אמיתי הכפתור פותח את העמוד של העסק בטיקטוק.',
 };
 
 /** A contact link; on sandbox pages a button that explains where it would lead. */
@@ -103,7 +127,7 @@ function ContactLink({
   label,
   children,
 }: {
-  kind: 'whatsapp' | 'phone' | 'maps';
+  kind: LinkKind;
   href: string;
   className: string;
   label?: string;
@@ -183,7 +207,13 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
 
   const [serviceId, setServiceId] = useState<string | null>(b.services[0]?.id ?? null);
   // Services can arrive after the first render (editor preview): fall back to the first one.
-  const service = b.services.find((s) => s.id === serviceId) ?? b.services[0] ?? null;
+  const mainService = b.services.find((s) => s.id === serviceId) ?? b.services[0] ?? null;
+  // Other combinable services added to the same visit (kept only while they still apply).
+  const [addOnPick, setAddOnPick] = useState<string[]>([]);
+  const candidates = addOnCandidates(b.services, mainService?.id ?? null);
+  const addOnIds = addOnPick.filter((id) => candidates.some((c) => c.id === id));
+  const serviceIds = mainService ? [mainService.id, ...addOnIds] : [];
+  const service = pickServices(b, serviceIds);
   const [booking, setBooking] = useState<{
     key: number;
     startsAt: number | null;
@@ -193,6 +223,8 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
   const [slotsStale, setSlotsStale] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   useFont(b.theme.font);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useScrollReveal(rootRef, !embedded);
 
   // The fixed booking bar must never hide focused or scrolled-to content (WCAG 2.2 focus not obscured).
   const hasBar = canBook && !!service;
@@ -231,6 +263,7 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
       key={booking.key}
       business={b}
       initialServiceId={service?.id ?? null}
+      initialAddOnIds={addOnIds}
       initialStartsAt={booking.startsAt}
       initialStaffId={booking.staffId}
       onStepChange={(s) => {
@@ -244,6 +277,7 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
     <Ctx.Provider value={ctx}>
       <HeadingOffset.Provider value={embedded ? headingOffset : 0}>
         <div
+          ref={rootRef}
           className="public-brand @container relative bg-white font-sans text-ink"
           style={themeCssVars(b.theme) as CSSProperties}
           data-business-page=""
@@ -268,27 +302,13 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
             </div>
           )}
 
-          <MainTag id={ids.main} className={canBook ? 'pb-40 @5xl:pb-0' : ''}>
+          <MainTag id={ids.main}>
             <BusinessHero business={b} canBook={canBook} servicesId={ids.services} />
             <div className="business-intro">
               <Wrap>
                 <InfoStrip business={b} contact={contact} />
-                {(b.description || b.gallery.length > 0) && (
-                  <div className="business-story">
-                    <div>
-                      <Heading level={2} className="text-2xl font-bold">
-                        על העסק
-                      </Heading>
-                      <p className="mt-3 max-w-prose leading-relaxed">{b.description || b.name}</p>
-                      <ContactButtons business={b} contact={contact} className="mt-4 flex" />
-                    </div>
-                    {b.gallery.length > 0 && (
-                      <div className="min-w-0">
-                        <PhotoMosaic business={b} embedded={embedded} />
-                      </div>
-                    )}
-                  </div>
-                )}
+                <AboutSection business={b} contact={contact} canBook={canBook} embedded={embedded} />
+                <TeamSection business={b} />
               </Wrap>
             </div>
             <Wrap className="pb-12">
@@ -297,9 +317,22 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
                   <ServicesSection
                     business={b}
                     selectable={canBook}
-                    selected={service?.id ?? null}
-                    onSelect={setServiceId}
+                    selected={mainService?.id ?? null}
+                    onSelect={(id) => {
+                      setServiceId(id);
+                      setAddOnPick([]);
+                    }}
                   />
+                  {canBook && mainService && service && candidates.length > 0 && (
+                    <AddOnPicker
+                      main={mainService.name}
+                      candidates={candidates}
+                      value={addOnIds}
+                      onChange={setAddOnPick}
+                      total={service}
+                      className="-mt-3"
+                    />
+                  )}
                   {!b.isDemo && !b.sandbox && !embedded && (
                     <AdSlot placement="business_after_services" category={b.category} />
                   )}
@@ -314,6 +347,7 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
                     <InlineSchedule
                       business={b}
                       service={service}
+                      serviceIds={serviceIds}
                       refreshKey={refreshKey}
                       ids={{ section: ids.booking, title: ids.scheduleTitle }}
                       onContinue={(pick) => openBooking(pick)}
@@ -636,11 +670,7 @@ function BusinessHero({
         {b.name}
       </Heading>
       {canBook && (
-        <button
-          type="button"
-          className="business-hero-action"
-          onClick={() => document.getElementById(servicesId)?.scrollIntoView({ block: 'start' })}
-        >
+        <button type="button" className="business-hero-action" onClick={() => glideTo(servicesId)}>
           לבחירת שירות ותור
         </button>
       )}
@@ -734,7 +764,7 @@ function ServicesSection({
   );
   if (b.services.length === 0) {
     return (
-      <section id={ids.services} aria-labelledby={ids.servicesTitle}>
+      <section id={ids.services} aria-labelledby={ids.servicesTitle} data-reveal="">
         {heading}
         <p className="mt-3 text-muted">{t.noServices}</p>
       </section>
@@ -745,7 +775,7 @@ function ServicesSection({
     'flex items-center gap-3 border-b border-line py-4 last:border-b-0 @5xl:gap-5 @5xl:last:border-b @5xl:rounded-[18px] @5xl:border @5xl:p-3 @5xl:pe-5';
   if (!selectable) {
     return (
-      <section id={ids.services} aria-labelledby={ids.servicesTitle}>
+      <section id={ids.services} aria-labelledby={ids.servicesTitle} data-reveal="">
         {heading}
         <ul className="mt-4 flex flex-col @5xl:mt-6 @5xl:gap-3">
           {b.services.map((s) => (
@@ -761,7 +791,7 @@ function ServicesSection({
     );
   }
   return (
-    <section id={ids.services} aria-labelledby={ids.servicesTitle}>
+    <section id={ids.services} aria-labelledby={ids.servicesTitle} data-reveal="">
       {heading}
       <fieldset className="mt-4 flex flex-col @5xl:mt-6 @5xl:gap-3">
         <legend className="sr-only">{tb.chooseService}</legend>
@@ -821,6 +851,164 @@ function BookingNotice({ preview = false }: { preview?: boolean }) {
 
 // ───────────── Info strip & footer ─────────────
 
+// ───────────── About, social links and team ─────────────
+
+function AboutSection({
+  business: b,
+  contact,
+  canBook,
+  embedded,
+}: {
+  business: PublicBusiness;
+  contact: Contact;
+  canBook: boolean;
+  embedded: boolean;
+}) {
+  const socials = socialHandles(b);
+  const facts: { icon: ReactNode; text: string }[] = [];
+  const ic = 'size-4 text-accent-ink';
+  if (canBook) facts.push({ icon: <CalendarCheck className={ic} aria-hidden />, text: t.facts.online });
+  if (canBook) facts.push({ icon: <ShieldCheck className={ic} aria-hidden />, text: t.facts.noPrepay });
+  if (b.services.length > 1)
+    facts.push({ icon: <Sparkles className={ic} aria-hidden />, text: t.facts.services(b.services.length) });
+  if (b.staff.length > 1)
+    facts.push({ icon: <Users className={ic} aria-hidden />, text: t.facts.team(b.staff.length) });
+  if (canBook && b.services.filter((x) => x.combinable).length > 1)
+    facts.push({ icon: <Plus className={ic} aria-hidden />, text: t.facts.combine });
+  if (!b.description && b.gallery.length === 0 && socials.length === 0) return null;
+  return (
+    <div className="business-story" data-reveal="">
+      <div>
+        <Heading level={2} className="text-2xl font-bold">
+          {t.about}
+        </Heading>
+        <p className="mt-3 max-w-prose leading-relaxed whitespace-pre-line">{b.description || b.name}</p>
+        {facts.length > 0 && (
+          <ul className="biz-facts">
+            {facts.map((f) => (
+              <li key={f.text}>
+                {f.icon}
+                {f.text}
+              </li>
+            ))}
+          </ul>
+        )}
+        <ContactButtons business={b} contact={contact} className="mt-5 flex" />
+        {socials.length > 0 && <SocialLinks business={b} />}
+      </div>
+      {b.gallery.length > 0 && (
+        <div className="min-w-0">
+          <PhotoMosaic business={b} embedded={embedded} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The business's networks as story bubbles: a ring in each network's colours around its glyph, the
+ * network's name and the handle underneath. One short row, on a phone too.
+ */
+function SocialLinks({ business: b }: { business: PublicBusiness }) {
+  const page = usePage();
+  // The display-only demo businesses never link out; sandbox pages explain instead (ContactLink).
+  const live = !b.isDemo || page.sandbox;
+  const titleId = `${page.ids.main}-social`;
+  return (
+    <div className="biz-follow">
+      <div className="biz-follow-text">
+        <p id={titleId} className="text-[17px] font-extrabold">
+          {t.followUs}
+        </p>
+        <p className="mt-0.5 text-[13.5px] text-muted">{t.followNote}</p>
+      </div>
+      <ul className="biz-stories" aria-labelledby={titleId}>
+        {socialHandles(b).map(({ kind, handle }) => {
+          const inner = (
+            <>
+              <span className="biz-story-ring" data-kind={kind} aria-hidden>
+                <span className="biz-story-face">
+                  <SocialGlyph kind={kind} className="size-[22px]" />
+                </span>
+              </span>
+              <span className="biz-story-name">{t[kind]}</span>
+              <Ltr className="biz-story-handle">@{handle}</Ltr>
+            </>
+          );
+          return (
+            <li key={kind} className="min-w-0">
+              {live ? (
+                <ContactLink kind={kind} href={socialHref(kind, handle)} className="biz-story">
+                  {inner}
+                </ContactLink>
+              ) : (
+                <span className="biz-story">{inner}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function TeamSection({ business: b }: { business: PublicBusiness }) {
+  if (b.staff.length < 2) return null;
+  return (
+    <section aria-label={t.team} className="biz-team" data-reveal="">
+      <Heading level={2} className="text-2xl font-bold">
+        {t.team}
+      </Heading>
+      <ul className="mt-4 flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+        {b.staff.map((m) => (
+          <li key={m.id} className="biz-team-card">
+            {m.photo ? (
+              <img src={m.photo} alt="" loading="lazy" decoding="async" className="biz-team-photo" />
+            ) : (
+              <span aria-hidden className="biz-team-photo biz-team-initial">
+                {m.name.slice(0, 1)}
+              </span>
+            )}
+            <span className="mt-2 block truncate text-[15px] font-bold">{m.name}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Sections below the fold rise in as they scroll into view. Anything already on screen when the
+ * page opens is left alone (no flash), nothing moves with reduced motion, and pages shown inside
+ * another page (phone demo, editor preview) are left static.
+ */
+function useScrollReveal(root: React.RefObject<HTMLElement | null>, enabled: boolean) {
+  useEffect(() => {
+    const el = root.current;
+    if (!el || !enabled || typeof IntersectionObserver === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          e.target.classList.add('is-in');
+          io.unobserve(e.target);
+        }
+      },
+      { rootMargin: '0px 0px -6% 0px' },
+    );
+    for (const t of el.querySelectorAll<HTMLElement>('[data-reveal]')) {
+      if (t.getBoundingClientRect().top < window.innerHeight) continue;
+      t.classList.add('reveal-pending');
+      io.observe(t);
+    }
+    return () => {
+      io.disconnect();
+      for (const t of el.querySelectorAll('.reveal-pending')) t.classList.remove('reveal-pending', 'is-in');
+    };
+  }, [root, enabled]);
+}
+
 function InfoColumn({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2 @3xl:items-center @3xl:px-6 @3xl:text-center @3xl:not-first:border-s @3xl:not-first:border-line">
@@ -836,11 +1024,12 @@ function InfoColumn({ icon, title, children }: { icon: ReactNode; title: string;
 function InfoStrip({ business: b, contact }: { business: PublicBusiness; contact: Contact }) {
   const groups = groupHours(b.hours);
   const website = b.website?.startsWith('https://') ? b.website : null;
-  const hasContact = b.phone || b.whatsapp || b.publicEmail || b.instagram || website;
+  const hasContact = b.phone || b.whatsapp || b.publicEmail || website;
   const link = 'underline-offset-4 hover:underline';
   return (
     <section
       aria-label="פרטי העסק"
+      data-reveal=""
       className="business-info grid grid-cols-1 gap-5 @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:gap-0"
     >
       <InfoColumn icon={<Clock className="size-5 text-accent-ink" aria-hidden />} title={t.hours}>
@@ -900,20 +1089,6 @@ function InfoStrip({ business: b, contact }: { business: PublicBusiness; contact
                 </a>
               </li>
             )}
-            {b.instagram && (
-              <li className="inline-flex items-center gap-1.5">
-                <AtSign className="size-4 text-muted" aria-hidden />
-                <a
-                  className={link}
-                  href={`https://www.instagram.com/${encodeURIComponent(b.instagram)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <span className="sr-only">{t.instagram} </span>
-                  <Ltr>{b.instagram}</Ltr>
-                </a>
-              </li>
-            )}
             {website && (
               <li className="inline-flex items-center gap-1.5">
                 <Globe className="size-4 text-muted" aria-hidden />
@@ -929,6 +1104,21 @@ function InfoStrip({ business: b, contact }: { business: PublicBusiness; contact
   );
 }
 
+/**
+ * Scrolls to a section on this page, gently unless the visitor asked for less motion. With
+ * `moveFocus`, keyboard focus follows the jump the way a plain in-page link would.
+ */
+function glideTo(id: string, moveFocus = false) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  if (moveFocus) {
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+    el.focus({ preventScroll: true });
+  }
+}
+
 function BusinessFooter({ business: b, onBook }: { business: PublicBusiness; onBook: (() => void) | null }) {
   const { ids } = usePage();
   const nav = 'rounded-sm font-medium transition-colors hover:text-accent-ink';
@@ -940,7 +1130,14 @@ function BusinessFooter({ business: b, onBook }: { business: PublicBusiness; onB
           <p className="mt-1.5 text-[13px] text-muted">{he.categories[b.category]}</p>
         </div>
         <nav aria-label="קישורים בעמוד" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px]">
-          <a href={`#${ids.services}`} className={nav}>
+          <a
+            href={`#${ids.services}`}
+            className={nav}
+            onClick={(e) => {
+              e.preventDefault();
+              glideTo(ids.services, true);
+            }}
+          >
             שירותים
           </a>
           {onBook && (

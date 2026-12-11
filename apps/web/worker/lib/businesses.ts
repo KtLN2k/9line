@@ -22,6 +22,8 @@ interface BusinessRow {
   whatsapp: string | null;
   public_email: string | null;
   instagram: string | null;
+  facebook: string | null;
+  tiktok: string | null;
   website: string | null;
   cancellation_policy: string | null;
   logo_media_id: string | null;
@@ -57,7 +59,7 @@ export async function getPublishedBusiness(
   const b = await db
     .prepare(
       `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.is_demo, b.booking_enabled, b.cancel_window_minutes,
-              p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email, p.instagram, p.website,
+              p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email, p.instagram, p.facebook, p.tiktok, p.website,
               p.cancellation_policy, p.logo_media_id, p.cover_media_id, p.theme_json
          FROM businesses b
          LEFT JOIN business_profiles p ON p.business_id = b.id
@@ -71,7 +73,7 @@ export async function getPublishedBusiness(
   const [services, hours, media, staff] = await db.batch<Record<string, string | number | null>>([
     db
       .prepare(
-        `SELECT id, name, description, duration_minutes, price_agorot, price_is_from, image_media_id
+        `SELECT id, name, description, duration_minutes, price_agorot, price_is_from, image_media_id, combinable
            FROM services
           WHERE business_id = ?1 AND is_active = 1 AND archived_at IS NULL
           ORDER BY sort_order, name`,
@@ -123,6 +125,8 @@ export async function getPublishedBusiness(
     whatsapp: b.whatsapp,
     publicEmail: b.public_email,
     instagram: b.instagram,
+    facebook: b.facebook,
+    tiktok: b.tiktok,
     website: b.website,
     cancellationPolicy: b.cancellation_policy,
     cancelWindowMinutes: b.cancel_window_minutes,
@@ -155,6 +159,7 @@ export async function getPublishedBusiness(
         price_agorot: number;
         price_is_from: number;
         image_media_id: string | null;
+        combinable: number;
       }[]
     ).map((s) => ({
       id: s.id,
@@ -164,6 +169,7 @@ export async function getPublishedBusiness(
       priceAgorot: s.price_agorot,
       priceIsFrom: s.price_is_from === 1,
       image: pick(s.image_media_id),
+      combinable: s.combinable === 1,
     })),
     hours: ((hours?.results ?? []) as { weekday: number; start_minute: number; end_minute: number }[]).map(
       (h) => ({

@@ -1,8 +1,8 @@
 import type { PublicBusiness } from '@9line/shared';
-import { Images } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Expand, Images } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { imageSrc } from '../../lib/api';
-import { Dialog } from '../ui';
+import { Lightbox } from './Lightbox';
 
 type Photo = { id: string; alt: string; src?: string; width?: number | null; height?: number | null };
 
@@ -41,7 +41,7 @@ export function PhotoMosaic({
   embedded?: boolean;
 }) {
   const photos = businessPhotos(business);
-  const [allOpen, setAllOpen] = useState(false);
+  const [viewing, setViewing] = useState<number | null>(null);
   if (photos.length === 0) return null;
   const [main, ...rest] = photos as [Photo, ...Photo[]];
   const side = rest.slice(0, 2);
@@ -49,6 +49,8 @@ export function PhotoMosaic({
   // Rows are sized by the mosaic, never by a photo's own shape (a tall portrait would otherwise
   // stretch its cell past the mosaic and over the content below).
   const tile = 'min-h-0 overflow-hidden rounded-[18px] bg-paper';
+  // Inside another page (landing phone, editor preview) a full-screen viewer would cover the host.
+  const open = embedded ? null : setViewing;
 
   return (
     <>
@@ -56,7 +58,9 @@ export function PhotoMosaic({
         className={`hidden h-[clamp(260px,24cqw,360px)] grid-rows-[minmax(0,1fr)] gap-3 @3xl:grid ${side.length ? 'grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)]' : 'grid-cols-1'}`}
       >
         <div className={tile}>
-          <Img photo={main} className="" eager />
+          <Zoom index={0} total={photos.length} onOpen={open}>
+            <Img photo={main} className="" eager />
+          </Zoom>
         </div>
         {side.length > 0 && (
           <div
@@ -64,11 +68,13 @@ export function PhotoMosaic({
           >
             {side.map((p, i) => (
               <div key={p.id} className={`${tile} relative`}>
-                <Img photo={p} className="" />
+                <Zoom index={i + 1} total={photos.length} onOpen={open}>
+                  <Img photo={p} className="" />
+                </Zoom>
                 {i === side.length - 1 && hidden > 0 && !embedded && (
                   <button
                     type="button"
-                    onClick={() => setAllOpen(true)}
+                    onClick={() => setViewing(0)}
                     className="press absolute end-3 bottom-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-[14px] font-bold shadow-[0_6px_20px_-10px_rgb(0_0_0/0.5)] transition-colors hover:bg-paper"
                   >
                     <Images className="size-4" aria-hidden />
@@ -80,21 +86,49 @@ export function PhotoMosaic({
           </div>
         )}
       </div>
-      <MobileCarousel photos={photos} />
-      <Dialog open={allOpen} onClose={() => setAllOpen(false)} title="תמונות" size="lg">
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {photos.map((p) => (
-            <li key={p.id} className="aspect-square overflow-hidden rounded-xl bg-paper">
-              <Img photo={p} className="" />
-            </li>
-          ))}
-        </ul>
-      </Dialog>
+      <MobileCarousel photos={photos} onOpen={open} />
+      {!embedded && (
+        <Lightbox
+          photos={photos}
+          index={viewing}
+          onIndex={setViewing}
+          onClose={() => setViewing(null)}
+          label={`תמונות · ${business.name}`}
+        />
+      )}
     </>
   );
 }
 
-function MobileCarousel({ photos }: { photos: Photo[] }) {
+/** A photo that opens the full-screen viewer; a plain photo when there is no viewer. */
+function Zoom({
+  index,
+  total,
+  onOpen,
+  children,
+}: {
+  index: number;
+  total: number;
+  onOpen: ((i: number) => void) | null;
+  children: ReactNode;
+}) {
+  if (!onOpen) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(index)}
+      aria-label={`הגדלת תמונה ${index + 1} מתוך ${total}`}
+      className="photo-zoom group relative block size-full cursor-zoom-in"
+    >
+      {children}
+      <span aria-hidden className="photo-zoom-hint">
+        <Expand className="size-4" />
+      </span>
+    </button>
+  );
+}
+
+function MobileCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: ((i: number) => void) | null }) {
   const ref = useRef<HTMLUListElement>(null);
   const [active, setActive] = useState(0);
   useEffect(() => {
@@ -126,7 +160,9 @@ function MobileCarousel({ photos }: { photos: Photo[] }) {
             key={p.id}
             className={`aspect-[2/1] shrink-0 snap-start overflow-hidden rounded-[18px] bg-paper ${photos.length > 1 ? 'w-[84%]' : 'w-full'}`}
           >
-            <Img photo={p} className="" eager={i === 0} />
+            <Zoom index={i} total={photos.length} onOpen={onOpen}>
+              <Img photo={p} className="" eager={i === 0} />
+            </Zoom>
           </li>
         ))}
       </ul>

@@ -1,4 +1,12 @@
-import { addDays, availableStarts, type LocalDate, type PublicBusiness, toIsoDate } from '@9line/shared';
+import {
+  addDays,
+  availableStarts,
+  combineServices,
+  type LocalDate,
+  type PublicBusiness,
+  type PublicService,
+  toIsoDate,
+} from '@9line/shared';
 import { api } from '../../lib/api';
 
 export interface DaySlots {
@@ -23,6 +31,8 @@ export interface CreatedBooking {
 
 export interface BookingRequest {
   serviceId: string;
+  /** Further combinable services in the same visit. */
+  addOnIds: string[];
   staffId: string | null;
   startsAt: number;
   name: string;
@@ -40,7 +50,7 @@ export interface BookingRequest {
 export interface BookingBackend {
   weekSlots(
     b: PublicBusiness,
-    q: { serviceId: string; staffId: string | null; from: LocalDate; days: number },
+    q: { serviceIds: readonly string[]; staffId: string | null; from: LocalDate; days: number },
     signal: AbortSignal,
   ): Promise<DaySlots[]>;
   create(b: PublicBusiness, req: BookingRequest): Promise<CreatedBooking>;
@@ -48,8 +58,10 @@ export interface BookingBackend {
 
 const apiBackend: BookingBackend = {
   async weekSlots(b, q, signal) {
+    const [serviceId = '', ...addOnIds] = q.serviceIds;
     const qs = new URLSearchParams({
-      serviceId: q.serviceId,
+      serviceId,
+      ...(addOnIds.length ? { addOnIds: addOnIds.join(',') } : {}),
       from: toIsoDate(q.from),
       days: String(q.days),
       ...(q.staffId ? { staffId: q.staffId } : {}),
@@ -93,12 +105,12 @@ export const SANDBOX_SLOT_MINUTES = 30;
 /** Sandbox availability: the business's opening hours, with about a quarter of the times shown as taken. */
 export function sandboxDays(
   b: PublicBusiness,
-  serviceId: string,
+  serviceIds: readonly string[],
   from: LocalDate,
   days: number,
   now: number,
 ) {
-  const service = b.services.find((s) => s.id === serviceId);
+  const service = pickServices(b, serviceIds);
   if (!service) return [];
   return Array.from({ length: days }, (_, i) => {
     const date = addDays(from, i);
@@ -120,11 +132,11 @@ export function sandboxDays(
 const sandboxBackend: BookingBackend = {
   async weekSlots(b, q, signal) {
     await wait(250, signal);
-    return sandboxDays(b, q.serviceId, q.from, q.days, Date.now());
+    return sandboxDays(b, q.serviceIds, q.from, q.days, Date.now());
   },
   async create(b, req) {
     await wait(900);
-    const service = b.services.find((s) => s.id === req.serviceId);
+    const service = pickServices(b, [req.serviceId, ...req.addOnIds]);
     return {
       booking: {
         code: `DEMO${String(hash(req.idempotencyKey) % 10000).padStart(4, '0')}`,
@@ -138,6 +150,13 @@ const sandboxBackend: BookingBackend = {
     };
   },
 };
+
+/** The chosen services as one visit (null when the main one is unknown). */
+export function pickServices(b: PublicBusiness, ids: readonly string[]): PublicService | null {
+  const list = ids.map((id) => b.services.find((s) => s.id === id));
+  if (!list[0]) return null;
+  return combineServices(list.filter((s): s is PublicService => !!s));
+}
 
 export function bookingBackend(b: PublicBusiness): BookingBackend {
   return b.sandbox ? sandboxBackend : apiBackend;

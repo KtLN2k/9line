@@ -18,10 +18,12 @@ import {
   type BookingBusiness,
   type BookingRow,
   BUSINESS_COLUMNS,
+  bookingServiceIds,
   cancelBooking,
   computeSlots,
   createBooking,
-  eligibleStaff,
+  eligibleStaffForAll,
+  loadCombinedService,
   loadService,
   rescheduleBooking,
   upsertCustomer,
@@ -78,6 +80,8 @@ publicApi.get('/businesses/:slug/availability', async (c) => {
   const q = z
     .object({
       serviceId: z.string().max(64),
+      /** Comma-separated add-on service ids, for a combined visit. */
+      addOnIds: z.string().max(200).optional(),
       staffId: z.string().max(64).optional(),
       from: z.string(),
       days: z.coerce.number().int().min(1).max(MAX_DAYS).default(7),
@@ -87,8 +91,9 @@ publicApi.get('/businesses/:slug/availability', async (c) => {
   if (!q.success || !from) throw new ApiError('VALIDATION_FAILED');
   const biz = await bookableBusiness(c, c.req.param('slug'));
   if (!biz.booking_enabled || biz.is_demo) throw new ApiError('BUSINESS_RULE', he.business.bookingSoon);
-  const service = await loadService(c.env.DB, biz.id, q.data.serviceId);
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, q.data.staffId ?? null);
+  const addOnIds = (q.data.addOnIds ?? '').split(',').filter(Boolean);
+  const { service, ids } = await loadCombinedService(c.env.DB, biz.id, q.data.serviceId, addOnIds);
+  const staff = await eligibleStaffForAll(c.env.DB, biz.id, ids, q.data.staffId ?? null);
   const now = Date.now();
   // Never earlier than the business's "today".
   const today = getZonedParts(now, biz.timezone);
@@ -111,7 +116,7 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
   await rateLimit(c, 'booking-phone', { limit: 6, windowSeconds: 3600, key: input.phone });
   const biz = await bookableBusiness(c, c.req.param('slug'));
   if (!biz.booking_enabled || biz.is_demo) throw new ApiError('BUSINESS_RULE', he.business.bookingSoon);
-  const service = await loadService(c.env.DB, biz.id, input.serviceId);
+  const { service, ids } = await loadCombinedService(c.env.DB, biz.id, input.serviceId, input.addOnIds);
   // A retried submission (double tap, flaky network) returns the booking it already created.
   const replay = await c.env.DB.prepare(
     'SELECT id, confirmation_code AS code, starts_at AS startsAt, ends_at AS endsAt, service_name AS serviceName, price_agorot AS priceAgorot FROM bookings WHERE business_id = ?1 AND idempotency_key = ?2',
@@ -119,7 +124,7 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     .bind(biz.id, input.idempotencyKey)
     .first();
   if (replay) return c.json({ booking: replay, manageToken: null, replay: true }, 200);
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, input.staffId ?? null);
+  const staff = await eligibleStaffForAll(c.env.DB, biz.id, ids, input.staffId ?? null);
   if (staff.length === 0) throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
 
   // Server-side availability check — the client's slot list is never trusted.
@@ -148,6 +153,7 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
       created = await createBooking(c.env.DB, {
         business: biz,
         service,
+        addOnServiceIds: ids.slice(1),
         staffId,
         startsAt: input.startsAt,
         customerId,
@@ -333,7 +339,7 @@ publicApi.get('/manage/:token/availability', async (c) => {
   if (!biz) throw new ApiError('NOT_FOUND');
   // Reschedule keeps the snapshot timing the customer booked.
   const service = withBookingTiming(await loadService(c.env.DB, biz.id, b.service_id, false), b);
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, null);
+  const staff = await eligibleStaffForAll(c.env.DB, biz.id, bookingServiceIds(b));
   const now = Date.now();
   const today = getZonedParts(now, biz.timezone);
   const start = toIsoDate(from) < toIsoDate(today) ? today : from;
@@ -358,7 +364,7 @@ publicApi.post('/manage/:token/reschedule', async (c) => {
     .first<BookingBusiness>();
   if (!biz || !b.service_id) throw new ApiError('NOT_FOUND');
   const service = withBookingTiming(await loadService(c.env.DB, biz.id, b.service_id, false), b);
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, null);
+  const staff = await eligibleStaffForAll(c.env.DB, biz.id, bookingServiceIds(b));
   const date = getZonedParts(input.startsAt, biz.timezone);
   const slots = await computeSlots(
     c.env.DB,

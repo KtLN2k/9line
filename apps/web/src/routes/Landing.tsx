@@ -4,8 +4,9 @@ import { AppWindow, Infinity as InfinityIcon, Tag } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { HeroVisual } from '../components/landing/HeroVisual';
+import { HowItWorks } from '../components/landing/HowItWorks';
 import { LiveDemo } from '../components/landing/LiveDemo';
-import { AgendaPreview, CalendarPreview, DemoCaption } from '../components/landing/Previews';
+import { AgendaPreview, CalendarPreview } from '../components/landing/Previews';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { Container, LinkButton, Reveal, SkipLink, Slashed, SwapLabel } from '../components/ui';
 import { ArrowForward } from '../components/ui/DirIcons';
@@ -68,14 +69,13 @@ export function Landing() {
               {t.values.slice(0, 3).map((v, i) => {
                 const Icon = valueIcons[i] ?? Tag;
                 return (
-                  <li
-                    key={v.title}
-                    className="flex items-center justify-center gap-4 border-b border-white/20 py-4 sm:border-b-0 sm:border-e sm:last:border-e-0 sm:py-6"
-                  >
-                    <Icon className="size-9 shrink-0 text-accent-ink" strokeWidth={1.75} aria-hidden />
-                    <div>
-                      <p className="text-[1.15rem] font-extrabold sm:text-[1.4rem]">{v.title}</p>
-                      {i === 0 && <p className="text-xs text-muted">{t.values[3]?.title}</p>}
+                  <li key={v.title} className="benefit">
+                    <span className="benefit-icon">
+                      <Icon className="size-6" strokeWidth={1.9} aria-hidden />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[1.1rem] leading-tight font-extrabold sm:text-[1.3rem]">{v.title}</p>
+                      <p className="mt-1 text-[14px] leading-snug text-muted">{t.valueNotes[i]}</p>
                     </div>
                   </li>
                 );
@@ -84,42 +84,12 @@ export function Landing() {
           </Container>
         </section>
 
-        {/* 3 — How it works */}
-        <section id="how" aria-labelledby="how-title" className="landing-how">
-          <Container className="grid grid-cols-1 items-center gap-8 py-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12 lg:py-10">
-            <div>
-              <SectionTitle id="how-title" className="text-[2rem] sm:text-[2.5rem]">
-                {t.howTitle}
-              </SectionTitle>
-              <ol className="mt-5 flex flex-col">
-                {t.steps.map((s, i) => {
-                  return (
-                    <Reveal as="li" key={s.title} className="flex items-center gap-4 py-4">
-                      <span dir="ltr" className="step-number">
-                        {i + 1}
-                      </span>
-                      <div className="flex-1">
-                        <h3 className="flex items-center gap-2 text-[1.35rem] font-extrabold">{s.title}</h3>
-                        <p className="mt-1 text-[16px] text-muted">{s.body}</p>
-                      </div>
-                    </Reveal>
-                  );
-                })}
-              </ol>
-            </div>
-            <Reveal>
-              <div className="laptop-frame hidden md:block">
-                <CalendarPreview />
-              </div>
-              <AgendaPreview className="md:hidden" />
-              <DemoCaption>{t.previewOwnerLabel}</DemoCaption>
-            </Reveal>
-          </Container>
-        </section>
+        {/* 3 — How it works: full width, three illustrated steps */}
+        <HowItWorks />
 
         {/* 4 — Product preview: both sides, the customer side live in a phone */}
         <section aria-labelledby="preview-title" className="landing-product">
-          <Container className="py-16 lg:py-24">
+          <div className="how-wrap py-16 lg:py-24">
             <SectionTitle id="preview-title" className="text-center text-[2.25rem] sm:text-[3rem]">
               {t.previewTitle}
             </SectionTitle>
@@ -148,7 +118,7 @@ export function Landing() {
                 <LiveDemo width="clamp(240px, 21vw, 290px)" label={`${t.previewCustomerLabel}: הדגמה חיה`} />
               </Reveal>
             </div>
-          </Container>
+          </div>
         </section>
 
         {/* 5 — FAQ + final CTA */}

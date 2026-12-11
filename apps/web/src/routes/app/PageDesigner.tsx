@@ -153,6 +153,8 @@ export function PageDesigner({
       city: b.city,
       phone: b.phone,
       instagram: b.instagram,
+      facebook: b.facebook,
+      tiktok: b.tiktok,
       website: b.website,
       isDemo: false,
       whatsapp: b.whatsapp,

@@ -45,9 +45,11 @@ test.describe('public business page', () => {
       await expect(card.getByRole('heading', { name: 'בחירת מועד' })).toBeVisible();
       await expect(card).toContainText('מניקור');
       await expect(card.getByRole('button', { name: 'בחירת שעה' })).toBeDisabled();
-      // All photos open in a dialog.
+      // All photos open in the full-screen viewer, with a thumbnail for each.
       await page.getByRole('button', { name: /כל התמונות/ }).click();
-      await expect(page.getByRole('dialog', { name: 'תמונות' }).getByRole('img')).toHaveCount(6);
+      const viewer = page.getByRole('dialog', { name: /^תמונות ·/ });
+      await expect(viewer.getByRole('list', { name: 'כל התמונות' }).getByRole('button')).toHaveCount(6);
+      await page.keyboard.press('Escape');
     }
     const info = page.getByRole('region', { name: 'פרטי העסק' });
     await expect(info).toContainText('10:00–20:00');

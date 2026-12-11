@@ -36,10 +36,12 @@ import {
   type BookingBusiness,
   type BookingRow,
   BUSINESS_COLUMNS,
+  bookingServiceIds,
   cancelBooking,
   computeSlots,
   createBooking,
   eligibleStaff,
+  eligibleStaffForAll,
   eventStmt,
   freeTimeOnDate,
   loadService,
@@ -101,8 +103,8 @@ owner.post('/', async (c) => {
        VALUES (?1, ?2, ?3, ?4, 'draft', 0, 1, ?5, ?6, ?6)`,
     ).bind(id, slugCandidate(), input.name, input.category, user.id, now),
     c.env.DB.prepare(
-      `INSERT INTO business_profiles (business_id, description, address, city, phone, whatsapp, public_email, instagram, website, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      `INSERT INTO business_profiles (business_id, description, address, city, phone, whatsapp, public_email, instagram, website, updated_at, facebook, tiktok)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
     ).bind(
       id,
       input.description,
@@ -114,6 +116,8 @@ owner.post('/', async (c) => {
       input.instagram,
       input.website,
       now,
+      input.facebook,
+      input.tiktok,
     ),
     c.env.DB.prepare(
       `INSERT INTO memberships (id, business_id, user_id, role, created_at) VALUES (?1, ?2, ?3, 'business_owner', ?4)`,
@@ -148,7 +152,7 @@ owner.get('/:businessId', async (c) => {
       `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.booking_enabled AS bookingEnabled, b.onboarding_step AS onboardingStep,
               b.slot_interval_minutes AS slotIntervalMinutes, b.min_lead_minutes AS minLeadMinutes, b.horizon_days AS horizonDays,
               b.cancel_window_minutes AS cancelWindowMinutes, b.published_at AS publishedAt, b.suspended_reason AS suspendedReason,
-              p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email AS publicEmail, p.instagram, p.website,
+              p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email AS publicEmail, p.instagram, p.facebook, p.tiktok, p.website,
               p.cancellation_policy AS cancellationPolicy, p.logo_media_id AS logoMediaId, p.cover_media_id AS coverMediaId
          FROM businesses b LEFT JOIN business_profiles p ON p.business_id = b.id WHERE b.id = ?1`,
     ).bind(id),
@@ -199,7 +203,7 @@ owner.patch('/:businessId/details', async (c) => {
     ),
     c.env.DB.prepare(
       `UPDATE business_profiles SET description = ?2, address = ?3, city = ?4, phone = ?5, whatsapp = ?6, public_email = ?7,
-              instagram = ?8, website = ?9, updated_at = ?10 WHERE business_id = ?1`,
+              instagram = ?8, website = ?9, updated_at = ?10, facebook = ?11, tiktok = ?12 WHERE business_id = ?1`,
     ).bind(
       bid(c),
       input.description,
@@ -211,6 +215,8 @@ owner.patch('/:businessId/details', async (c) => {
       input.instagram,
       input.website,
       now,
+      input.facebook,
+      input.tiktok,
     ),
   ]);
   return c.json({ ok: true });
@@ -357,11 +363,17 @@ owner.post('/:businessId/booking-enabled', async (c) => {
 
 // ───────────── Services ─────────────
 const SERVICE_SELECT = `SELECT id, name, description, duration_minutes AS durationMinutes, buffer_after_minutes AS bufferAfterMinutes,
-  price_agorot AS priceAgorot, price_is_from AS priceIsFrom, is_active AS isActive, sort_order AS sortOrder, image_media_id AS imageMediaId
+  price_agorot AS priceAgorot, price_is_from AS priceIsFrom, is_active AS isActive, sort_order AS sortOrder, image_media_id AS imageMediaId,
+  combinable
   FROM services`;
 
 function mapService(s: Record<string, unknown>) {
-  return { ...s, priceIsFrom: s.priceIsFrom === 1, isActive: s.isActive === 1 };
+  return {
+    ...s,
+    priceIsFrom: s.priceIsFrom === 1,
+    isActive: s.isActive === 1,
+    combinable: s.combinable === 1,
+  };
 }
 
 owner.get('/:businessId/services', async (c) => {
@@ -398,8 +410,8 @@ owner.post('/:businessId/services', async (c) => {
   const id = newId();
   const now = Date.now();
   await c.env.DB.prepare(
-    `INSERT INTO services (id, business_id, name, description, duration_minutes, buffer_after_minutes, price_agorot, price_is_from, is_active, sort_order, created_at, updated_at, image_media_id)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12)`,
+    `INSERT INTO services (id, business_id, name, description, duration_minutes, buffer_after_minutes, price_agorot, price_is_from, is_active, sort_order, created_at, updated_at, image_media_id, combinable)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13)`,
   )
     .bind(
       id,
@@ -414,6 +426,7 @@ owner.post('/:businessId/services', async (c) => {
       (count?.m ?? 0) + 1,
       now,
       image,
+      s.combinable ? 1 : 0,
     )
     .run();
   return c.json({ id }, 201);
@@ -426,7 +439,7 @@ owner.patch('/:businessId/services/:serviceId', async (c) => {
   const image = keepImage ? null : await serviceImage(c, s.imageMediaId);
   const r = await c.env.DB.prepare(
     `UPDATE services SET name = ?3, description = ?4, duration_minutes = ?5, buffer_after_minutes = ?6, price_agorot = ?7, price_is_from = ?8,
-            is_active = ?9, updated_at = ?10, image_media_id = CASE WHEN ?11 = 1 THEN image_media_id ELSE ?12 END
+            is_active = ?9, updated_at = ?10, image_media_id = CASE WHEN ?11 = 1 THEN image_media_id ELSE ?12 END, combinable = ?13
       WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL`,
   )
     .bind(
@@ -442,6 +455,7 @@ owner.patch('/:businessId/services/:serviceId', async (c) => {
       Date.now(),
       keepImage ? 1 : 0,
       image,
+      s.combinable ? 1 : 0,
     )
     .run();
   if (!r.meta.changes) throw new ApiError('NOT_FOUND');
@@ -1163,6 +1177,7 @@ owner.get('/:businessId/availability', async (c) => {
   if (!q.success || !date) throw new ApiError('VALIDATION_FAILED');
   const biz = await loadBusiness(c);
   let service = await loadService(c.env.DB, biz.id, q.data.serviceId, false);
+  let serviceIds = [service.id];
   let staffFilter = q.data.staffId ?? null;
   if (q.data.excludeBookingId) {
     // Rescheduling: offer what the reschedule will actually reserve, i.e. the booking's own
@@ -1173,10 +1188,15 @@ owner.get('/:businessId/availability', async (c) => {
       .bind(q.data.excludeBookingId, biz.id)
       .first<BookingRow>();
     if (!booking) throw new ApiError('NOT_FOUND');
+    const bookedServices = bookingServiceIds(booking);
+    if (bookedServices.length > 1) {
+      if (booking.service_id !== service.id) throw new ApiError('VALIDATION_FAILED');
+      serviceIds = bookedServices;
+    }
     service = withBookingTiming(service, booking);
     staffFilter ??= booking.staff_id;
   }
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, staffFilter);
+  const staff = await eligibleStaffForAll(c.env.DB, biz.id, serviceIds, staffFilter);
   const slots = await computeSlots(
     c.env.DB,
     biz,

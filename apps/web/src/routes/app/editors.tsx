@@ -54,6 +54,8 @@ export function DetailsForm({
     whatsapp: b.whatsapp ? b.whatsapp.replace(/^\+972/, '0') : '',
     publicEmail: b.publicEmail ?? '',
     instagram: b.instagram ?? '',
+    facebook: b.facebook ?? '',
+    tiktok: b.tiktok ?? '',
     website: b.website ?? '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -155,9 +157,17 @@ export function DetailsForm({
           dir: 'ltr',
           autoComplete: 'email',
         })}
-        {input('instagram', tb.instagram, { dir: 'ltr', placeholder: '@' })}
         {input('website', tb.website, { type: 'url', inputMode: 'url', dir: 'ltr', placeholder: 'https://' })}
       </div>
+      <fieldset className="grid gap-4 sm:grid-cols-3">
+        <legend className="mb-1 text-[15px] font-bold">
+          {he.business.followUs}
+          <span className="mt-0.5 block text-[13px] font-normal text-muted">{tb.socialHint}</span>
+        </legend>
+        {input('instagram', tb.instagram, { dir: 'ltr', placeholder: '@' })}
+        {input('facebook', tb.facebook, { dir: 'ltr', placeholder: 'facebook.com/…' })}
+        {input('tiktok', tb.tiktok, { dir: 'ltr', placeholder: '@' })}
+      </fieldset>
       <div>
         <Button type="submit" variant="primary" loading={busy}>
           {submitLabel ?? he.services.save}
@@ -383,6 +393,7 @@ export interface OwnerService {
   priceAgorot: number;
   priceIsFrom: boolean;
   isActive: boolean;
+  combinable: boolean;
   sortOrder: number;
   imageMediaId: string | null;
 }
@@ -479,6 +490,7 @@ function ServiceDialog({
     duration: String(service?.durationMinutes ?? 30),
     buffer: String(service?.bufferAfterMinutes ?? 0),
     isActive: service?.isActive ?? true,
+    combinable: service?.combinable ?? false,
     imageMediaId: service?.imageMediaId ?? null,
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -496,6 +508,7 @@ function ServiceDialog({
       durationMinutes: Number(v.duration),
       bufferAfterMinutes: Number(v.buffer || 0),
       isActive: v.isActive,
+      combinable: v.combinable,
       imageMediaId: v.imageMediaId,
     });
     if (!parsed.success) {
@@ -629,6 +642,12 @@ function ServiceDialog({
           onChange={(x) => setV({ ...v, priceIsFrom: x })}
           label={ts.priceIsFrom}
         />
+        <Toggle
+          checked={v.combinable}
+          onChange={(x) => setV({ ...v, combinable: x })}
+          label={ts.combinable}
+          hint={ts.combinableHint}
+        />
         <Toggle checked={v.isActive} onChange={(x) => setV({ ...v, isActive: x })} label={ts.active} />
       </form>
     </Dialog>
@@ -679,6 +698,7 @@ export function ServicesEditor({
           priceAgorot: s.priceAgorot,
           priceIsFrom: s.priceIsFrom,
           isActive: !s.isActive,
+          combinable: s.combinable,
         },
       });
       reload();
@@ -720,6 +740,11 @@ export function ServicesEditor({
                     {!s.isActive && (
                       <span className="rounded-full bg-paper px-2 py-0.5 text-[12px] font-bold text-muted">
                         {ts.inactive}
+                      </span>
+                    )}
+                    {s.combinable && (
+                      <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[12px] font-bold text-accent-ink">
+                        {ts.combinableTag}
                       </span>
                     )}
                   </p>
