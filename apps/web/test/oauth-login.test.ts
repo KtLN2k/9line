@@ -9,7 +9,7 @@ function fakeGoogle() {
   const g = {
     nonce: '',
     who: {
-      sub: 'google-sub-1',
+      sub: `google-${crypto.randomUUID()}`,
       email: 'x@example.test',
       email_verified: true,
       hd: 'example.test' as string | undefined,
@@ -62,14 +62,15 @@ describe('sign in with Google', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('creates one account, returns to where the person was, and reuses it next time', async () => {
-    g.who.email = uniqueEmail('google');
+    g.who.email = uniqueEmail('google').replace('@example.test', '@gmail.com');
+    g.who.hd = undefined;
     const c = new Client();
     c.env = GOOGLE;
     const res = await signIn(c, g);
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('/app/calendar');
     const first = await me(c);
-    expect(first.user?.email).toBe(g.who.email);
+    expect(first.user).toMatchObject({ email: g.who.email, emailVerified: true });
 
     const again = new Client();
     again.env = GOOGLE;
@@ -137,7 +138,7 @@ describe('sign in with Google', () => {
     expect(response.headers.get('location')).toBe('/app/calendar');
     expect((await me(first)).user).toMatchObject({ email, emailVerified: false, isSuperAdmin: false });
 
-    g.who.sub = 'google-sub-different-account';
+    g.who.sub = `google-${crypto.randomUUID()}`;
     const second = new Client();
     second.env = GOOGLE;
     expect((await signIn(second, g)).headers.get('location')).toBe('/login?oauth=email_unverified');
