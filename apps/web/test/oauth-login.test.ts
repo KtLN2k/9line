@@ -8,7 +8,13 @@ const GOOGLE: TestEnv = { GOOGLE_CLIENT_ID: 'login-client', GOOGLE_CLIENT_SECRET
 function fakeGoogle() {
   const g = {
     nonce: '',
-    who: { sub: 'google-sub-1', email: 'x@example.test', email_verified: true, name: 'דנה כהן' },
+    who: {
+      sub: `google-${crypto.randomUUID()}`,
+      email: 'x@example.test',
+      email_verified: true,
+      hd: 'example.test' as string | undefined,
+      name: 'דנה כהן',
+    },
     tokenCalls: 0,
     fetch: async (input: RequestInfo | URL): Promise<Response> => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -44,7 +50,7 @@ async function signIn(c: Client, g: ReturnType<typeof fakeGoogle>, returnTo = '/
 
 async function me(c: Client) {
   const res = await c.get('/api/v1/auth/me');
-  return (await res.json()) as { user: { id: string; email: string } | null };
+  return (await res.json()) as { user: { id: string; email: string; emailVerified: boolean } | null };
 }
 
 describe('sign in with Google', () => {
@@ -56,14 +62,15 @@ describe('sign in with Google', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('creates one account, returns to where the person was, and reuses it next time', async () => {
-    g.who.email = uniqueEmail('google');
+    g.who.email = uniqueEmail('google').replace('@example.test', '@gmail.com');
+    g.who.hd = undefined;
     const c = new Client();
     c.env = GOOGLE;
     const res = await signIn(c, g);
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('/app/calendar');
     const first = await me(c);
-    expect(first.user?.email).toBe(g.who.email);
+    expect(first.user).toMatchObject({ email: g.who.email, emailVerified: true });
 
     const again = new Client();
     again.env = GOOGLE;
@@ -120,6 +127,22 @@ describe('sign in with Google', () => {
     const res = await signIn(c, g);
     expect(res.headers.get('location')).toBe('/login?oauth=email_unverified');
     expect((await me(c)).user).toBeNull();
+  });
+
+  it('requires 9line verification for a Google account with a third-party email address', async () => {
+    const email = uniqueEmail('third-party');
+    g.who = { ...g.who, email, hd: undefined };
+    const first = new Client();
+    first.env = { ...GOOGLE, SUPER_ADMIN_EMAILS: email };
+    const response = await signIn(first, g);
+    expect(response.headers.get('location')).toBe('/app/calendar');
+    expect((await me(first)).user).toMatchObject({ email, emailVerified: false, isSuperAdmin: false });
+
+    g.who.sub = `google-${crypto.randomUUID()}`;
+    const second = new Client();
+    second.env = GOOGLE;
+    expect((await signIn(second, g)).headers.get('location')).toBe('/login?oauth=email_unverified');
+    expect((await me(second)).user).toBeNull();
   });
 
   it('handles cancel, replayed state, and unsafe return paths', async () => {

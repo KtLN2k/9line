@@ -34,6 +34,12 @@ export interface OptionalConfig {
   ADSENSE_SLOT_LANDING?: string;
   /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts calendar and Apple OAuth tokens at rest. */
   TOKEN_ENCRYPTION_KEY?: string;
+  /**
+   * Platform admins by email, comma-separated (a secret, so no address sits in the code). A signed-in
+   * account with one of these addresses, and a verified email, is made a platform admin once, audited.
+   * Removing an address does not take the role away; that is done in the admin screen or in D1.
+   */
+  SUPER_ADMIN_EMAILS?: string;
 }
 
 export interface SessionUser {

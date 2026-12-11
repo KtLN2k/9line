@@ -24,7 +24,7 @@
 1. **עוגיית ההתחברות לא תעבור מתוך האפליקציה.** הסשן הוא עוגייה `__Host-nl_session` עם `SameSite=Lax`, ו־`csrfGuard` דוחה כל בקשה ש־Origin שלה אינו `PUBLIC_ORIGIN`. באפליקציה ארוזה ה־Origin הוא `capacitor://localhost` (iOS) או `https://localhost` (Android), וב־iOS ה־WebView חוסם עוגיות של צד שלישי. לכן צריך לאפליקציה סשן עם טוקן (Bearer) שנשמר ב־Keychain וב־Keystore.
 2. **Google חוסמת התחברות בתוך WebView.** הכפתור הנוכחי מפנה לדף של גוגל בתוך אותו חלון, וגוגל מחזירה שם שגיאה `disallowed_useragent`. באפליקציה צריך את מסך ההתחברות המקורי של המערכת.
 3. **מחיקת חשבון לא מבטלת את ההרשאה של Apple.** אפל דורשת שמחיקת חשבון שנפתח עם Sign in with Apple תבטל גם את הטוקן אצלה (`/auth/revoke`). היום המחיקה מבטלת רק את הרשאת יומן גוגל.
-4. **הדומיין עוד לא מחובר.** בן רכש את `9line.co.il` ב־11 בדצמבר 2026, אבל ב־`wrangler.jsonc` הסביבה `production` עדיין `REPLACE-production-domain`. אפליקציה בחנות חייבת כתובת API קבועה, ולינקים עמוקים (Universal Links ו־App Links) נקשרים לדומיין. הכתובות והצעדים בסעיף "הדומיין 9line.co.il" למטה.
+4. **הדומיין עוד לא מחובר.** בן רכש את `9line.co.il` ב־11 בדצמבר 2026, וב־`wrangler.jsonc` הסביבה `production` כבר מכוונת אליו. עוד לא נוצר לה D1 ([PRODUCTION.md](PRODUCTION.md)). אפליקציה בחנות חייבת כתובת API קבועה, ולינקים עמוקים (Universal Links ו־App Links) נקשרים לדומיין. הכתובות והצעדים בסעיף "הדומיין 9line.co.il" למטה.
 5. **אין פוש.** היום יש רק מייל. התראה על תור חדש היא גם הסיבה המרכזית שבעל עסק ירצה אפליקציה, וגם מה שעוזר לעבור את סעיף 4.2 של אפל.
 6. **ה־service worker לא צריך לרוץ בתוך האפליקציה.** `pwa.ts` רושם אותו ב־build של ייצור. באפליקציה הקבצים כבר ארוזים, אז צריך לדלג עליו שם.
 
@@ -75,7 +75,7 @@
 6. **מיילים:** ב־Resend להוסיף את `mail.9line.co.il` ולהעתיק ל־Cloudflare את רשומות ה־SPF, DKIM ו־MX שהוא נותן, ורשומת DMARC (`docs/SETUP-INTEGRATIONS.md` מפרט). ברשומות האלה ה־proxy של Cloudflare (הענן הכתום) צריך להיות כבוי, כלומר DNS only.
 7. **Google Cloud:** להוסיף את `9line.co.il` ל־Authorized domains במסך ההסכמה, ואת שתי כתובות ה־Redirect מהטבלה ל־OAuth client של הווב. גוגל עשויה לבקש אימות בעלות על הדומיין ב־Search Console, דרך רשומת TXT ב־Cloudflare.
 8. **Apple:** ב־Services ID של Sign in with Apple להגדיר את הדומיין ואת ה־Return URL מהטבלה.
-9. **אחרי כל אלה** אני מעדכן ב־PR נפרד את `PUBLIC_ORIGIN` ואת ה־D1 של `production` ב־`wrangler.jsonc`. זה שינוי קוד שלא נוגע בבטא (`preview`), והפריסה לייצור נשארת באישור שלך.
+9. **סביבת הייצור:** `PUBLIC_ORIGIN`, ה־Custom Domain וה־cron של `production` כבר מוגדרים ב־`wrangler.jsonc`. נשאר ליצור את ה־D1, להחיל מיגרציות, להגדיר סודות ולפרוס, לפי [PRODUCTION.md](PRODUCTION.md). הפריסה לייצור נשארת באישור שלך.
 
 
 ## השלבים

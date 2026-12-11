@@ -4,7 +4,7 @@ import { ApiError, errorResponse } from './lib/errors';
 import { queueUpcomingAlerts } from './lib/inbox';
 import { log } from './lib/log';
 import { processOutbox } from './lib/notify';
-import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './lib/security';
+import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, STRICT_TRANSPORT_SECURITY } from './lib/security';
 import type { AppEnv } from './lib/types';
 import { api } from './routes/api';
 import { publicPages } from './routes/public-pages';
@@ -23,6 +23,8 @@ app.use('*', async (c, next) => {
   // A response that sets a stricter policy of its own (uploaded images: default-src 'none') keeps it.
   if (c.env.APP_ENV !== 'development' && !c.res.headers.has('Content-Security-Policy'))
     c.res.headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  if (c.env.APP_ENV !== 'development' && new URL(c.req.url).protocol === 'https:')
+    c.res.headers.set('Strict-Transport-Security', STRICT_TRANSPORT_SECURITY);
   // routePath (pattern), never the raw URL: query strings may carry tokens.
   log('info', 'request', {
     traceId,

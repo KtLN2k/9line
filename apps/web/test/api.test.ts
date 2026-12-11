@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { type ApiErrorBody, HealthResponse, PublicBusiness } from '@9line/shared';
 import { describe, expect, it } from 'vitest';
-import { call } from './helpers';
+import { app } from '../worker/index';
+import { assets, call } from './helpers';
 
 describe('GET /api/v1/health', () => {
   it('reports ok without leaking configuration', async () => {
@@ -75,6 +76,13 @@ describe('cross-cutting', () => {
     expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+    // HSTS only over HTTPS: a plain-http answer must not carry it.
+    expect(res.headers.get('strict-transport-security')).toBeNull();
+    const secure = await app.fetch(new Request('https://9line.example/api/v1/health'), {
+      ...env,
+      ASSETS: assets,
+    });
+    expect(secure.headers.get('strict-transport-security')).toBe('max-age=31536000');
   });
 });
 

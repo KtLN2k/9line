@@ -4,21 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
 import { OfflineBanner } from './components/OfflineBanner';
 import { needsFreshLoad } from './lib/adsense';
+import { ownerRoute } from './lib/lazyRoute';
 import { useRouteManifest } from './lib/manifest';
 import { loadSessionToken, setupNativeApp } from './lib/native';
 import { listenForPushTaps } from './lib/push';
 import { setupPwa } from './lib/pwa';
 import { SessionProvider } from './lib/session';
 import { ToastProvider } from './lib/toast';
-import { AdminPage } from './routes/admin/AdminPage';
-import { AppLayout } from './routes/app/AppLayout';
-import { CalendarPage } from './routes/app/Calendar';
-import { IntegrationsPage } from './routes/app/Integrations';
-import { BookingsPage, CustomersPage, NotificationsPage } from './routes/app/Lists';
-import { MyBusinessPage } from './routes/app/MyBusiness';
-import { OverviewPage } from './routes/app/Overview';
-import { AvailabilityPage, PageEditorPage, ServicesPage, SettingsPage } from './routes/app/Settings';
-import { TeamPage } from './routes/app/Team';
 import {
   AuthTabsPage,
   ForgotPasswordPage,
@@ -28,8 +20,7 @@ import {
 import { BusinessPage } from './routes/BusinessPage';
 import { Landing } from './routes/Landing';
 import { ManagePage } from './routes/ManagePage';
-import { OnboardingPage } from './routes/onboarding/Onboarding';
-import { RequireAuth } from './routes/RequireAuth';
+import { FullPageSpinner, RequireAuth } from './routes/RequireAuth';
 import { SearchPage } from './routes/Search';
 import { AccessibilityPage, ContactPage, NotFoundPage, PrivacyPage, TermsPage } from './routes/StaticPages';
 
@@ -63,7 +54,9 @@ const router = createBrowserRouter([
     element: <Root />,
     loader: freshLoadGuard,
     shouldRevalidate: () => true,
-    HydrateFallback: () => null,
+    // Owner screens load their own file first (src/lib/lazyRoute.ts): show a spinner, not a blank page.
+    HydrateFallback: () =>
+      /^\/(app|admin|onboarding)(\/|$)/.test(window.location.pathname) ? <FullPageSpinner /> : null,
     children: [
       { path: '/', element: <Landing /> },
       // One component for both tabs: it stays mounted while switching, so the tab indicator slides.
@@ -85,38 +78,45 @@ const router = createBrowserRouter([
         path: '/onboarding',
         element: (
           <RequireAuth>
-            <OnboardingPage />
+            <Outlet />
           </RequireAuth>
         ),
+        children: [{ index: true, lazy: ownerRoute('OnboardingPage') }],
       },
       {
         path: '/admin',
         element: (
           <RequireAuth admin>
-            <AdminPage />
+            <Outlet />
           </RequireAuth>
         ),
+        children: [{ index: true, lazy: ownerRoute('AdminPage') }],
       },
       {
         path: '/app',
         element: (
           <RequireAuth>
-            <AppLayout />
+            <Outlet />
           </RequireAuth>
         ),
         children: [
-          { index: true, element: <OverviewPage /> },
-          { path: 'business', element: <MyBusinessPage /> },
-          { path: 'calendar', element: <CalendarPage /> },
-          { path: 'bookings', element: <BookingsPage /> },
-          { path: 'customers', element: <CustomersPage /> },
-          { path: 'services', element: <ServicesPage /> },
-          { path: 'availability', element: <AvailabilityPage /> },
-          { path: 'team', element: <TeamPage /> },
-          { path: 'page', element: <PageEditorPage /> },
-          { path: 'notifications', element: <NotificationsPage /> },
-          { path: 'integrations', element: <IntegrationsPage /> },
-          { path: 'settings', element: <SettingsPage /> },
+          {
+            lazy: ownerRoute('AppLayout'),
+            children: [
+              { index: true, lazy: ownerRoute('OverviewPage') },
+              { path: 'business', lazy: ownerRoute('MyBusinessPage') },
+              { path: 'calendar', lazy: ownerRoute('CalendarPage') },
+              { path: 'bookings', lazy: ownerRoute('BookingsPage') },
+              { path: 'customers', lazy: ownerRoute('CustomersPage') },
+              { path: 'services', lazy: ownerRoute('ServicesPage') },
+              { path: 'availability', lazy: ownerRoute('AvailabilityPage') },
+              { path: 'team', lazy: ownerRoute('TeamPage') },
+              { path: 'page', lazy: ownerRoute('PageEditorPage') },
+              { path: 'notifications', lazy: ownerRoute('NotificationsPage') },
+              { path: 'integrations', lazy: ownerRoute('IntegrationsPage') },
+              { path: 'settings', lazy: ownerRoute('SettingsPage') },
+            ],
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

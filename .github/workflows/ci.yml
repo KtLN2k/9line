@@ -28,6 +28,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Backup and restore drill (local D1)
+        run: pnpm db:migrate && pnpm db:seed && pnpm db:drill
       - name: Install Playwright Chromium
         run: pnpm --filter @9line/web exec playwright install --with-deps chromium
       - run: pnpm e2e

@@ -7,7 +7,7 @@ export type TestEnv = Partial<Env & OptionalConfig>;
 /** Minimal SPA shell, standing in for the built index.html served by the ASSETS binding. */
 export const SHELL = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>9line</title><meta name="description" content="default"><link rel="manifest" href="/site.webmanifest"><meta name="apple-mobile-web-app-title" content="9line"></head><body><div id="root"></div></body></html>`;
 
-const assets = {
+export const assets = {
   fetch: async () => new Response(SHELL, { headers: { 'content-type': 'text/html' } }),
 } as unknown as Fetcher;
 

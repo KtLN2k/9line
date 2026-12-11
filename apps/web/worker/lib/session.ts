@@ -116,6 +116,9 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
         emailVerified: row.email_verified === 1,
         isSuperAdmin: row.is_super_admin === 1,
       };
+      if (!user.isSuperAdmin && user.emailVerified && listedAdmin(c.env.SUPER_ADMIN_EMAILS, user.email)) {
+        user.isSuperAdmin = await grantListedAdmin(c.env.DB, user);
+      }
       c.set('user', user);
       c.set('sessionId', row.session_id);
       if (row.expires_at - now < RENEW_BELOW_MS) {
@@ -135,6 +138,35 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
   await next();
 };
+
+/** Is this address in SUPER_ADMIN_EMAILS? Case and spaces are ignored; an empty list grants nobody. */
+export function listedAdmin(list: string | undefined, email: string): boolean {
+  if (!list) return false;
+  const want = email.trim().toLowerCase();
+  if (!want) return false;
+  return list.split(',').some((e) => e.trim().toLowerCase() === want);
+}
+
+/** Grant and audit in the same transaction, with the verified identity checked again at write time. */
+async function grantListedAdmin(db: D1Database, user: SessionUser): Promise<boolean> {
+  const active =
+    'id = ?1 AND email = ?2 AND email_verified = 1 AND deleted_at IS NULL AND blocked_at IS NULL';
+  const pending = `${active} AND is_super_admin = 0`;
+  const now = Date.now();
+  const [, , result] = await db.batch<{ is_super_admin: number }>([
+    db
+      .prepare(
+        `INSERT INTO audit_logs (id, actor_user_id, action, target_type, target_id, created_at)
+       SELECT ?3, id, 'admin.grant_from_config', 'user', id, ?4 FROM users WHERE ${pending}`,
+      )
+      .bind(user.id, user.email, newId(), now),
+    db
+      .prepare(`UPDATE users SET is_super_admin = 1, updated_at = ?3 WHERE ${pending}`)
+      .bind(user.id, user.email, now),
+    db.prepare(`SELECT is_super_admin FROM users WHERE ${active}`).bind(user.id, user.email),
+  ]);
+  return result?.results[0]?.is_super_admin === 1;
+}
 
 export function requireUser(c: Context<AppEnv>): SessionUser {
   const user = c.get('user');

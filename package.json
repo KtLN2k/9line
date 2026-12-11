@@ -16,7 +16,8 @@
     "e2e": "pnpm --filter @9line/web e2e",
     "screenshots": "pnpm --filter @9line/web screenshots",
     "db:migrate": "pnpm --filter @9line/web db:migrate",
-    "db:seed": "pnpm --filter @9line/web db:seed"
+    "db:seed": "pnpm --filter @9line/web db:seed",
+    "db:drill": "node scripts/backup-drill.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

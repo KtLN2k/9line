@@ -14,6 +14,10 @@
 # 32 bytes, base64: openssl rand -base64 32
 # TOKEN_ENCRYPTION_KEY=
 
+# Platform admins: comma-separated emails. Signing in with one of them (email verified) grants the
+# admin role once. Keep it a secret in Cloudflare: wrangler secret put SUPER_ADMIN_EMAILS --env production
+# SUPER_ADMIN_EMAILS=
+
 # Sign in with Apple (HTTPS domain required, so test on preview)
 # APPLE_CLIENT_ID=
 # APPLE_TEAM_ID=
