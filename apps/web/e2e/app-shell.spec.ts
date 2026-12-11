@@ -52,6 +52,9 @@ test.describe('owner app shell', () => {
     await openNotification(next);
     await expect(details.getByText('דנה בסניף השני', { exact: true })).toBeVisible();
     await expect(details.getByText('נועה בסניף השני', { exact: true })).toHaveCount(0);
+    await details.getByRole('link', { name: 'דנה בסניף השני' }).click();
+    await expect(page).toHaveURL(/\/app\/customers\?c=/);
+    await expect(page.getByText('דנה בסניף השני', { exact: true }).first()).toBeVisible();
   });
 
   test('desktop: sidebar navigation on the right', async ({ page, isMobile }) => {

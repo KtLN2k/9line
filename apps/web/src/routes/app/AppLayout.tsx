@@ -124,12 +124,17 @@ function useUnread(businessId: string | null) {
 export function AppLayout() {
   const session = useSession();
   const current = useCurrentBusiness();
+  const { pathname, search } = useLocation();
   const { data: bundle, error, reload } = useBusinessLoader(current?.id ?? null);
   const unread = useUnread(current?.id ?? null);
   // Refresh the phone token at start-up, independently of which business is open.
   useEffect(() => {
     void refreshPush().catch(() => {});
   }, []);
+  useEffect(() => {
+    const linked = pathname === '/app/bookings' ? new URLSearchParams(search).get('business') : null;
+    if (linked && linked === current?.id) setCurrentBusiness(linked);
+  }, [current?.id, pathname, search]);
   if (session.loading) return <FullPageSpinner />;
   if (!current) return <Navigate replace to="/onboarding" />;
   if (!bundle || bundle.business.id !== current.id) {
