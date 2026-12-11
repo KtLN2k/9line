@@ -10,6 +10,7 @@ import {
   LogOut,
   type LucideIcon,
   Plug,
+  Plus,
   Scissors,
   Settings,
   Store,
@@ -26,7 +27,7 @@ import { useInstall } from '../../lib/pwa';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { DATA_CHANGED } from '../../lib/useLoad';
 import { FullPageSpinner } from '../RequireAuth';
-import { BottomNav, type BottomNavItem } from './BottomNav';
+import { activeTab, BottomNav, type BottomNavItem } from './BottomNav';
 import { BusinessProvider, useBusiness, useBusinessLoader } from './BusinessContext';
 import { NewBookingDialog } from './bookingDialogs';
 import { MobileTopBar } from './MobileTopBar';
@@ -229,7 +230,16 @@ function Shell({ unread }: { unread: number }) {
         </main>
       </div>
 
-      <BottomNav items={PRIMARY_MOBILE} pathname={pathname} onAdd={() => setAdding(true)} />
+      <BottomNav
+        items={PRIMARY_MOBILE}
+        active={activeTab(PRIMARY_MOBILE, pathname)}
+        center={{
+          label: he.app.overview.addBooking,
+          Icon: Plus,
+          onClick: () => setAdding(true),
+          popup: true,
+        }}
+      />
       {adding && (
         <NewBookingDialog
           bundle={bundle}

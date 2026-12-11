@@ -75,7 +75,7 @@ test('axe: business page with photos and the booking dialog have no WCAG A/AA vi
   const slots = (scope: Locator) =>
     scope.locator('fieldset button[aria-pressed]').filter({ hasText: /^\d\d:\d\d$/ });
   if (isMobile) {
-    await page.getByRole('button', { name: 'בחירת מועד' }).click();
+    await page.locator('[data-demo=open-booking-phone]').click();
     await slots(page.getByRole('dialog')).first().waitFor();
   } else {
     await slots(page.locator('#booking')).first().click();

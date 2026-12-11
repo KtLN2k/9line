@@ -1,9 +1,12 @@
 import { SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
+import { CircleHelp, House, LayoutDashboard, Menu, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { prefersReducedMotion, scrollToSection } from '../lib/scroll';
 import { useSession } from '../lib/session';
+import { useSectionSpy } from '../lib/useSectionSpy';
+import { BottomNav, BottomNavSpacer } from '../routes/app/BottomNav';
 import { Container, LinkButton, Logo, SwapLabel } from './ui';
 import { ArrowForward } from './ui/DirIcons';
 
@@ -56,8 +59,9 @@ export function SiteHeader() {
   const scrolled = useScrolled();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLElement>(null);
   const onHome = location.pathname === '/';
+  const section = useSectionSpy(['how', 'faq'], onHome);
   const goToSection = (e: React.MouseEvent, href: string) => {
     if (!onHome || !href.startsWith('/#')) return;
     e.preventDefault();
@@ -113,19 +117,50 @@ export function SiteHeader() {
               </>
             )}
           </div>
-          <button
-            ref={menuButton}
-            type="button"
-            className="-me-2.5 ms-auto inline-flex size-11 items-center justify-center rounded-md md:hidden"
-            aria-label={he.a11y.openMenu}
-            aria-haspopup="dialog"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(true)}
-          >
-            <MenuGlyph open={false} />
-          </button>
+          {!user && (
+            <Link to="/login" className="ms-auto rounded-md px-3 py-2 text-[15px] font-semibold md:hidden">
+              {he.nav.login}
+            </Link>
+          )}
         </Container>
       </header>
+      {/* Phones: the floating tab bar; "עוד" opens the full menu. */}
+      <BottomNav
+        label={he.a11y.mainNav}
+        active={menuOpen ? 3 : !onHome ? -1 : section === 'faq' ? 2 : section === 'how' ? 1 : 0}
+        items={[
+          {
+            to: '/',
+            label: 'בית',
+            Icon: House,
+            onClick: (e) => {
+              if (!onHome) return;
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+            },
+          },
+          {
+            href: '/#how',
+            label: he.nav.howItWorks,
+            Icon: Sparkles,
+            onClick: (e) => goToSection(e, '/#how'),
+          },
+          { href: '/#faq', label: 'שאלות', Icon: CircleHelp, onClick: (e) => goToSection(e, '/#faq') },
+          {
+            label: 'עוד',
+            Icon: Menu,
+            popup: true,
+            expanded: menuOpen,
+            onClick: () => setMenuOpen(true),
+            ref: menuButton,
+          },
+        ]}
+        center={
+          user
+            ? { to: '/app', label: he.nav.dashboard, Icon: LayoutDashboard, caption: true }
+            : { to: '/register', label: 'פתיחת עסק', Icon: Plus, caption: true }
+        }
+      />
       <NavDrawer
         open={menuOpen}
         onClosed={(target) => {
@@ -318,7 +353,7 @@ export function SiteFooter() {
     </nav>
   );
   return (
-    <footer className="bg-ink text-white">
+    <footer className="bg-ink text-white" data-site-footer="">
       <Container className="grid grid-cols-2 gap-x-6 gap-y-9 py-12 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
         <div className="col-span-2 flex flex-col gap-3 md:col-span-1">
           <Logo tone="dark" className="h-8 w-auto self-start" />
@@ -337,6 +372,7 @@ export function SiteFooter() {
           <p>נבנה בישראל, בעברית, מימין לשמאל.</p>
         </Container>
       </div>
+      <BottomNavSpacer />
     </footer>
   );
 }

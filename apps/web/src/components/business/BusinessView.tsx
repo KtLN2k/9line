@@ -9,11 +9,15 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import {
+  Bookmark,
   CalendarCheck,
+  CalendarPlus,
   Check,
   Clock,
   Globe,
+  House,
   Info,
+  ListChecks,
   Mail,
   MapPin,
   MessageCircle,
@@ -39,6 +43,8 @@ import { adsPolicyOpen } from '../../lib/adsense';
 import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
 import { countPageEvent } from '../../lib/pageStats';
+import { useSectionSpy } from '../../lib/useSectionSpy';
+import { BottomNav, BottomNavSpacer } from '../../routes/app/BottomNav';
 import { AdSlot } from '../AdSlot';
 import { AddOnPicker } from '../booking/AddOnPicker';
 import { BookingFlow } from '../booking/BookingFlow';
@@ -49,6 +55,7 @@ import { Heading, HeadingOffset } from './heading';
 import { groupHours } from './hours';
 import { InlineSchedule } from './InlineSchedule';
 import { PhotoMosaic } from './PhotoMosaic';
+import { SavePageSheet, SavePrompt } from './SaveToPhone';
 import { SocialGlyph, type SocialKind, socialHandles, socialHref } from './social';
 
 const t = he.business;
@@ -191,6 +198,7 @@ export function BusinessView({
         booking: `${uid}-booking`,
         scheduleTitle: `${uid}-schedule-title`,
         bar: `${uid}-booking-bar`,
+        info: `${uid}-info`,
       }
     : {
         main: 'main',
@@ -199,6 +207,7 @@ export function BusinessView({
         booking: 'booking',
         scheduleTitle: 'schedule-title',
         bar: 'booking-bar',
+        info: 'info',
       };
   const [note, setNote] = useState<{ text: string; key: number } | null>(null);
   useEffect(() => {
@@ -245,15 +254,18 @@ export function BusinessView({
   useEffect(() => {
     if (!hasBar || embedded) return;
     const root = document.documentElement;
-    const mq = window.matchMedia('(min-width: 1024px)');
+    // Phones use the tab bar instead, which reserves its own room (see .bottom-nav in index.css).
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const mqs = [wide, window.matchMedia('(min-width: 768px)')];
     const apply = () => {
       const bar = document.getElementById('booking-bar');
-      root.style.scrollPaddingBottom = mq.matches || !bar ? '' : `${bar.offsetHeight + 16}px`;
+      root.style.scrollPaddingBottom =
+        wide.matches || !bar || bar.offsetHeight === 0 ? '' : `${bar.offsetHeight + 16}px`;
     };
     apply();
-    mq.addEventListener('change', apply);
+    for (const mq of mqs) mq.addEventListener('change', apply);
     return () => {
-      mq.removeEventListener('change', apply);
+      for (const mq of mqs) mq.removeEventListener('change', apply);
       root.style.scrollPaddingBottom = '';
     };
   }, [hasBar, embedded]);
@@ -278,6 +290,8 @@ export function BusinessView({
     // A booking was made, or the chosen time was taken meanwhile: the inline times are out of date.
     if (slotsStale) setRefreshKey((k) => k + 1);
   };
+  const [saveOpen, setSaveOpen] = useState(false);
+  const section = useSectionSpy([ids.info, ids.services], !embedded);
   const MainTag = embedded ? 'div' : 'main';
   const sheetTitle = bookingDone ? b.name : `${tb.title} · ${b.name}`;
   const flow = booking && (
@@ -328,7 +342,7 @@ export function BusinessView({
             <BusinessHero business={b} canBook={canBook} servicesId={ids.services} />
             <div className="business-intro">
               <Wrap>
-                <InfoStrip business={b} contact={contact} />
+                <InfoStrip business={b} contact={contact} id={ids.info} />
                 <AboutSection business={b} contact={contact} canBook={canBook} embedded={embedded} />
                 <TeamSection business={b} />
               </Wrap>
@@ -396,15 +410,20 @@ export function BusinessView({
           />
           {/* Room under the footer for the fixed booking bar, so the page's last line can scroll clear of it. */}
           {canBook && service && (
-            <div aria-hidden className="h-[calc(7.5rem+env(safe-area-inset-bottom))] bg-paper @5xl:hidden" />
+            <div
+              aria-hidden
+              className={`h-[calc(7.5rem+env(safe-area-inset-bottom))] bg-paper @5xl:hidden ${embedded ? '' : 'max-md:hidden'}`}
+            />
           )}
+          {/* Phones: room under the footer for the floating tab bar. */}
+          {!embedded && <BottomNavSpacer className="bg-paper" />}
 
           {/* Outside .fade-in: an animated transform would become the containing block of position:fixed. */}
           {canBook && service && (
             <div
               id={ids.bar}
               data-booking-bar=""
-              className={`fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white px-5 pt-3 @min-[40rem]:px-8 @5xl:hidden ${embedded ? 'pb-5' : 'pb-safe'}`}
+              className={`fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white px-5 pt-3 @min-[40rem]:px-8 @5xl:hidden ${embedded ? 'pb-5' : 'pb-safe max-md:hidden'}`}
             >
               <p className="mb-2.5 flex items-baseline gap-2 text-[16px] font-extrabold" aria-live="polite">
                 <span className="min-w-0 truncate">{service.name}</span>
@@ -426,6 +445,59 @@ export function BusinessView({
             </div>
           )}
 
+          {/* Phones: the floating tab bar, with booking as its raised centre button. */}
+          {!embedded && (
+            <BottomNav
+              label="ניווט בעמוד העסק"
+              active={saveOpen ? 3 : section === ids.services ? 2 : section === ids.info ? 1 : 0}
+              items={[
+                {
+                  label: 'ראשי',
+                  Icon: House,
+                  onClick: () => {
+                    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+                  },
+                },
+                { label: 'פרטים', Icon: Info, onClick: () => glideTo(ids.info, true) },
+                { label: 'שירותים', Icon: ListChecks, onClick: () => glideTo(ids.services, true) },
+                {
+                  label: he.pwa.savePage.tab,
+                  Icon: Bookmark,
+                  popup: true,
+                  expanded: saveOpen,
+                  onClick: () => setSaveOpen(true),
+                },
+              ]}
+              center={
+                canBook && service
+                  ? {
+                      label: 'קביעת תור',
+                      srLabel: `קביעת תור: ${service.name}`,
+                      Icon: CalendarPlus,
+                      caption: true,
+                      popup: true,
+                      onClick: () => openBooking(),
+                      data: { 'data-demo': 'open-booking-phone' },
+                    }
+                  : undefined
+              }
+            />
+          )}
+          {!embedded && (
+            <>
+              <SavePageSheet open={saveOpen} onClose={() => setSaveOpen(false)} name={b.name} />
+              {!b.isPreview && b.slug && (
+                <SavePrompt
+                  slug={b.slug}
+                  name={b.name}
+                  paused={!!booking || saveOpen}
+                  onOpen={() => setSaveOpen(true)}
+                />
+              )}
+            </>
+          )}
+
           {embedded ? (
             <FrameSheet open={!!booking} onClose={closeBooking} title={sheetTitle}>
               {flow}
@@ -440,7 +512,7 @@ export function BusinessView({
             <div
               key={note.key}
               role="status"
-              className="toast-in fixed inset-x-4 bottom-28 z-40 mx-auto max-w-sm rounded-xl bg-ink px-4 py-3 text-center text-[14px] font-medium text-white shadow-lg @5xl:bottom-8"
+              className="toast-in fixed inset-x-4 bottom-[max(7rem,calc(var(--app-bottom-inset)+2.5rem))] z-40 mx-auto max-w-sm rounded-xl bg-ink px-4 py-3 text-center text-[14px] font-medium text-white shadow-lg @5xl:bottom-8"
             >
               {note.text}
             </div>
@@ -1043,13 +1115,14 @@ function InfoColumn({ icon, title, children }: { icon: ReactNode; title: string;
   );
 }
 
-function InfoStrip({ business: b, contact }: { business: PublicBusiness; contact: Contact }) {
+function InfoStrip({ business: b, contact, id }: { business: PublicBusiness; contact: Contact; id: string }) {
   const groups = groupHours(b.hours);
   const website = b.website?.startsWith('https://') ? b.website : null;
   const hasContact = b.phone || b.whatsapp || b.publicEmail || website;
   const link = 'underline-offset-4 hover:underline';
   return (
     <section
+      id={id}
       aria-label="פרטי העסק"
       data-reveal=""
       className="business-info grid grid-cols-1 gap-5 @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:gap-0"

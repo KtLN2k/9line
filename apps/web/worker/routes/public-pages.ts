@@ -14,6 +14,42 @@ import type { AppEnv } from '../lib/types';
  */
 export const publicPages = new Hono<AppEnv>();
 
+/**
+ * A business page's own web app manifest: "Add to home screen" on /b/:slug opens that business
+ * page, not the owner's dashboard (the site's one manifest used to send everyone to /app).
+ * Only public facts go in: the business name and its page address.
+ */
+publicPages.get('/b/:slug/manifest.webmanifest', async (c) => {
+  const slug = c.req.param('slug');
+  const business = slug === SAMPLE_SLUG ? SAMPLE_BUSINESS : await getPublishedBusiness(c.env.DB, slug);
+  if (!business) return c.json({ error: 'NOT_FOUND' }, 404, { 'Cache-Control': 'no-store' });
+  const page = `/b/${encodeURIComponent(business.slug)}`;
+  const manifest = {
+    id: page,
+    name: business.name,
+    short_name: business.name.length <= 12 ? business.name : business.name.slice(0, 12).trim(),
+    description: `${business.name} · ${he.meta.bookOnline}`,
+    lang: 'he',
+    dir: 'rtl',
+    start_url: page,
+    scope: '/',
+    display: 'standalone',
+    background_color: '#ffffff',
+    theme_color: '#ffffff',
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  };
+  return new Response(JSON.stringify(manifest), {
+    headers: {
+      'Content-Type': 'application/manifest+json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+    },
+  });
+});
+
 function eligibleForAds(c: Context<AppEnv>): boolean {
   return c.req.query('book') === undefined && !getCookie(c, sessionCookieName(c));
 }
@@ -36,7 +72,7 @@ publicPages.get('/', async (c) => {
   // An asset response's headers are immutable, and the app adds its security headers on the way
   // out, so pass on a copy rather than the response itself.
   if (!ads) return new Response(shell.body, shell);
-  return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, newNonce());
+  return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, { nonce: newNonce() });
 });
 
 publicPages.get('/b/:slug/*', (c) => renderBusinessShell(c.req.param('slug'), c));
@@ -75,10 +111,15 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
       !business.isDemo && isBusinessView && eligibleForAds(c)
         ? await externalAdsOn(c.env).catch(() => null)
         : null;
-    if (!ads) return rewrite(shell, title, description, head, 200);
-    // Tells the page that this document may load the ad script (see src/lib/adsense.ts).
-    head += '<meta name="9line-ads" content="on">';
-    return rewrite(shell, title, description, head, 200, newNonce());
+    if (ads) head += '<meta name="9line-ads" content="on">';
+    return rewrite(shell, title, description, head, 200, {
+      notice: {
+        manifest: `/b/${encodeURIComponent(business.slug)}/manifest.webmanifest`,
+        // HTMLRewriter escapes only quotes in attributes; escape the rest as the head tags do.
+        homeScreenTitle: escapeHtml(business.name.slice(0, 30)),
+      },
+      nonce: ads ? newNonce() : undefined,
+    });
   }
 
   head = '<meta name="robots" content="noindex, nofollow">';
@@ -91,12 +132,18 @@ function rewrite(
   description: string | null,
   headHtml: string,
   status: number,
-  nonce?: string,
+  { nonce, notice }: { nonce?: string; notice?: { manifest: string; homeScreenTitle: string } } = {},
 ) {
   let rw = new HTMLRewriter().on('head', { element: (el) => void el.append(headHtml, { html: true }) });
   if (title !== null) rw = rw.on('title', { element: (el) => void el.setInnerContent(title) });
   if (description !== null)
     rw = rw.on('meta[name="description"]', { element: (el) => void el.setAttribute('content', description) });
+  if (notice)
+    rw = rw
+      .on('link[rel="manifest"]', { element: (el) => void el.setAttribute('href', notice.manifest) })
+      .on('meta[name="apple-mobile-web-app-title"]', {
+        element: (el) => void el.setAttribute('content', notice.homeScreenTitle),
+      });
   // With ads on, the page runs under a nonce-based policy: the app's own scripts carry the nonce,
   // and 'strict-dynamic' lets them add the ad script.
   if (nonce) {

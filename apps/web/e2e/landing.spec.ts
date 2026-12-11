@@ -144,13 +144,13 @@ test.describe('landing', () => {
 test('mobile menu opens as a dialog and closes with Escape', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'mobile only');
   await page.goto('/');
-  await page.getByRole('button', { name: 'פתיחת תפריט' }).click();
+  await page.getByRole('button', { name: 'עוד', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'ניווט ראשי' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'התחברות' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: 'פתיחת תפריט' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'עוד', exact: true })).toBeFocused();
 });
 
 test('mobile menu: a drawer from the left that locks the page and glides to a section', async ({
@@ -159,13 +159,13 @@ test('mobile menu: a drawer from the left that locks the page and glides to a se
 }) => {
   test.skip(!isMobile, 'mobile only');
   await page.goto('/');
-  const open = page.getByRole('button', { name: 'פתיחת תפריט' });
+  const open = page.getByRole('button', { name: 'עוד', exact: true });
   await expect(open).toHaveAttribute('aria-expanded', 'false');
   await open.click();
   const dialog = page.getByRole('dialog', { name: 'ניווט ראשי' });
   await expect(dialog).toBeVisible();
   await expect(open).toHaveAttribute('aria-expanded', 'true');
-  // The panel sits on the left edge, the side of the button; the page behind cannot scroll.
+  // The panel sits on the left edge, the side of the "more" tab; the page behind cannot scroll.
   const panel = await dialog.boundingBox();
   expect(panel?.x).toBe(0);
   expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('hidden');

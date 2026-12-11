@@ -15,9 +15,12 @@ async function controlled(page: import('@playwright/test').Page) {
 
 test.describe('PWA', () => {
   test('manifest, icons and theme colour describe an installable app', async ({ page, request }) => {
+    // The public site saves to the home screen as itself; the owner's app keeps its own manifest.
     await page.goto('/');
     const href = await page.locator('link[rel="manifest"]').getAttribute('href');
-    expect(href).toBe('/manifest.webmanifest');
+    expect(href).toBe('/site.webmanifest');
+    const site = (await (await request.get('/site.webmanifest')).json()) as { start_url: string };
+    expect(site.start_url).toBe('/');
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#ffffff');
     await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
       'href',

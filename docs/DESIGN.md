@@ -68,6 +68,10 @@ Calendar: `WeekGrid` (hours × days, events as buttons, blocked time hatched), `
 (toggle buttons with `aria-pressed` inside a `<fieldset>`).
 App shell: light sidebar on the start side (icon rail 768–1023, full ≥1024), bottom nav <768
 (סקירה / יומן / תורים / לקוחות / עוד) with safe-area padding.
+Public pages on phones use the same floating tab bar (`routes/app/BottomNav.tsx`) instead of a hamburger:
+the home and legal pages have בית / איך זה עובד / [פתיחת עסק, or למערכת when signed in] / שאלות / עוד (the menu);
+a business page has ראשי / פרטים / [קביעת תור] / שירותים / שמירה, and the full-width booking bar shows only from 768px
+until the side booking card takes over. Sign-in, onboarding and the manage-booking page have no bar.
 
 ## Imagery
 No stock or third-party photo is committed. The hero has a photo slot (`apps/web/src/content/hero.ts`,

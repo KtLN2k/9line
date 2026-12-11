@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
 import { OfflineBanner } from './components/OfflineBanner';
 import { needsFreshLoad } from './lib/adsense';
+import { useRouteManifest } from './lib/manifest';
 import { loadSessionToken, setupNativeApp } from './lib/native';
 import { listenForPushTaps } from './lib/push';
 import { setupPwa } from './lib/pwa';
@@ -32,6 +33,7 @@ import { RequireAuth } from './routes/RequireAuth';
 import { AccessibilityPage, ContactPage, NotFoundPage, PrivacyPage, TermsPage } from './routes/StaticPages';
 
 function Root() {
+  useRouteManifest();
   return (
     <SessionProvider>
       <ToastProvider>

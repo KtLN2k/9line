@@ -195,7 +195,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
     )
     .toBe('#1f5f4a');
   await c.locator('label').filter({ hasText: 'לק ג׳ל' }).click();
-  await c.getByRole('button', { name: 'בחירת מועד' }).click();
+  await c.locator('[data-demo=open-booking-phone]:visible, #booking-bar button:visible').first().click();
   const flow = c.getByRole('dialog');
   // Pick a future open day, since Friday's short hours or the booking lead time can leave
   // fewer than three slots on the automatically selected day.
