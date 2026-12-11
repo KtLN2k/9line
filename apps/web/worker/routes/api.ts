@@ -5,6 +5,7 @@ import { newId } from '../lib/crypto';
 import { errorResponse } from '../lib/errors';
 import { body } from '../lib/http';
 import { log } from '../lib/log';
+import { nativeClient } from '../lib/native';
 import { rateLimit } from '../lib/ratelimit';
 import { csrfGuard, loadSession } from '../lib/session';
 import type { AppEnv } from '../lib/types';
@@ -16,6 +17,8 @@ import { publicApi } from './public';
 
 export const api = new Hono<AppEnv>();
 
+// First: tells app requests from web ones (CORS for the app's origins, no cookies for them).
+api.use('*', nativeClient);
 api.use('*', async (c, next) => {
   // Apple's form_post callback is a cross-site form POST by design (state + PKCE protect it).
   if (c.req.path.endsWith('/auth/oauth/apple/callback')) return next();

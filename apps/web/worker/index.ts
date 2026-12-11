@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { processAppleRevocations } from './lib/apple-revocation';
 import { ApiError, errorResponse } from './lib/errors';
 import { queueUpcomingAlerts } from './lib/inbox';
 import { log } from './lib/log';
@@ -7,6 +8,7 @@ import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './lib/security';
 import type { AppEnv } from './lib/types';
 import { api } from './routes/api';
 import { publicPages } from './routes/public-pages';
+import { wellKnown } from './routes/well-known';
 
 export const app = new Hono<AppEnv>();
 
@@ -39,6 +41,7 @@ app.onError((err, c) => {
 
 app.route('/api/v1', api);
 app.all('/api/*', (c) => errorResponse(c, 'NOT_FOUND'));
+app.route('/', wellKnown);
 app.route('/', publicPages);
 // Anything else routed to the Worker falls through to static assets / SPA.
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
@@ -46,7 +49,11 @@ app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 /** Scheduled work, with a heartbeat row so the platform admin can see it runs (and when it failed). */
 export async function runScheduled(env: Env): Promise<void> {
   const now = Date.now();
-  const results = await Promise.allSettled([processOutbox(env, 50), queueUpcomingAlerts(env.DB, now)]);
+  const results = await Promise.allSettled([
+    processOutbox(env, 50),
+    queueUpcomingAlerts(env.DB, now),
+    processAppleRevocations(env, now),
+  ]);
   const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failure) log('error', 'cron_failed', { error: String(failure.reason).slice(0, 200) });
   await env.DB.prepare(

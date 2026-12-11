@@ -10,7 +10,7 @@
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
 
-# Encrypts calendar OAuth tokens at rest and enables manage links in customer emails.
+# Encrypts calendar and Apple OAuth tokens, and enables manage links in customer emails.
 # 32 bytes, base64: openssl rand -base64 32
 # TOKEN_ENCRYPTION_KEY=
 
@@ -19,3 +19,8 @@
 # APPLE_TEAM_ID=
 # APPLE_KEY_ID=
 # APPLE_PRIVATE_KEY=
+
+# iOS and Android apps (docs/APP-PLAN.md, docs/adr/0005-native-app-clients.md)
+# APPLE_BUNDLE_ID=il.co.nineline.app
+# ANDROID_PACKAGE_NAME=il.co.nineline.app
+# ANDROID_CERT_SHA256=AA:BB:...   (SHA-256 of the signing certificate; comma-separate several)
