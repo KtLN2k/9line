@@ -203,6 +203,22 @@ Reliability:
 - Customer emails use the business's public contact email as **Reply-To**, so replies reach the
   business.
 
+## 5a. The iOS and Android apps
+
+Needed only once the apps exist (docs/APP-PLAN.md). Server side is ready since stage 1 (ADR-0005).
+
+- **Sign in with Apple in the iOS app:** in Apple Developer, enable *Sign in with Apple* on the app's App ID
+  (the bundle id) and group it with the web Services ID under the same primary App ID. Then
+  `wrangler secret put APPLE_BUNDLE_ID` with the bundle id. The existing Apple key is reused.
+- **Google in the apps:** in Google Cloud, create an *iOS* OAuth client (bundle id) and an *Android* OAuth
+  client (package name + SHA-1 of the signing certificate). The apps ask for a server auth code for the
+  existing **web** client id, so the Worker needs no new Google secret.
+- **Universal Links / App Links:** set `APPLE_BUNDLE_ID` (with `APPLE_TEAM_ID`), and
+  `ANDROID_PACKAGE_NAME` + `ANDROID_CERT_SHA256` (from Play Console → App integrity → App signing).
+  Check `https://9line.co.il/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`.
+- **Apple token revocation on account deletion** needs `TOKEN_ENCRYPTION_KEY` (section 1); without it Apple
+  tokens are not kept, so there is nothing to revoke.
+
 ## 6. Cloudflare (summary)
 
 | Item | Where | Status |

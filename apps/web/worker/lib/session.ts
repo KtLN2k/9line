@@ -14,7 +14,12 @@ export function sessionCookieName(c: Context<AppEnv>): string {
   return isLocalEnv(c) ? 'nl_session' : '__Host-nl_session';
 }
 
-export async function createSession(c: Context<AppEnv>, userId: string): Promise<void> {
+/**
+ * Starts a session. The web gets an HttpOnly cookie; the app (client === 'native') gets nothing set and
+ * must take the returned token, which the caller puts in its JSON response and the app keeps in the
+ * Keychain / Keystore. Either way only the token's SHA-256 is stored.
+ */
+export async function createSession(c: Context<AppEnv>, userId: string): Promise<string> {
   const token = randomToken();
   const now = Date.now();
   await c.env.DB.batch([
@@ -31,13 +36,22 @@ export async function createSession(c: Context<AppEnv>, userId: string): Promise
     ),
     c.env.DB.prepare('UPDATE users SET last_login_at = ?2 WHERE id = ?1').bind(userId, now),
   ]);
-  setCookie(c, sessionCookieName(c), token, {
-    httpOnly: true,
-    secure: !isLocalEnv(c),
-    sameSite: 'Lax',
-    path: '/',
-    maxAge: SESSION_DAYS * 86_400,
-  });
+  if (c.get('client') !== 'native') {
+    setCookie(c, sessionCookieName(c), token, {
+      httpOnly: true,
+      secure: !isLocalEnv(c),
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: SESSION_DAYS * 86_400,
+    });
+  }
+  return token;
+}
+
+/** `Authorization: Bearer <token>`, or null. */
+function bearerToken(c: Context<AppEnv>): string | null {
+  const m = /^Bearer ([A-Za-z0-9_-]{16,100})$/.exec(c.req.header('authorization') ?? '');
+  return m?.[1] ?? null;
 }
 
 export async function destroySession(c: Context<AppEnv>): Promise<void> {
@@ -56,11 +70,17 @@ interface SessionRow {
   is_super_admin: number;
 }
 
-/** Resolves the session cookie (if any) into `user`. Never throws for anonymous requests. */
+/**
+ * Resolves the session (if any) into `user`. Never throws for anonymous requests.
+ * A Bearer token wins over the cookie; requests from the app never use the cookie at all.
+ */
 export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set('user', null);
   c.set('sessionId', null);
-  const token = getCookie(c, sessionCookieName(c));
+  if (!c.get('client')) c.set('client', 'web');
+  const bearer = bearerToken(c);
+  const fromCookie = !bearer && c.get('client') !== 'native';
+  const token = bearer ?? (fromCookie ? getCookie(c, sessionCookieName(c)) : undefined);
   if (token && token.length <= 100) {
     const row = await c.env.DB.prepare(
       `SELECT s.id AS session_id, s.expires_at, u.id, u.email, u.name, u.email_verified, u.is_super_admin
@@ -84,13 +104,14 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
         await c.env.DB.prepare('UPDATE sessions SET expires_at = ?2, updated_at = ?3 WHERE id = ?1')
           .bind(row.session_id, now + SESSION_DAYS * 86_400_000, now)
           .run();
-        setCookie(c, sessionCookieName(c), token, {
-          httpOnly: true,
-          secure: !isLocalEnv(c),
-          sameSite: 'Lax',
-          path: '/',
-          maxAge: SESSION_DAYS * 86_400,
-        });
+        if (fromCookie)
+          setCookie(c, sessionCookieName(c), token, {
+            httpOnly: true,
+            secure: !isLocalEnv(c),
+            sameSite: 'Lax',
+            path: '/',
+            maxAge: SESSION_DAYS * 86_400,
+          });
       }
     }
   }
@@ -146,7 +167,9 @@ export const csrfGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
     const origin = c.req.header('origin');
     const self = new URL(c.req.url).origin;
-    if (origin && origin !== self && origin !== c.env.PUBLIC_ORIGIN) throw new ApiError('FORBIDDEN');
+    // The app's own origins are allowed: their requests never carry the session cookie (see loadSession).
+    if (origin && origin !== self && origin !== c.env.PUBLIC_ORIGIN && c.get('client') !== 'native')
+      throw new ApiError('FORBIDDEN');
     const type = c.req.header('content-type') ?? '';
     const allowed = type.startsWith('application/json') || type.startsWith('image/') || method === 'DELETE';
     if (!allowed) throw new ApiError('FORBIDDEN');

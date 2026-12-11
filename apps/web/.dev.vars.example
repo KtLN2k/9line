@@ -19,3 +19,8 @@
 # APPLE_TEAM_ID=
 # APPLE_KEY_ID=
 # APPLE_PRIVATE_KEY=
+
+# iOS and Android apps (docs/APP-PLAN.md, docs/adr/0005-native-app-clients.md)
+# APPLE_BUNDLE_ID=il.co.nineline.app
+# ANDROID_PACKAGE_NAME=il.co.nineline.app
+# ANDROID_CERT_SHA256=AA:BB:...   (SHA-256 of the signing certificate; comma-separate several)

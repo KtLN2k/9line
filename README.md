@@ -48,6 +48,8 @@ Everything below is optional: without it the feature is hidden or marked "לא �
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Redirect URI `${PUBLIC_ORIGIN}/api/v1/auth/oauth/google/callback` |
 | …plus `TOKEN_ENCRYPTION_KEY` | Google Calendar sync. Redirect URI `${PUBLIC_ORIGIN}/api/v1/integrations/google/callback` |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Sign in with Apple. Return URL `${PUBLIC_ORIGIN}/api/v1/auth/oauth/apple/callback` |
+| `APPLE_BUNDLE_ID` (with the Apple secrets above) | Sign in with Apple from the iOS app, and iOS Universal Links |
+| `ANDROID_PACKAGE_NAME`, `ANDROID_CERT_SHA256` | Android App Links (`/.well-known/assetlinks.json`) |
 | Cron trigger (every 15 min) in `wrangler.jsonc` | Reminders, email retries and calendar sync retries (immediate sends happen right after each booking change) |
 | `UPDATE users SET is_super_admin = 1 WHERE email = '…'` | Access to `/admin` |
 

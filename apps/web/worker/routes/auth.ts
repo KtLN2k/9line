@@ -11,15 +11,19 @@ import { revokeGoogleToken } from '../lib/google-calendar';
 import { body, defer, isLocalEnv } from '../lib/http';
 import { processOutbox } from '../lib/notify';
 import {
+  appleNativeConfigured,
   callbackUrl,
   consumeState,
   exchangeCode,
+  exchangeNativeCode,
+  type OAuthIdentity,
   type OAuthProvider,
   providerConfigured,
+  revokeAppleToken,
   startAuthorization,
 } from '../lib/oauth';
 import { rateLimit } from '../lib/ratelimit';
-import { open } from '../lib/secretbox';
+import { encryptionConfigured, open, seal } from '../lib/secretbox';
 import { createSession, destroySession, requireUser } from '../lib/session';
 import type { AppEnv, SessionUser } from '../lib/types';
 
@@ -32,6 +36,11 @@ function origin(c: Context<AppEnv>): string {
   return c.env.APP_ENV === 'development' || (c.env.APP_ENV as string) === 'test'
     ? new URL(c.req.url).origin
     : c.env.PUBLIC_ORIGIN;
+}
+
+/** The app keeps its session token itself (no cookies); the web never sees one in a response body. */
+function sessionField(c: Context<AppEnv>, token: string): { sessionToken?: string } {
+  return c.get('client') === 'native' ? { sessionToken: token } : {};
 }
 
 /** Welcome email through the outbox: retried by the cron, sent once (dedupe key per user). */
@@ -119,6 +128,8 @@ auth.get('/providers', (c) =>
     emailDelivery: emailConfigured(c.env),
     google: providerConfigured(c.env, 'google'),
     apple: providerConfigured(c.env, 'apple'),
+    /** Sign in with Apple from the iOS app (needs APPLE_BUNDLE_ID too). Google in the app needs nothing extra. */
+    appleNative: appleNativeConfigured(c.env),
   }),
 );
 
@@ -147,7 +158,7 @@ auth.post('/register', async (c) => {
     welcomeStmt(c.env.DB, id, now),
   ]);
   defer(c, processOutbox(c.env, 5));
-  await createSession(c, id);
+  const token = await createSession(c, id);
   const verification = await issueToken(c, { id, email: input.email }, 'email_verify');
   const user: SessionUser = {
     id,
@@ -156,7 +167,7 @@ auth.post('/register', async (c) => {
     emailVerified: false,
     isSuperAdmin: false,
   };
-  return c.json({ ...(await meBody(c, user)), verification }, 201);
+  return c.json({ ...(await meBody(c, user)), verification, ...sessionField(c, token) }, 201);
 });
 
 auth.post('/login', async (c) => {
@@ -170,7 +181,7 @@ auth.post('/login', async (c) => {
     .first<{ id: string; password_hash: string | null }>();
   const ok = await verifyPassword(input.password, row?.password_hash ?? null);
   if (!row || !ok) throw new ApiError('UNAUTHENTICATED', he.auth.errors.invalidCredentials);
-  await createSession(c, row.id);
+  const token = await createSession(c, row.id);
   const user = await c.env.DB.prepare(
     'SELECT id, email, name, email_verified, is_super_admin FROM users WHERE id = ?1',
   )
@@ -183,15 +194,16 @@ auth.post('/login', async (c) => {
       is_super_admin: number;
     }>();
   if (!user) throw new ApiError('INTERNAL');
-  return c.json(
-    await meBody(c, {
+  return c.json({
+    ...(await meBody(c, {
       id: user.id,
       email: user.email,
       name: user.name,
       emailVerified: user.email_verified === 1,
       isSuperAdmin: user.is_super_admin === 1,
-    }),
-  );
+    })),
+    ...sessionField(c, token),
+  });
 });
 
 auth.post('/logout', async (c) => {
@@ -252,8 +264,8 @@ auth.post('/reset', async (c) => {
       targetId: row.user_id,
     }),
   ]);
-  await createSession(c, row.user_id);
-  return c.json({ ok: true });
+  const token = await createSession(c, row.user_id);
+  return c.json({ ok: true, ...sessionField(c, token) });
 });
 
 auth.post('/account/delete', async (c) => {
@@ -285,6 +297,18 @@ auth.post('/account/delete', async (c) => {
       if (token) grants.push(token);
     }
   }
+  // Sign in with Apple: Apple requires revoking the user's tokens when the account is deleted.
+  const appleTokens: { clientId: string; token: string }[] = [];
+  const apple = await c.env.DB.prepare(
+    `SELECT id, client_id, refresh_token_enc FROM auth_accounts
+      WHERE user_id = ?1 AND provider_id = 'apple' AND refresh_token_enc IS NOT NULL AND client_id IS NOT NULL`,
+  )
+    .bind(user.id)
+    .all<{ id: string; client_id: string; refresh_token_enc: string }>();
+  for (const a of apple.results) {
+    const token = await open(c.env, a.refresh_token_enc, `${a.id}:refresh`).catch(() => null);
+    if (token) appleTokens.push({ clientId: a.client_id, token });
+  }
   await c.env.DB.batch([
     ...results.map((r) => c.env.DB.prepare('DELETE FROM businesses WHERE id = ?1').bind(r.business_id)),
     auditStmt(c.env.DB, 'user.delete', {
@@ -296,6 +320,7 @@ auth.post('/account/delete', async (c) => {
   ]);
   await destroySession(c);
   for (const token of grants) defer(c, revokeGoogleToken(token));
+  for (const t of appleTokens) defer(c, revokeAppleToken(c.env, t.clientId, t.token));
   return c.json({ ok: true });
 });
 
@@ -321,26 +346,16 @@ auth.get('/oauth/:provider/start', async (c) => {
   return c.redirect(url, 302);
 });
 
-async function finishOAuth(
+/**
+ * Finds or creates the 9line user for a provider identity (shared by the web redirect flow and the app).
+ * Links to an existing account by email only when the provider vouches for the address.
+ */
+async function resolveOAuthUser(
   c: Context<AppEnv>,
   p: OAuthProvider,
-  code: string | undefined,
-  state: string | undefined,
+  identity: OAuthIdentity,
   appleName: string | null,
-) {
-  if (!code || !state) return c.redirect('/login?oauth=failed', 302);
-  const stored = await consumeState(c.env, p, state);
-  if (!stored) return c.redirect('/login?oauth=expired', 302);
-  const identity = await exchangeCode(
-    c.env,
-    p,
-    code,
-    callbackUrl(c.env, new URL(c.req.url).origin, p),
-    stored.verifier,
-    stored.nonce,
-  );
-  if (!identity) return c.redirect('/login?oauth=failed', 302);
-
+): Promise<{ userId: string } | { error: 'email_unverified' }> {
   const now = Date.now();
   const linked = await c.env.DB.prepare(
     `SELECT u.id FROM auth_accounts a JOIN users u ON u.id = a.user_id
@@ -356,7 +371,7 @@ async function finishOAuth(
       .bind(identity.email)
       .first<{ id: string; email_verified: number }>();
     // Link to an existing account only when the provider vouches for the address.
-    if (byEmail && !identity.emailVerified) return c.redirect('/login?oauth=email_unverified', 302);
+    if (byEmail && !identity.emailVerified) return { error: 'email_unverified' };
     const stmts: D1PreparedStatement[] = [];
     if (byEmail) {
       userId = byEmail.id;
@@ -398,7 +413,56 @@ async function finishOAuth(
     await c.env.DB.batch(stmts);
     if (!byEmail) defer(c, processOutbox(c.env, 5));
   }
-  await createSession(c, userId);
+  if (identity.refreshToken) await keepAppleRefreshToken(c, identity);
+  return { userId };
+}
+
+/**
+ * Keeps Apple's newest refresh token (encrypted, bound to its row) so account deletion can revoke it.
+ * Without TOKEN_ENCRYPTION_KEY nothing is stored, and deletion has nothing to revoke.
+ */
+async function keepAppleRefreshToken(c: Context<AppEnv>, identity: OAuthIdentity): Promise<void> {
+  if (!identity.refreshToken || !encryptionConfigured(c.env)) return;
+  const row = await c.env.DB.prepare(
+    `SELECT id FROM auth_accounts WHERE provider_id = 'apple' AND account_id = ?1`,
+  )
+    .bind(identity.subject)
+    .first<{ id: string }>();
+  if (!row) return;
+  await c.env.DB.prepare(
+    'UPDATE auth_accounts SET refresh_token_enc = ?2, client_id = ?3, updated_at = ?4 WHERE id = ?1',
+  )
+    .bind(
+      row.id,
+      await seal(c.env, identity.refreshToken, `${row.id}:refresh`),
+      identity.clientId,
+      Date.now(),
+    )
+    .run();
+}
+
+async function finishOAuth(
+  c: Context<AppEnv>,
+  p: OAuthProvider,
+  code: string | undefined,
+  state: string | undefined,
+  appleName: string | null,
+) {
+  if (!code || !state) return c.redirect('/login?oauth=failed', 302);
+  const stored = await consumeState(c.env, p, state);
+  if (!stored) return c.redirect('/login?oauth=expired', 302);
+  const identity = await exchangeCode(
+    c.env,
+    p,
+    code,
+    callbackUrl(c.env, new URL(c.req.url).origin, p),
+    stored.verifier,
+    stored.nonce,
+  );
+  if (!identity) return c.redirect('/login?oauth=failed', 302);
+  const result = await resolveOAuthUser(c, p, identity, appleName);
+  if ('error' in result) return c.redirect('/login?oauth=email_unverified', 302);
+  await createSession(c, result.userId);
   return c.redirect(stored.returnTo ?? '/app', 302);
 }
 
@@ -428,4 +492,94 @@ auth.post('/oauth/apple/callback', async (c) => {
     typeof form.state === 'string' ? form.state : undefined,
     name,
   );
+});
+
+// ───────────── Sign-in from the iOS / Android app ─────────────
+/**
+ * The app shows the system's own Google or Apple sign-in screen (Google blocks its web sign-in inside
+ * app web views) and sends us the one-time code it got back. We redeem it at the provider over TLS,
+ * exactly like the web flow, and answer with a session token for the app to keep. App requests only.
+ */
+auth.post('/native/:provider', async (c) => {
+  const parsed = Provider.safeParse(c.req.param('provider'));
+  if (!parsed.success) throw new ApiError('NOT_FOUND');
+  const p = parsed.data;
+  if (c.get('client') !== 'native') throw new ApiError('FORBIDDEN');
+  const configured = p === 'google' ? providerConfigured(c.env, 'google') : appleNativeConfigured(c.env);
+  if (!configured)
+    throw new ApiError('BUSINESS_RULE', he.auth.oauthErrors.not_configured, { provider: 'not_configured' });
+  await rateLimit(c, 'oauth-native', { limit: 30, windowSeconds: 900 });
+  const input = await body(
+    c,
+    z.object({
+      code: z.string().min(8).max(2048),
+      // Apple shares the name only on the first sign-in, and only with the app.
+      name: z.string().trim().max(120).optional(),
+    }),
+  );
+  const identity = await exchangeNativeCode(c.env, p, input.code, origin(c));
+  if (!identity) throw new ApiError('UNAUTHENTICATED', he.auth.oauthErrors.failed);
+  const result = await resolveOAuthUser(c, p, identity, input.name || null);
+  if ('error' in result)
+    throw new ApiError('CONFLICT', he.auth.oauthErrors.email_unverified, { email: 'unverified_at_provider' });
+  const token = await createSession(c, result.userId);
+  const user = await c.env.DB.prepare(
+    'SELECT id, email, name, email_verified, is_super_admin FROM users WHERE id = ?1',
+  )
+    .bind(result.userId)
+    .first<{
+      id: string;
+      email: string;
+      name: string | null;
+      email_verified: number;
+      is_super_admin: number;
+    }>();
+  if (!user) throw new ApiError('INTERNAL');
+  return c.json({
+    ...(await meBody(c, {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      emailVerified: user.email_verified === 1,
+      isSuperAdmin: user.is_super_admin === 1,
+    })),
+    ...sessionField(c, token),
+  });
+});
+
+// ───────────── Push notification devices (sending comes in stage 4) ─────────────
+const PushDevice = z.object({
+  platform: z.enum(['ios', 'android']),
+  token: z.string().trim().min(16).max(4096),
+});
+const MAX_DEVICES_PER_USER = 10;
+
+/** Registers this device for the signed-in user. A token seen on another account moves to this one. */
+auth.post('/push-devices', async (c) => {
+  const user = requireUser(c);
+  await rateLimit(c, 'push-device', { limit: 30, windowSeconds: 3600, key: user.id });
+  const input = await body(c, PushDevice);
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO push_devices (id, user_id, platform, token, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+       ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform, updated_at = excluded.updated_at`,
+    ).bind(newId(), user.id, input.platform, input.token, now),
+    // Keep only the newest few devices per person.
+    c.env.DB.prepare(
+      `DELETE FROM push_devices WHERE user_id = ?1 AND id NOT IN
+         (SELECT id FROM push_devices WHERE user_id = ?1 ORDER BY updated_at DESC LIMIT ?2)`,
+    ).bind(user.id, MAX_DEVICES_PER_USER),
+  ]);
+  return c.json({ ok: true });
+});
+
+/** Stops pushes to this device (sign-out in the app, or notifications turned off). */
+auth.post('/push-devices/remove', async (c) => {
+  const user = requireUser(c);
+  const input = await body(c, PushDevice.pick({ token: true }));
+  await c.env.DB.prepare('DELETE FROM push_devices WHERE user_id = ?1 AND token = ?2')
+    .bind(user.id, input.token)
+    .run();
+  return c.json({ ok: true });
 });

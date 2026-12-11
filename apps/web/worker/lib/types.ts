@@ -11,6 +11,11 @@ export interface OptionalConfig {
   APPLE_TEAM_ID?: string;
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
+  /** iOS app bundle id (e.g. il.co.nineline.app). Turns on Sign in with Apple from the iOS app and Universal Links. */
+  APPLE_BUNDLE_ID?: string;
+  /** Android application id and its signing certificate SHA-256 fingerprint(s), comma-separated. App Links. */
+  ANDROID_PACKAGE_NAME?: string;
+  ANDROID_CERT_SHA256?: string;
   /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts calendar OAuth tokens at rest. */
   TOKEN_ENCRYPTION_KEY?: string;
 }
@@ -34,6 +39,8 @@ export type AppEnv = {
     traceId: string;
     user: SessionUser | null;
     sessionId: string | null;
+    /** 'native' when the request comes from the iOS/Android app (Capacitor origin); see lib/native.ts. */
+    client: 'web' | 'native';
     membership: Membership;
   };
 };

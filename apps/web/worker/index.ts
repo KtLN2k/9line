@@ -7,6 +7,7 @@ import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './lib/security';
 import type { AppEnv } from './lib/types';
 import { api } from './routes/api';
 import { publicPages } from './routes/public-pages';
+import { wellKnown } from './routes/well-known';
 
 export const app = new Hono<AppEnv>();
 
@@ -39,6 +40,7 @@ app.onError((err, c) => {
 
 app.route('/api/v1', api);
 app.all('/api/*', (c) => errorResponse(c, 'NOT_FOUND'));
+app.route('/', wellKnown);
 app.route('/', publicPages);
 // Anything else routed to the Worker falls through to static assets / SPA.
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));

@@ -8,6 +8,11 @@ export function providerConfigured(env: AppEnv['Bindings'], p: OAuthProvider): b
   return Boolean(env.APPLE_CLIENT_ID && env.APPLE_TEAM_ID && env.APPLE_KEY_ID && env.APPLE_PRIVATE_KEY);
 }
 
+/** Sign in with Apple from the iOS app: the same Apple key, with the app's bundle id as client_id. */
+export function appleNativeConfigured(env: AppEnv['Bindings']): boolean {
+  return Boolean(env.APPLE_BUNDLE_ID) && providerConfigured(env, 'apple');
+}
+
 export function callbackUrl(env: AppEnv['Bindings'], origin: string, p: OAuthProvider): string {
   return `${env.APP_ENV === 'development' ? origin : env.PUBLIC_ORIGIN}/api/v1/auth/oauth/${p}/callback`;
 }
@@ -77,6 +82,10 @@ export interface OAuthIdentity {
   email: string;
   emailVerified: boolean;
   name: string | null;
+  /** The client_id the code was redeemed with (Apple: Services ID on the web, bundle id in the app). */
+  clientId: string;
+  /** Apple's refresh token, kept (encrypted) only so account deletion can revoke it as Apple requires. */
+  refreshToken: string | null;
 }
 
 function decodeJwtPayload(jwt: string): Record<string, unknown> {
@@ -93,7 +102,7 @@ function decodeJwtPayload(jwt: string): Record<string, unknown> {
  * Core §3.1.3.7 the ID token received directly from the token endpoint may be trusted without
  * signature validation; we still check issuer, audience, expiry and nonce.
  */
-export async function exchangeCode(
+export function exchangeCode(
   env: AppEnv['Bindings'],
   p: OAuthProvider,
   code: string,
@@ -101,23 +110,53 @@ export async function exchangeCode(
   verifier: string,
   nonce: string,
 ): Promise<OAuthIdentity | null> {
+  // PKCE is used with Google only (the Apple authorization request carries no code_challenge).
+  return redeemCode(env, p, code, { redirectUri, nonce, ...(p === 'google' ? { verifier } : {}) });
+}
+
+/**
+ * The same exchange for a code that the iOS/Android app got from the system sign-in screen.
+ * Google: the "server auth code", issued to our web client id, redeemed with the web redirect URI as
+ * Google documents for apps that also have a web version. Apple: issued to the app's bundle id, redeemed
+ * with a client secret for that id and no redirect URI. The code is single-use, bound to our client and
+ * redeemed only here with our secret, so no nonce is involved; if the ID token carries one anyway, it is
+ * ignored rather than trusted.
+ */
+export function exchangeNativeCode(
+  env: AppEnv['Bindings'],
+  p: OAuthProvider,
+  code: string,
+  webOrigin: string,
+): Promise<OAuthIdentity | null> {
+  return p === 'google'
+    ? redeemCode(env, p, code, { redirectUri: callbackUrl(env, webOrigin, 'google') })
+    : redeemCode(env, p, code, { clientId: env.APPLE_BUNDLE_ID ?? '' });
+}
+
+async function redeemCode(
+  env: AppEnv['Bindings'],
+  p: OAuthProvider,
+  code: string,
+  opts: { clientId?: string; redirectUri?: string; verifier?: string; nonce?: string },
+): Promise<OAuthIdentity | null> {
+  const clientId = opts.clientId ?? (p === 'google' ? env.GOOGLE_CLIENT_ID : env.APPLE_CLIENT_ID) ?? '';
+  if (!clientId) return null;
   const params: Record<string, string> =
     p === 'google'
       ? {
-          client_id: env.GOOGLE_CLIENT_ID ?? '',
+          client_id: clientId,
           client_secret: env.GOOGLE_CLIENT_SECRET ?? '',
           code,
-          code_verifier: verifier,
           grant_type: 'authorization_code',
-          redirect_uri: redirectUri,
         }
       : {
-          client_id: env.APPLE_CLIENT_ID ?? '',
-          client_secret: await appleClientSecret(env),
+          client_id: clientId,
+          client_secret: await appleClientSecret(env, clientId),
           code,
           grant_type: 'authorization_code',
-          redirect_uri: redirectUri,
         };
+  if (opts.redirectUri) params.redirect_uri = opts.redirectUri;
+  if (opts.verifier) params.code_verifier = opts.verifier;
   const res = await fetch(
     p === 'google' ? 'https://oauth2.googleapis.com/token' : 'https://appleid.apple.com/auth/token',
     {
@@ -127,26 +166,50 @@ export async function exchangeCode(
     },
   );
   if (!res.ok) return null;
-  const json = (await res.json()) as { id_token?: string };
+  const json = (await res.json()) as { id_token?: string; refresh_token?: string };
   if (!json.id_token) return null;
   const claims = decodeJwtPayload(json.id_token);
   const issuers =
     p === 'google' ? ['https://accounts.google.com', 'accounts.google.com'] : ['https://appleid.apple.com'];
-  const audience = p === 'google' ? env.GOOGLE_CLIENT_ID : env.APPLE_CLIENT_ID;
-  if (!issuers.includes(String(claims.iss)) || claims.aud !== audience) return null;
+  if (!issuers.includes(String(claims.iss)) || claims.aud !== clientId) return null;
   if (typeof claims.exp !== 'number' || claims.exp * 1000 < Date.now()) return null;
-  if (claims.nonce !== nonce) return null;
+  if (opts.nonce !== undefined && claims.nonce !== opts.nonce) return null;
   if (typeof claims.sub !== 'string' || typeof claims.email !== 'string') return null;
   return {
     subject: claims.sub,
     email: claims.email.toLowerCase(),
     emailVerified: claims.email_verified === true || claims.email_verified === 'true',
     name: typeof claims.name === 'string' ? claims.name : null,
+    clientId,
+    refreshToken: p === 'apple' && typeof json.refresh_token === 'string' ? json.refresh_token : null,
   };
 }
 
+/**
+ * Apple requires apps that offer Sign in with Apple to revoke the user's tokens when the account is
+ * deleted. Best effort: returns false on failure, and deletion never waits for it.
+ */
+export async function revokeAppleToken(
+  env: AppEnv['Bindings'],
+  clientId: string,
+  refreshToken: string,
+): Promise<boolean> {
+  if (!providerConfigured(env, 'apple')) return false;
+  const res = await fetch('https://appleid.apple.com/auth/revoke', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: await appleClientSecret(env, clientId),
+      token: refreshToken,
+      token_type_hint: 'refresh_token',
+    }),
+  }).catch(() => null);
+  return Boolean(res?.ok);
+}
+
 /** Apple requires an ES256 JWT signed with the team's private key as the client secret. */
-async function appleClientSecret(env: AppEnv['Bindings']): Promise<string> {
+async function appleClientSecret(env: AppEnv['Bindings'], clientId: string): Promise<string> {
   const pem = (env.APPLE_PRIVATE_KEY ?? '').replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
   const der = Uint8Array.from(atob(pem), (ch) => ch.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, [
@@ -160,7 +223,7 @@ async function appleClientSecret(env: AppEnv['Bindings']): Promise<string> {
     iat: now,
     exp: now + 300,
     aud: 'https://appleid.apple.com',
-    sub: env.APPLE_CLIENT_ID,
+    sub: clientId,
   });
   const sig = await crypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' },
