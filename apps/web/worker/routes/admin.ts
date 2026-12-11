@@ -1,4 +1,4 @@
-import { type ContactRequest, getZonedParts, startOfLocalDayUtc } from '@9line/shared';
+import { type ContactRequest, getZonedParts, startOfLocalDayUtc, TaxonomyKey } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import { manageLinksDerivable } from '../lib/manage-link';
 import { providerConfigured } from '../lib/oauth';
 import { encryptionConfigured } from '../lib/secretbox';
 import { adminRequired, requireUser } from '../lib/session';
+import { maskEmail, signupSignals } from '../lib/signup-signals';
 import type { AppEnv } from '../lib/types';
 
 /** 9line platform administration. Every route checks is_super_admin server-side. */
@@ -210,20 +211,25 @@ admin.post('/reports/:id', async (c) => {
 admin.get('/categories', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT key, label_he AS label, is_active AS isActive, sort_order AS sortOrder,
-            (SELECT COUNT(*) FROM businesses b WHERE b.category = categories.key) AS businesses
+            (SELECT COUNT(*) FROM businesses b WHERE COALESCE(b.category_key, b.category) = categories.key) AS businesses
        FROM categories ORDER BY sort_order`,
   ).all();
   return c.json({ categories: results });
 });
 
+const Label = z.string().trim().min(2).max(40);
+
 admin.patch('/categories/:key', async (c) => {
   const user = requireUser(c);
-  const input = await body(c, z.object({ label: z.string().trim().min(2).max(40), isActive: z.boolean() }));
+  const input = await body(
+    c,
+    z.object({ label: Label, isActive: z.boolean(), sortOrder: z.number().int().min(0).max(999).optional() }),
+  );
   const key = c.req.param('key');
   const r = await c.env.DB.batch([
     c.env.DB.prepare(
-      'UPDATE categories SET label_he = ?2, is_active = ?3, updated_at = ?4 WHERE key = ?1',
-    ).bind(key, input.label, input.isActive ? 1 : 0, Date.now()),
+      'UPDATE categories SET label_he = ?2, is_active = ?3, updated_at = ?4, sort_order = COALESCE(?5, sort_order) WHERE key = ?1',
+    ).bind(key, input.label, input.isActive ? 1 : 0, Date.now(), input.sortOrder ?? null),
     auditStmt(c.env.DB, 'admin.category_update', {
       actorUserId: user.id,
       targetType: 'category',
@@ -231,6 +237,306 @@ admin.patch('/categories/:key', async (c) => {
     }),
   ]);
   if (!r[0]?.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+/** A new category. Its key is generated; businesses in it are stored as 'other' with this key. */
+admin.post('/categories', async (c) => {
+  const user = requireUser(c);
+  const input = await body(c, z.object({ label: Label }));
+  const key = await createCategory(c.env.DB, input.label, user.id);
+  return c.json({ key }, 201);
+});
+
+async function createCategory(db: D1Database, label: string, actorUserId: string): Promise<string> {
+  const dup = await db.prepare('SELECT key FROM categories WHERE label_he = ?1').bind(label).first();
+  if (dup) throw new ApiError('CONFLICT', 'כבר יש קטגוריה בשם הזה.');
+  const key = `c_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO categories (key, label_he, is_active, sort_order, updated_at)
+         VALUES (?1, ?2, 1, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories), ?3)`,
+      )
+      .bind(key, label, Date.now()),
+    auditStmt(db, 'admin.category_create', {
+      actorUserId,
+      targetType: 'category',
+      targetId: key,
+      data: { label },
+    }),
+  ]);
+  return key;
+}
+
+// ───────────── Service types (fixed list per category, for search) ─────────────
+admin.get('/service-types', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT t.key, t.category_key AS categoryKey, t.label_he AS label, t.is_active AS isActive, t.sort_order AS sortOrder,
+            (SELECT COUNT(*) FROM services s WHERE s.service_type_key = t.key AND s.archived_at IS NULL) AS services
+       FROM service_types t JOIN categories c ON c.key = t.category_key
+      ORDER BY c.sort_order, t.sort_order, t.label_he`,
+  ).all();
+  return c.json({ serviceTypes: results });
+});
+
+admin.post('/service-types', async (c) => {
+  const user = requireUser(c);
+  const input = await body(c, z.object({ categoryKey: TaxonomyKey, label: Label }));
+  const key = await createServiceType(c.env.DB, input.categoryKey, input.label, user.id);
+  return c.json({ key }, 201);
+});
+
+async function createServiceType(
+  db: D1Database,
+  categoryKey: string,
+  label: string,
+  actorUserId: string,
+): Promise<string> {
+  const cat = await db.prepare('SELECT key FROM categories WHERE key = ?1').bind(categoryKey).first();
+  if (!cat) throw new ApiError('VALIDATION_FAILED', undefined, { categoryKey: 'invalid' });
+  const dup = await db
+    .prepare('SELECT key FROM service_types WHERE category_key = ?1 AND label_he = ?2')
+    .bind(categoryKey, label)
+    .first();
+  if (dup) throw new ApiError('CONFLICT', 'כבר יש סוג שירות בשם הזה בקטגוריה.');
+  const key = `t_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO service_types (key, category_key, label_he, is_active, sort_order, updated_at)
+         VALUES (?1, ?2, ?3, 1, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM service_types WHERE category_key = ?2), ?4)`,
+      )
+      .bind(key, categoryKey, label, Date.now()),
+    auditStmt(db, 'admin.service_type_create', {
+      actorUserId,
+      targetType: 'service_type',
+      targetId: key,
+      data: { categoryKey, label },
+    }),
+  ]);
+  return key;
+}
+
+admin.patch('/service-types/:key', async (c) => {
+  const user = requireUser(c);
+  const input = await body(
+    c,
+    z.object({ label: Label, isActive: z.boolean(), sortOrder: z.number().int().min(0).max(999).optional() }),
+  );
+  const key = c.req.param('key');
+  const r = await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE service_types SET label_he = ?2, is_active = ?3, updated_at = ?4, sort_order = COALESCE(?5, sort_order) WHERE key = ?1',
+    ).bind(key, input.label, input.isActive ? 1 : 0, Date.now(), input.sortOrder ?? null),
+    auditStmt(c.env.DB, 'admin.service_type_update', {
+      actorUserId: user.id,
+      targetType: 'service_type',
+      targetId: key,
+    }),
+  ]);
+  if (!r[0]?.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// ───────────── Suggestions for new categories and service types ─────────────
+admin.get('/suggestions', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT s.id, s.kind, s.category_key AS categoryKey, c.label_he AS categoryLabel, s.label, s.note, s.source,
+            s.status, s.created_at AS createdAt
+       FROM taxonomy_suggestions s LEFT JOIN categories c ON c.key = s.category_key
+      ORDER BY CASE s.status WHEN 'open' THEN 0 ELSE 1 END, s.created_at DESC LIMIT 200`,
+  ).all();
+  return c.json({ suggestions: results });
+});
+
+/** Accept (optionally creating the category or service type, under the label given) or dismiss. */
+admin.post('/suggestions/:id', async (c) => {
+  const user = requireUser(c);
+  const input = await body(
+    c,
+    z.object({
+      status: z.enum(['accepted', 'dismissed']),
+      create: z.boolean().default(false),
+      label: Label.optional(),
+    }),
+  );
+  const id = c.req.param('id');
+  const s = await c.env.DB.prepare(
+    `SELECT kind, category_key AS categoryKey, label FROM taxonomy_suggestions WHERE id = ?1 AND status = 'open'`,
+  )
+    .bind(id)
+    .first<{ kind: 'category' | 'service_type'; categoryKey: string | null; label: string }>();
+  if (!s) throw new ApiError('NOT_FOUND');
+  let created: string | null = null;
+  if (input.status === 'accepted' && input.create) {
+    const label = input.label ?? s.label;
+    created =
+      s.kind === 'category'
+        ? await createCategory(c.env.DB, label, user.id)
+        : await createServiceType(c.env.DB, s.categoryKey ?? '', label, user.id);
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE taxonomy_suggestions SET status = ?2, resolved_at = ?3, resolved_by = ?4 WHERE id = ?1`,
+    ).bind(id, input.status, Date.now(), user.id),
+    auditStmt(c.env.DB, `admin.suggestion_${input.status}`, {
+      actorUserId: user.id,
+      targetType: 'suggestion',
+      targetId: id,
+      data: { created },
+    }),
+  ]);
+  return c.json({ ok: true, created });
+});
+
+// ───────────── New signups, with hints for spotting bots and fake businesses ─────────────
+/**
+ * Newest accounts and their businesses. Shows only what is needed to judge a signup: a masked email,
+ * how they signed in, and the public business name. No names, phone numbers or customer data.
+ */
+admin.get('/signups', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT u.id, u.email, u.email_verified AS emailVerified, u.created_at AS createdAt, u.deleted_at AS blockedAt,
+            u.is_super_admin AS isSuperAdmin,
+            (SELECT group_concat(DISTINCT a.provider_id) FROM auth_accounts a WHERE a.user_id = u.id) AS providers,
+            (SELECT json_group_array(json_object('id', b.id, 'name', b.name, 'slug', b.slug, 'status', b.status,
+                      'services', (SELECT COUNT(*) FROM services s WHERE s.business_id = b.id AND s.archived_at IS NULL),
+                      'bookings', (SELECT COUNT(*) FROM bookings k WHERE k.business_id = b.id)))
+               FROM memberships m JOIN businesses b ON b.id = m.business_id
+              WHERE m.user_id = u.id AND m.role = 'business_owner') AS businesses
+       FROM users u ORDER BY u.created_at DESC LIMIT 200`,
+  ).all<{
+    id: string;
+    email: string;
+    emailVerified: number;
+    createdAt: number;
+    blockedAt: number | null;
+    isSuperAdmin: number;
+    providers: string | null;
+    businesses: string;
+  }>();
+  const now = Date.now();
+  const rows = results.map((r) => {
+    const businesses = JSON.parse(r.businesses || '[]') as {
+      id: string;
+      name: string;
+      slug: string;
+      status: string;
+      services: number;
+      bookings: number;
+    }[];
+    return {
+      ...r,
+      emailVerified: r.emailVerified === 1,
+      providers: r.providers ? r.providers.split(',') : [],
+      businesses,
+    };
+  });
+  return c.json({
+    signups: rows.slice(0, 100).map((r) => ({
+      id: r.id,
+      email: maskEmail(r.email),
+      emailVerified: r.emailVerified,
+      providers: r.providers,
+      createdAt: r.createdAt,
+      blocked: r.blockedAt !== null,
+      isAdmin: r.isSuperAdmin === 1,
+      businesses: r.businesses,
+      signals: signupSignals(r, rows, now),
+    })),
+  });
+});
+
+/**
+ * Block an account (bots, fake businesses): signs it out everywhere, stops sign-in, and suspends the
+ * businesses it alone owns. Reversible with unblock; the businesses then go back to draft by hand.
+ */
+admin.post('/users/:id/block', async (c) => {
+  const user = requireUser(c);
+  const { reason } = await body(c, z.object({ reason: z.string().trim().min(3).max(200) }));
+  const id = c.req.param('id');
+  if (id === user.id) throw new ApiError('BUSINESS_RULE', 'אי אפשר לחסום את החשבון שלך.');
+  const target = await c.env.DB.prepare(
+    'SELECT is_super_admin AS a FROM users WHERE id = ?1 AND deleted_at IS NULL',
+  )
+    .bind(id)
+    .first<{ a: number }>();
+  if (!target) throw new ApiError('NOT_FOUND');
+  if (target.a === 1) throw new ApiError('BUSINESS_RULE', 'אי אפשר לחסום מנהל מערכת.');
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE users SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1').bind(id, now),
+    c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id),
+    c.env.DB.prepare(
+      `UPDATE businesses SET status = 'suspended', booking_enabled = 0, suspended_reason = ?2, updated_at = ?3
+        WHERE status != 'closed' AND id IN (
+          SELECT m.business_id FROM memberships m WHERE m.user_id = ?1 AND m.role = 'business_owner'
+             AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.business_id = m.business_id
+                               AND o.role = 'business_owner' AND o.user_id != ?1))`,
+    ).bind(id, reason, now),
+    auditStmt(c.env.DB, 'admin.user_block', {
+      actorUserId: user.id,
+      targetType: 'user',
+      targetId: id,
+      data: { reason },
+    }),
+  ]);
+  return c.json({ ok: true });
+});
+
+admin.post('/users/:id/unblock', async (c) => {
+  const user = requireUser(c);
+  const id = c.req.param('id');
+  const r = await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE users SET deleted_at = NULL, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NOT NULL',
+    ).bind(id, Date.now()),
+    auditStmt(c.env.DB, 'admin.user_unblock', { actorUserId: user.id, targetType: 'user', targetId: id }),
+  ]);
+  if (!r[0]?.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// ───────────── Customer search switch ─────────────
+admin.get('/search', async (c) => {
+  const row = await c.env.DB.prepare(
+    `SELECT (SELECT enabled FROM feature_flags WHERE key = 'customer_search') AS enabled,
+            (SELECT COUNT(*) FROM businesses WHERE status = 'published' AND is_demo = 0 AND booking_enabled = 1 AND search_listed = 1) AS listed,
+            (SELECT COUNT(*) FROM businesses b JOIN business_profiles p ON p.business_id = b.id
+              WHERE b.status = 'published' AND b.is_demo = 0 AND b.booking_enabled = 1 AND b.search_listed = 1 AND p.area IS NOT NULL) AS withArea,
+            (SELECT COUNT(DISTINCT s.business_id) FROM services s JOIN businesses b ON b.id = s.business_id
+              WHERE b.status = 'published' AND b.is_demo = 0 AND s.service_type_key IS NOT NULL AND s.archived_at IS NULL) AS withServiceTypes`,
+  ).first<{ enabled: number | null; listed: number; withArea: number; withServiceTypes: number }>();
+  const { results: byArea } = await c.env.DB.prepare(
+    `SELECT p.area, COALESCE(b.category_key, b.category) AS categoryKey, COUNT(*) AS n
+       FROM businesses b JOIN business_profiles p ON p.business_id = b.id
+      WHERE b.status = 'published' AND b.is_demo = 0 AND b.booking_enabled = 1 AND b.search_listed = 1
+      GROUP BY p.area, categoryKey ORDER BY n DESC LIMIT 100`,
+  ).all();
+  return c.json({
+    enabled: row?.enabled === 1,
+    listed: row?.listed ?? 0,
+    withArea: row?.withArea ?? 0,
+    withServiceTypes: row?.withServiceTypes ?? 0,
+    byArea,
+  });
+});
+
+admin.post('/search', async (c) => {
+  const user = requireUser(c);
+  const { enabled } = await body(c, z.object({ enabled: z.boolean() }));
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE feature_flags SET enabled = ?1, updated_by = ?2, updated_at = ?3 WHERE key = 'customer_search'`,
+    ).bind(enabled ? 1 : 0, user.id, Date.now()),
+    auditStmt(c.env.DB, 'admin.customer_search', {
+      actorUserId: user.id,
+      targetType: 'feature_flag',
+      targetId: 'customer_search',
+      data: { enabled },
+    }),
+  ]);
   return c.json({ ok: true });
 });
 

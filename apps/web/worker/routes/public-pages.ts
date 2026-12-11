@@ -43,7 +43,7 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
 
   let head: string;
   if (business) {
-    const category = he.categories[business.category];
+    const category = business.categoryLabel ?? he.categories[business.category];
     const title = `${business.name} · ${he.meta.bookOnline}`;
     const description = (
       business.description ?? `${category}${business.city ? ` · ${business.city}` : ''}`

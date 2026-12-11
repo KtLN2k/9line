@@ -406,8 +406,7 @@ publicApi.get('/manage/:token/ics', async (c) => {
   });
 });
 
-// ───────────── Ads: house ads, then Google AdSense on the business page only ─────────────
-const Placement = z.enum(['business_after_services', 'booking_confirmation', 'landing_page']);
+const Placement = z.enum(['business_after_services', 'booking_confirmation', 'landing_page', 'search_results']);
 
 /**
  * Returns at most one approved house creative for a placement, chosen by business CATEGORY only.

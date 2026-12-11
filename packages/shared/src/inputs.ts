@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BusinessCategory, RESERVATION_TICK_MINUTES } from './contracts';
 import { normalizeIsraeliPhone } from './phone';
+import { AreaKey, TaxonomyKey } from './search';
 
 /** Request bodies. The Worker parses every body with these; the SPA reuses them for client-side checks. */
 
@@ -81,6 +82,12 @@ const socialHandle = (site: RegExp, handle: RegExp, message: string) =>
 export const BusinessDetailsInput = z.object({
   name: trimmed(80).min(2),
   category: BusinessCategory,
+  /** A category the platform admin added (then `category` is 'other'). Omit for the fixed ones. */
+  categoryKey: TaxonomyKey.nullish(),
+  /** Area of the country, for search. Omit to keep the current one. */
+  area: AreaKey.nullish(),
+  /** Show the business in search results. Omit to keep the current setting. */
+  searchListed: z.boolean().optional(),
   description: optionalText(600),
   address: optionalText(160),
   city: optionalText(60),
@@ -128,6 +135,8 @@ export const ServiceInput = z.object({
   combinable: z.boolean().default(false),
   /** A photo the business already uploaded (gallery or cover). Omit to keep, null to remove. */
   imageMediaId: z.string().max(64).nullable().optional(),
+  /** One of the fixed service types, for search. Omit to keep, null to clear. */
+  serviceTypeKey: TaxonomyKey.nullable().optional(),
 });
 export type ServiceInput = z.infer<typeof ServiceInput>;
 

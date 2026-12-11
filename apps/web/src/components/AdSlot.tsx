@@ -27,7 +27,7 @@ export function AdSlot({
   category = '',
   className = '',
 }: {
-  placement: 'business_after_services' | 'booking_confirmation' | 'landing_page';
+  placement: 'business_after_services' | 'booking_confirmation' | 'landing_page' | 'search_results';
   category?: string;
   className?: string;
 }) {

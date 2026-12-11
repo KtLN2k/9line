@@ -8,6 +8,7 @@ export * from './inputs';
 export * from './integrations';
 export * from './money';
 export * from './phone';
+export * from './search';
 export * from './slug';
 export * from './theme';
 export * from './time';

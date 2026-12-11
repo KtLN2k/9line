@@ -30,6 +30,7 @@ interface BusinessRow {
   cover_media_id: string | null;
   theme_json: string | null;
   status: string;
+  category_label: string | null;
 }
 
 /** Business id for a published slug (draft/suspended/closed ⇒ null). */
@@ -60,7 +61,8 @@ export async function getPublishedBusiness(
     .prepare(
       `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.is_demo, b.booking_enabled, b.cancel_window_minutes,
               p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email, p.instagram, p.facebook, p.tiktok, p.website,
-              p.cancellation_policy, p.logo_media_id, p.cover_media_id, p.theme_json
+              p.cancellation_policy, p.logo_media_id, p.cover_media_id, p.theme_json,
+              (SELECT label_he FROM categories c WHERE c.key = b.category_key AND b.category_key != b.category) AS category_label
          FROM businesses b
          LEFT JOIN business_profiles p ON p.business_id = b.id
         WHERE b.slug = ?1 AND (b.status = 'published' OR (?2 IS NOT NULL AND b.status = 'draft'
@@ -117,6 +119,8 @@ export async function getPublishedBusiness(
     slug: b.slug,
     name: b.name,
     category: b.category,
+    // Only for a category the admin added later; the fixed ones keep their app labels.
+    categoryLabel: b.category_label,
     description: b.description,
     timezone: b.timezone,
     address: b.address,
