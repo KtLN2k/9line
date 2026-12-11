@@ -3,6 +3,7 @@ import { he } from '@9line/shared/i18n';
 import { AppWindow, Infinity as InfinityIcon, Tag } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { AdSlot } from '../components/AdSlot';
 import { HeroVisual } from '../components/landing/HeroVisual';
 import { HowItWorks } from '../components/landing/HowItWorks';
 import { LiveDemo } from '../components/landing/LiveDemo';
@@ -120,6 +121,11 @@ export function Landing() {
             </div>
           </div>
         </section>
+
+        {/* Sponsored: renders nothing unless the admin switched the home-page ad spot on. */}
+        <Container>
+          <AdSlot placement="landing_page" className="mx-auto max-w-3xl" />
+        </Container>
 
         {/* 5 — FAQ + final CTA */}
         <section id="faq" aria-labelledby="faq-title" className="bg-white">

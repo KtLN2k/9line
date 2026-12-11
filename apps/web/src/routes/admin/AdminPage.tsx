@@ -635,6 +635,7 @@ function Ads() {
       api<{
         flags: { key: string; enabled: number }[];
         placements: { key: keyof typeof ta.placements; enabled: number }[];
+        adsenseConfigured: boolean;
       }>('/admin/ads', { signal }),
     [],
   );
@@ -649,6 +650,7 @@ function Ads() {
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   const house = data.flags.find((f) => f.key === 'ads_house')?.enabled === 1;
+  const external = data.flags.find((f) => f.key === 'ads_external_provider')?.enabled === 1;
   return (
     <div className="flex flex-col gap-6">
       <Section
@@ -667,8 +669,16 @@ function Ads() {
           ))}
         </div>
       </Section>
-      <Section title={ta.adsExternal}>
-        <p className="text-[14px] text-muted">{ta.adsExternalOff}</p>
+      <Section title={ta.adsExternal} description={ta.adsExternalHelp}>
+        {data.adsenseConfigured || external ? (
+          <Toggle
+            checked={external}
+            onChange={(x) => void post('/admin/ads/external', x)}
+            label={ta.adsExternal}
+          />
+        ) : (
+          <p className="text-[14px] text-muted">{ta.adsExternalOff}</p>
+        )}
       </Section>
     </div>
   );

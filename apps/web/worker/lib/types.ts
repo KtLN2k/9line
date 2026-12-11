@@ -24,6 +24,14 @@ export interface OptionalConfig {
   APNS_PRIVATE_KEY?: string;
   /** Phone notifications on Android: a Firebase service account's JSON key, used only to send. */
   FCM_SERVICE_ACCOUNT?: string;
+  /**
+   * Google AdSense on the website's public business pages only: the publisher id ("ca-pub-…") and the
+   * ad unit id of the business-page slot. Public ids, set as vars. Ads still need the admin switch.
+   */
+  ADSENSE_CLIENT?: string;
+  ADSENSE_SLOT_BUSINESS?: string;
+  /** Optional ad unit for the home page; the business-page unit is used when it is not set. */
+  ADSENSE_SLOT_LANDING?: string;
   /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts calendar and Apple OAuth tokens at rest. */
   TOKEN_ENCRYPTION_KEY?: string;
 }

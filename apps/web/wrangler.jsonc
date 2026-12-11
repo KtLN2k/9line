@@ -10,7 +10,7 @@
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/b/*", "/.well-known/*"]
+    "run_worker_first": ["/", "/api/*", "/b/*", "/.well-known/*", "/ads.txt"]
   },
   "vars": {
     "APP_ENV": "development",

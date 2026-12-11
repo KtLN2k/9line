@@ -2,6 +2,7 @@ import { type ContactRequest, getZonedParts, startOfLocalDayUtc } from '@9line/s
 import { he } from '@9line/shared/i18n';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { adsenseConfig } from '../lib/adsense';
 import { ANALYTICS_TZ, summarize } from '../lib/analytics';
 import { auditStmt } from '../lib/audit';
 import { emailConfigured } from '../lib/email';
@@ -240,7 +241,11 @@ admin.get('/ads', async (c) => {
     ),
     c.env.DB.prepare('SELECT key, is_enabled AS enabled FROM ad_placements ORDER BY key'),
   ]);
-  return c.json({ flags: flags?.results ?? [], placements: placements?.results ?? [] });
+  return c.json({
+    flags: flags?.results ?? [],
+    placements: placements?.results ?? [],
+    adsenseConfigured: adsenseConfig(c.env) !== null,
+  });
 });
 
 admin.post('/ads/placements/:key', async (c) => {
@@ -262,7 +267,7 @@ admin.post('/ads/placements/:key', async (c) => {
   return c.json({ ok: true });
 });
 
-/** Only the house-ads flag can be toggled here. External ad networks stay off until approved and integrated. */
+/** House ads: approved creatives sold directly. */
 admin.post('/ads/house', async (c) => {
   const user = requireUser(c);
   const { enabled } = await body(c, z.object({ enabled: z.boolean() }));
@@ -274,6 +279,29 @@ admin.post('/ads/house', async (c) => {
       actorUserId: user.id,
       targetType: 'feature_flag',
       targetId: 'ads_house',
+      data: { enabled },
+    }),
+  ]);
+  return c.json({ ok: true });
+});
+
+/**
+ * Google AdSense on the website's business pages. Can only be turned on once ADSENSE_CLIENT and
+ * ADSENSE_SLOT_BUSINESS are configured; turning it off always works (the kill switch).
+ */
+admin.post('/ads/external', async (c) => {
+  const user = requireUser(c);
+  const { enabled } = await body(c, z.object({ enabled: z.boolean() }));
+  if (enabled && !adsenseConfig(c.env))
+    throw new ApiError('VALIDATION_FAILED', 'צריך קודם להגדיר בשרת את מזהי AdSense.');
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE feature_flags SET enabled = ?1, updated_by = ?2, updated_at = ?3 WHERE key = 'ads_external_provider'`,
+    ).bind(enabled ? 1 : 0, user.id, Date.now()),
+    auditStmt(c.env.DB, 'admin.ads_external', {
+      actorUserId: user.id,
+      targetType: 'feature_flag',
+      targetId: 'ads_external_provider',
       data: { enabled },
     }),
   ]);

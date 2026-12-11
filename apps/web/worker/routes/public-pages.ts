@@ -1,8 +1,11 @@
 import { SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
+import { getCookie } from 'hono/cookie';
+import { adsPageCsp, adsTxt, externalAdsOn, newNonce } from '../lib/adsense';
 import { getPublishedBusiness } from '../lib/businesses';
 import { escapeHtml } from '../lib/security';
+import { sessionCookieName } from '../lib/session';
 import type { AppEnv } from '../lib/types';
 
 /**
@@ -10,6 +13,31 @@ import type { AppEnv } from '../lib/types';
  * Unknown / draft / suspended → same shell with 404 status + noindex. No personal data ever goes into metadata.
  */
 export const publicPages = new Hono<AppEnv>();
+
+function eligibleForAds(c: Context<AppEnv>): boolean {
+  return c.req.query('book') === undefined && !getCookie(c, sessionCookieName(c));
+}
+
+/** ads.txt for Google AdSense, only once the publisher id is configured. */
+publicPages.get('/ads.txt', (c) => {
+  const body = adsTxt(c.env);
+  if (!body) return c.text('Not found', 404, { 'Cache-Control': 'no-store' });
+  return c.text(body, 200, { 'Cache-Control': 'public, max-age=3600' });
+});
+
+/**
+ * The home page goes through the Worker only so that, when its ads are switched on, it can carry the
+ * same nonce-based policy as an ads business page. Otherwise it is the static page, unchanged.
+ */
+publicPages.get('/', async (c) => {
+  const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url));
+  const ads =
+    shell.ok && eligibleForAds(c) ? await externalAdsOn(c.env, 'landing_page').catch(() => null) : null;
+  // An asset response's headers are immutable, and the app adds its security headers on the way
+  // out, so pass on a copy rather than the response itself.
+  if (!ads) return new Response(shell.body, shell);
+  return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, newNonce());
+});
 
 publicPages.get('/b/:slug/*', (c) => renderBusinessShell(c.req.param('slug'), c));
 publicPages.get('/b/:slug', (c) => renderBusinessShell(c.req.param('slug'), c));
@@ -41,21 +69,45 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
       `<meta name="twitter:card" content="summary">`,
       business.isDemo ? '<meta name="robots" content="noindex, nofollow">' : '',
     ].join('');
-    return rewrite(shell, title, description, head, 200);
+    // Google ads only on a real business page, and only when every ads switch is on.
+    const isBusinessView = c.req.path.replace(/\/$/, '') === `/b/${slug}`;
+    const ads =
+      !business.isDemo && isBusinessView && eligibleForAds(c)
+        ? await externalAdsOn(c.env).catch(() => null)
+        : null;
+    if (!ads) return rewrite(shell, title, description, head, 200);
+    // Tells the page that this document may load the ad script (see src/lib/adsense.ts).
+    head += '<meta name="9line-ads" content="on">';
+    return rewrite(shell, title, description, head, 200, newNonce());
   }
 
   head = '<meta name="robots" content="noindex, nofollow">';
   return rewrite(shell, `${he.business.notFoundTitle} · 9line`, he.business.notFoundBody, head, 404);
 }
 
-function rewrite(shell: Response, title: string, description: string, headHtml: string, status: number) {
-  const out = new HTMLRewriter()
-    .on('title', { element: (el) => void el.setInnerContent(title) })
-    .on('meta[name="description"]', { element: (el) => void el.setAttribute('content', description) })
-    .on('head', { element: (el) => void el.append(headHtml, { html: true }) })
-    .transform(shell);
+function rewrite(
+  shell: Response,
+  title: string | null,
+  description: string | null,
+  headHtml: string,
+  status: number,
+  nonce?: string,
+) {
+  let rw = new HTMLRewriter().on('head', { element: (el) => void el.append(headHtml, { html: true }) });
+  if (title !== null) rw = rw.on('title', { element: (el) => void el.setInnerContent(title) });
+  if (description !== null)
+    rw = rw.on('meta[name="description"]', { element: (el) => void el.setAttribute('content', description) });
+  // With ads on, the page runs under a nonce-based policy: the app's own scripts carry the nonce,
+  // and 'strict-dynamic' lets them add the ad script.
+  if (nonce) {
+    const stamp = { element: (el: Element) => void el.setAttribute('nonce', nonce) };
+    rw = rw.on('script', stamp).on('link[rel="modulepreload"]', stamp);
+  }
+  const out = rw.transform(shell);
   const headers = new Headers(out.headers);
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Cache-Control', status === 200 ? 'public, max-age=30' : 'no-store');
+  // A per-response nonce must never be served from a shared cache.
+  headers.set('Cache-Control', status === 200 && !nonce ? 'public, max-age=30' : 'no-store');
+  if (nonce) headers.set('Content-Security-Policy', adsPageCsp(nonce));
   return new Response(out.body, { status, headers });
 }
