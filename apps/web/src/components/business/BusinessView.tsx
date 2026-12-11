@@ -862,7 +862,7 @@ function Price({ service: s, className = '' }: { service: PublicService; classNa
 
 function ServiceThumb({ service: s }: { service: PublicService }) {
   return (
-    <span className="size-14 shrink-0 overflow-hidden rounded-xl bg-paper @5xl:h-[72px] @5xl:w-24">
+    <span className="size-12 shrink-0 overflow-hidden rounded-xl bg-paper @min-[24rem]:size-14 @5xl:h-[72px] @5xl:w-24">
       {s.image ? (
         <img
           src={imageSrc(s.image)}
@@ -886,13 +886,10 @@ function ServiceThumb({ service: s }: { service: PublicService }) {
 function ServiceBody({ service: s }: { service: PublicService }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="flex items-baseline gap-3">
-        <span className="min-w-0 text-[17px] font-extrabold break-words @5xl:text-[20px]">{s.name}</span>
-        <span className="ms-auto shrink-0 text-[14px] text-muted @5xl:hidden">
-          {t.minutes(s.durationMinutes)}
-        </span>
+      <span className="min-w-0 text-[17px] font-extrabold [overflow-wrap:anywhere] @5xl:text-[20px]">
+        {s.name}
       </span>
-      <span className="hidden text-[15px] text-muted @5xl:block">{t.minutes(s.durationMinutes)}</span>
+      <span className="text-[14px] text-muted @5xl:text-[15px]">{t.minutes(s.durationMinutes)}</span>
       {s.description && (
         <span className="line-clamp-2 text-[13px] text-muted @5xl:text-[14px]">{s.description}</span>
       )}
@@ -952,7 +949,7 @@ function ServicesSection({
             <li key={s.id} className={row}>
               {showThumbs && <ServiceThumb service={s} />}
               <ServiceBody service={s} />
-              <span aria-hidden className="h-5 w-px bg-line @5xl:h-8" />
+              <span aria-hidden className="hidden h-8 w-px bg-line @min-[24rem]:block @5xl:h-8" />
               <Price service={s} className="text-[17px] font-black @5xl:text-[22px]" />
             </li>
           ))}
@@ -987,7 +984,7 @@ function ServicesSection({
             </span>
             {showThumbs && <ServiceThumb service={s} />}
             <ServiceBody service={s} />
-            <span aria-hidden className="h-5 w-px bg-line @5xl:h-8" />
+            <span aria-hidden className="hidden h-8 w-px bg-line @min-[24rem]:block @5xl:h-8" />
             <Price service={s} className="text-[17px] font-black @5xl:min-w-20 @5xl:text-[22px]" />
             {/* Desktop: a radio dot. */}
             <span

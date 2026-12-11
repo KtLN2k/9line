@@ -169,7 +169,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await page.getByRole('tab', { name: 'לוגו' }).click();
   await radio(/לוגו עגול/);
   await page.getByRole('tab', { name: 'תמונות' }).click();
-  await page.getByRole('button', { name: 'הוספת תמונה' }).setInputFiles('e2e/assets/studio.webp');
+  await page.getByRole('button', { name: 'הוספת תמונות' }).setInputFiles('e2e/assets/studio.webp');
   const crop = page.getByRole('dialog', { name: 'חיתוך תמונה לגלריה' });
   await crop.getByRole('button', { name: 'שמירת התמונה' }).click();
   await expect(crop).toBeHidden();
