@@ -24,11 +24,11 @@ interface AdsenseUnit {
  */
 export function AdSlot({
   placement,
-  category,
+  category = '',
   className = '',
 }: {
-  placement: 'business_after_services' | 'booking_confirmation';
-  category: string;
+  placement: 'business_after_services' | 'booking_confirmation' | 'landing_page';
+  category?: string;
   className?: string;
 }) {
   const [ad, setAd] = useState<Ad | null>(null);
@@ -41,11 +41,9 @@ export function AdSlot({
     ).then(
       (r) => {
         setAd(r.ad);
-        // Google ads only in the business-page slot, and only where the page allows them.
+        // Google ads only in the business-page and home-page slots, and only where the page allows them.
         setAdsense(
-          !r.ad && r.adsense && placement === 'business_after_services' && adsPageAllowed()
-            ? r.adsense
-            : null,
+          !r.ad && r.adsense && placement !== 'booking_confirmation' && adsPageAllowed() ? r.adsense : null,
         );
       },
       () => {

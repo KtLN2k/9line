@@ -30,6 +30,7 @@
 # APNS_PRIVATE_KEY=       (the .p8 file's full contents)
 # FCM_SERVICE_ACCOUNT=    (a Firebase service account's JSON key, on one line)
 
-# Google AdSense on the website's business pages (docs/SETUP-INTEGRATIONS.md#5b-google-adsense-ads-on-the-websites-business-pages)
+# Google AdSense on the website's business pages and home page (docs/SETUP-INTEGRATIONS.md, section 5b)
 # ADSENSE_CLIENT=ca-pub-0000000000000000
 # ADSENSE_SLOT_BUSINESS=0000000000
+# ADSENSE_SLOT_LANDING=0000000000   (optional, the home page's own unit)

@@ -30,6 +30,8 @@ export interface OptionalConfig {
    */
   ADSENSE_CLIENT?: string;
   ADSENSE_SLOT_BUSINESS?: string;
+  /** Optional ad unit for the home page; the business-page unit is used when it is not set. */
+  ADSENSE_SLOT_LANDING?: string;
   /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts calendar and Apple OAuth tokens at rest. */
   TOKEN_ENCRYPTION_KEY?: string;
 }

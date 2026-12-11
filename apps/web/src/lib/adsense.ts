@@ -1,15 +1,22 @@
+import { SAMPLE_SLUG } from '@9line/shared';
 import { isNativeApp } from './native';
 
 /**
- * Google AdSense, website business pages only.
+ * Google AdSense, on the website's business pages and home page only.
  *
- * The server opens the page's security policy for Google only on /b/:slug, and only when ads are on;
- * it then marks the document with <meta name="9line-ads" content="on">. Without that mark (any other
- * page, the app, an old cached shell) nothing here ever loads a Google script.
+ * The server opens the page's security policy for Google only on /b/:slug and /, and only when ads are
+ * on; it then marks the document with <meta name="9line-ads" content="on">. Without that mark (any
+ * other page, the app, an old cached shell) nothing here ever loads a Google script.
  */
+export function adsPath(pathname: string): boolean {
+  if (pathname === '/') return true;
+  // The sample business is a demo, never an ad page.
+  return pathname.startsWith('/b/') && !pathname.startsWith(`/b/${SAMPLE_SLUG}`);
+}
+
 export function adsPageAllowed(): boolean {
   if (typeof document === 'undefined' || isNativeApp()) return false;
-  if (!window.location.pathname.startsWith('/b/')) return false;
+  if (!adsPath(window.location.pathname)) return false;
   return document.querySelector('meta[name="9line-ads"][content="on"]') !== null;
 }
 
@@ -41,10 +48,10 @@ export function fillAdsenseSlot(): void {
 }
 
 /**
- * Leaving the business pages in a document that runs under the ads policy: load the next page fresh,
- * so management screens, sign-in and the booking manage link always get the strict policy and no
- * Google script.
+ * Leaving the ad pages in a document that runs under the ads policy: load the next page fresh, so
+ * management screens, sign-in, the sample page and the booking manage link always get the strict
+ * policy and no Google script.
  */
 export function needsFreshLoad(pathname: string): boolean {
-  return adsPolicyOpen() && !pathname.startsWith('/b/');
+  return adsPolicyOpen() && !adsPath(pathname);
 }

@@ -407,7 +407,7 @@ publicApi.get('/manage/:token/ics', async (c) => {
 });
 
 // ───────────── Ads: house ads, then Google AdSense on the business page only ─────────────
-const Placement = z.enum(['business_after_services', 'booking_confirmation']);
+const Placement = z.enum(['business_after_services', 'booking_confirmation', 'landing_page']);
 
 /**
  * Returns at most one approved house creative for a placement, chosen by business CATEGORY only.
@@ -415,7 +415,10 @@ const Placement = z.enum(['business_after_services', 'booking_confirmation']);
  */
 publicApi.get('/ads', async (c) => {
   const placement = Placement.safeParse(c.req.query('placement'));
-  const category = z.string().max(30).safeParse(c.req.query('category'));
+  const category = z
+    .string()
+    .max(30)
+    .safeParse(c.req.query('category') ?? '');
   if (!placement.success || !category.success) throw new ApiError('VALIDATION_FAILED');
   const now = Date.now();
   const gate = await c.env.DB.prepare(
@@ -425,12 +428,13 @@ publicApi.get('/ads', async (c) => {
     .bind(placement.data)
     .first<{ flag: number | null; placement: number | null }>();
   c.header('Cache-Control', 'public, max-age=60');
-  // Google ads fill the business-page slot when no house ad does. Never the booking confirmation,
-  // which is part of booking. The page itself only loads them when its policy allows (see public-pages).
+  // Google ads fill the business-page and home-page slots when no house ad does. Never the booking
+  // confirmation, which is part of booking. The page itself only loads them when its policy allows
+  // (see public-pages).
   const fallback = async () => {
-    if (placement.data !== 'business_after_services' || c.get('client') === 'native')
+    if (placement.data === 'booking_confirmation' || c.get('client') === 'native')
       return c.json({ ad: null });
-    const adsense = await externalAdsOn(c.env);
+    const adsense = await externalAdsOn(c.env, placement.data);
     return c.json(adsense ? { ad: null, adsense } : { ad: null });
   };
   if (!gate?.flag || !gate.placement) return fallback();

@@ -23,7 +23,14 @@ async function setAds(flag: 0 | 1, placement: 0 | 1 = 1) {
   ]);
 }
 
-afterEach(() => setAds(0, 0));
+async function setLanding(on: 0 | 1) {
+  await env.DB.prepare(`UPDATE ad_placements SET is_enabled = ?1 WHERE key = 'landing_page'`).bind(on).run();
+}
+
+afterEach(async () => {
+  await setAds(0, 0);
+  await setLanding(0);
+});
 
 describe('AdSense config', () => {
   it('accepts only well-formed publisher and slot ids', () => {
@@ -104,6 +111,61 @@ describe('business page with Google ads', () => {
       expect(res.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
       expect(await res.text()).not.toContain('9line-ads');
     }
+  });
+});
+
+describe('home page with Google ads', () => {
+  it('keeps the static page and the strict policy until its own spot is switched on', async () => {
+    await setAds(1); // business pages on, home page still off
+    for (const [flag, landing, cfg] of [
+      [1, 0, ADS],
+      [0, 1, ADS],
+      [1, 1, {}],
+    ] as const) {
+      await setAds(flag);
+      await setLanding(landing);
+      const res = await call('/', undefined, { ...cfg, ASSETS: builtAssets });
+      expect(res.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
+      const html = await res.text();
+      expect(html).not.toContain('9line-ads');
+      expect(html).not.toContain('nonce=');
+    }
+  });
+
+  it('opens the nonce-based policy on the home page and keeps its title', async () => {
+    await setAds(1, 0);
+    await setLanding(1);
+    const res = await call('/', undefined, { ...ADS, ASSETS: builtAssets });
+    const csp = res.headers.get('content-security-policy') ?? '';
+    const nonce = /'nonce-([A-Za-z0-9_-]+)'/.exec(csp)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const html = await res.text();
+    expect(html).toContain('<title>9line</title>');
+    expect(html).toContain('<meta name="9line-ads" content="on">');
+    expect(html).toContain(`src="/assets/index.js" nonce="${nonce}"`);
+    // Business pages follow their own switch, which is off here.
+    const { slug } = await setupBusiness('ads-landing-only');
+    const biz = await call(`/b/${slug}`, undefined, { ...ADS, ASSETS: builtAssets });
+    expect(biz.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
+  });
+
+  it('offers the home-page unit, its own slot when set', async () => {
+    await setAds(1, 0);
+    const web = new Client();
+    web.env = ADS;
+    const q = '/api/v1/public/ads?placement=landing_page';
+    expect(await (await web.get(q)).json()).toEqual({ ad: null });
+    await setLanding(1);
+    expect(await (await web.get(q)).json()).toEqual({
+      ad: null,
+      adsense: { client: 'ca-pub-1234567890123456', slot: '9876543210' },
+    });
+    web.env = { ...ADS, ADSENSE_SLOT_LANDING: '5555555555' };
+    expect(await (await web.get(q)).json()).toEqual({
+      ad: null,
+      adsense: { client: 'ca-pub-1234567890123456', slot: '5555555555' },
+    });
   });
 });
 

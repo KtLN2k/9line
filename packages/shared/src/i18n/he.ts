@@ -851,6 +851,7 @@ export const he = {
     placements: {
       business_after_services: 'עמוד עסק — אחרי השירותים',
       booking_confirmation: 'מסך אישור הזמנה',
+      landing_page: 'עמוד הבית של האתר — לפני השאלות הנפוצות',
     },
     forbidden: 'אין לך הרשאת ניהול.',
     statuses: { draft: 'טיוטה', published: 'פורסם', suspended: 'מושעה', closed: 'סגור' },

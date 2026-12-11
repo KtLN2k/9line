@@ -19,6 +19,17 @@ publicPages.get('/ads.txt', (c) => {
   return c.text(body, 200, { 'Cache-Control': 'public, max-age=3600' });
 });
 
+/**
+ * The home page goes through the Worker only so that, when its ads are switched on, it can carry the
+ * same nonce-based policy as an ads business page. Otherwise it is the static page, unchanged.
+ */
+publicPages.get('/', async (c) => {
+  const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url));
+  const ads = shell.ok ? await externalAdsOn(c.env, 'landing_page') : null;
+  if (!ads) return shell;
+  return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, newNonce());
+});
+
 publicPages.get('/b/:slug/*', (c) => renderBusinessShell(c.req.param('slug'), c));
 publicPages.get('/b/:slug', (c) => renderBusinessShell(c.req.param('slug'), c));
 
@@ -63,16 +74,16 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
 
 function rewrite(
   shell: Response,
-  title: string,
-  description: string,
+  title: string | null,
+  description: string | null,
   headHtml: string,
   status: number,
   nonce?: string,
 ) {
-  let rw = new HTMLRewriter()
-    .on('title', { element: (el) => void el.setInnerContent(title) })
-    .on('meta[name="description"]', { element: (el) => void el.setAttribute('content', description) })
-    .on('head', { element: (el) => void el.append(headHtml, { html: true }) });
+  let rw = new HTMLRewriter().on('head', { element: (el) => void el.append(headHtml, { html: true }) });
+  if (title !== null) rw = rw.on('title', { element: (el) => void el.setInnerContent(title) });
+  if (description !== null)
+    rw = rw.on('meta[name="description"]', { element: (el) => void el.setAttribute('content', description) });
   // With ads on, the page runs under a nonce-based policy: the app's own scripts carry the nonce,
   // and 'strict-dynamic' lets them add the ad script.
   if (nonce) {
