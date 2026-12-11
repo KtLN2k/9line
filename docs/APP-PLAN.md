@@ -24,7 +24,7 @@
 1. **עוגיית ההתחברות לא תעבור מתוך האפליקציה.** הסשן הוא עוגייה `__Host-nl_session` עם `SameSite=Lax`, ו־`csrfGuard` דוחה כל בקשה ש־Origin שלה אינו `PUBLIC_ORIGIN`. באפליקציה ארוזה ה־Origin הוא `capacitor://localhost` (iOS) או `https://localhost` (Android), וב־iOS ה־WebView חוסם עוגיות של צד שלישי. לכן צריך לאפליקציה סשן עם טוקן (Bearer) שנשמר ב־Keychain וב־Keystore.
 2. **Google חוסמת התחברות בתוך WebView.** הכפתור הנוכחי מפנה לדף של גוגל בתוך אותו חלון, וגוגל מחזירה שם שגיאה `disallowed_useragent`. באפליקציה צריך את מסך ההתחברות המקורי של המערכת.
 3. **מחיקת חשבון לא מבטלת את ההרשאה של Apple.** אפל דורשת שמחיקת חשבון שנפתח עם Sign in with Apple תבטל גם את הטוקן אצלה (`/auth/revoke`). היום המחיקה מבטלת רק את הרשאת יומן גוגל.
-4. **אין דומיין ייצור.** ב־`wrangler.jsonc` הסביבה `production` עדיין `REPLACE-production-domain`. אפליקציה בחנות חייבת כתובת API קבועה, ולינקים עמוקים (Universal Links ו־App Links) נקשרים לדומיין.
+4. **הדומיין עוד לא מחובר.** בן רכש את `9line.co.il` ב־11 בדצמבר 2026, אבל ב־`wrangler.jsonc` הסביבה `production` עדיין `REPLACE-production-domain`. אפליקציה בחנות חייבת כתובת API קבועה, ולינקים עמוקים (Universal Links ו־App Links) נקשרים לדומיין. הכתובות והצעדים בסעיף "הדומיין 9line.co.il" למטה.
 5. **אין פוש.** היום יש רק מייל. התראה על תור חדש היא גם הסיבה המרכזית שבעל עסק ירצה אפליקציה, וגם מה שעוזר לעבור את סעיף 4.2 של אפל.
 6. **ה־service worker לא צריך לרוץ בתוך האפליקציה.** `pwa.ts` רושם אותו ב־build של ייצור. באפליקציה הקבצים כבר ארוזים, אז צריך לדלג עליו שם.
 
@@ -41,6 +41,43 @@
 
 גרסאות שבדקתי ב־npm ב־11.12.2026: `@capacitor/cli` 9.1.1, `@capacitor/push-notifications` 9.0.2, `@capacitor/app` 9.0.2, `@capacitor/browser` 9.0.2, `@capacitor/preferences` 9.0.2, `@capgo/capacitor-social-login` 9.0.2, `@capacitor-community/admob` 9.0.0. לבדוק שוב ביום הבנייה.
 
+## הדומיין 9line.co.il
+
+הוחלט: הכול רץ על הכתובת הראשית `https://9line.co.il` (האתר, ה־API ועמודי העסקים), ו־`www.9line.co.il` מפנה אליה. Worker אחד, כמו היום, ולכן אין צורך בתת־דומיין נפרד ל־API.
+
+### הכתובות שהתוכנית משתמשת בהן
+
+| מה | כתובת |
+|---|---|
+| `PUBLIC_ORIGIN` בסביבת `production` | `https://9line.co.il` |
+| כתובת ה־API שהאפליקציה ארוזה איתה | `https://9line.co.il/api/v1` |
+| עמוד עסק ציבורי | `https://9line.co.il/b/{slug}` |
+| Google sign-in, Redirect URI | `https://9line.co.il/api/v1/auth/oauth/google/callback` |
+| Google Calendar, Redirect URI | `https://9line.co.il/api/v1/integrations/google/callback` |
+| Sign in with Apple, Return URL | `https://9line.co.il/api/v1/auth/oauth/apple/callback` |
+| Sign in with Apple, Domain | `9line.co.il` |
+| מדיניות פרטיות (לשתי החנויות ולמסך ההסכמה של גוגל) | `https://9line.co.il/privacy` |
+| תנאי שימוש | `https://9line.co.il/terms` |
+| Universal Links (iOS) | `https://9line.co.il/.well-known/apple-app-site-association` |
+| App Links (Android) | `https://9line.co.il/.well-known/assetlinks.json` |
+| AdSense | `https://9line.co.il/ads.txt` |
+| שולח המיילים (Resend) | תת־דומיין `mail.9line.co.il`, למשל `9line <no-reply@mail.9line.co.il>` |
+
+הנתיבים `/privacy` ו־`/terms` כבר קיימים ב־`apps/web/src/main.tsx`.
+
+### מה בן עושה כשהדומיין פעיל
+
+1. **אישור הרישום:** בדומיין `.co.il` הרשם שולח מייל אישור שצריך ללחוץ עליו מיד, אחרת הדומיין לא נרשם. איגוד האינטרנט הישראלי בודק לפעמים רישומים באקראי ומבקש תעודה מזהה תוך 21 יום, אחרת הדומיין נמחק, אז כדאי לשים לב למיילים מהרשם.
+2. **Cloudflare:** להוסיף את `9line.co.il` כאתר (Add a site, התוכנית החינמית מספיקה), ולקבל ממנו שני nameservers.
+3. **אצל הרשם:** להחליף את ה־nameservers לשני השרתים של Cloudflare. Cloudflare לא רושם דומיינים של `.co.il`, אז הדומיין נשאר אצל הרשם ורק ה־DNS עובר. ההחלפה יכולה לקחת עד יום, ו־Cloudflare שולח מייל כשהאתר פעיל.
+4. **חיבור ל־Worker:** ב־Workers, בסביבת `production`, להוסיף Custom Domain ל־`9line.co.il` ול־`www.9line.co.il`. Cloudflare יוצר את רשומות ה־DNS והתעודה לבד. אחר כך כלל הפניה מ־`www` לכתובת הראשית.
+5. **SSL:** ב־SSL/TLS לבחור Full (strict) ולהפעיל Always Use HTTPS.
+6. **מיילים:** ב־Resend להוסיף את `mail.9line.co.il` ולהעתיק ל־Cloudflare את רשומות ה־SPF, DKIM ו־MX שהוא נותן, ורשומת DMARC (`docs/SETUP-INTEGRATIONS.md` מפרט). ברשומות האלה ה־proxy של Cloudflare (הענן הכתום) צריך להיות כבוי, כלומר DNS only.
+7. **Google Cloud:** להוסיף את `9line.co.il` ל־Authorized domains במסך ההסכמה, ואת שתי כתובות ה־Redirect מהטבלה ל־OAuth client של הווב. גוגל עשויה לבקש אימות בעלות על הדומיין ב־Search Console, דרך רשומת TXT ב־Cloudflare.
+8. **Apple:** ב־Services ID של Sign in with Apple להגדיר את הדומיין ואת ה־Return URL מהטבלה.
+9. **אחרי כל אלה** אני מעדכן ב־PR נפרד את `PUBLIC_ORIGIN` ואת ה־D1 של `production` ב־`wrangler.jsonc`. זה שינוי קוד שלא נוגע בבטא (`preview`), והפריסה לייצור נשארת באישור שלך.
+
+
 ## השלבים
 
 כל שלב הוא PR נפרד מענף משלו, עם בדיקות ירוקות ב־CI, ושום מיזוג או פריסה בלי אישור של בן (כמו ב־`ROADMAP.md`).
@@ -49,7 +86,7 @@
 
 - **Apple Developer Program:** 99 דולר לשנה. כחשבון פרטי, השם שלך יופיע כמוכר בחנות. חשבון חברה דורש D-U-N-S.
 - **Google Play Console:** 25 דולר חד פעמי, ואימות זהות.
-- **דומיין ייצור** וסביבת `production` ב־Cloudflare (D1 משלה, secrets משלה).
+- **דומיין:** `9line.co.il` נרכש. לחבר אותו ל־Cloudflare לפי הסעיף "הדומיין 9line.co.il", ולהקים סביבת `production` (D1 משלה, secrets משלה).
 - **Firebase** (חינם) להתראות פוש באנדרואיד, ו־**APNs key** מחשבון אפל.
 - **מק:** כדי לבנות לאייפון צריך Xcode. אם אין מק, אפשר לבנות בענן: GitHub Actions עם macOS runner (ב־repo פרטי הדקות שלו יקרות יותר) או שירות כמו Codemagic.
 - מפתחות חתימה: Upload key לאנדרואיד ותעודות לאפל. נשמרים אצלך וב־secrets של ה־CI, אף פעם לא ב־Git.
@@ -70,7 +107,7 @@
 
 מה משתנה:
 - תיקייה חדשה `apps/mobile` עם `capacitor.config.ts`, שלוקחת את ה־build של `apps/web` (`dist`) ויוצרת פרויקטים `ios/` ו־`android/`.
-- `api.ts` מקבל כתובת בסיס מהגדרת build: באפליקציה זה דומיין הייצור, בווב נשאר נתיב יחסי.
+- `api.ts` מקבל כתובת בסיס מהגדרת build: באפליקציה זה `https://9line.co.il`, בווב נשאר נתיב יחסי.
 - דילוג על ה־service worker ועל כפתור "התקן אפליקציה" כשרצים בתוך Capacitor.
 - אייקונים ומסך פתיחה מהמותג הקיים (`assets/brand`), status bar בצבע `#0b202b`, safe areas (כבר קיימים ב־CSS).
 - כפתור "חזור" באנדרואיד, לינקים חיצוניים (וואטסאפ, אינסטגרם, ניווט) נפתחים בדפדפן של המערכת, שיתוף עמוד העסק דרך תפריט השיתוף של הטלפון.
@@ -145,7 +182,7 @@
 ## החלטות שמחכות לבן
 
 1. **פרסומות באפליקציה:** רק AdSense בעמוד העסק בווב (ההמלצה), או גם באנר AdMob בתוך אפליקציית בעל העסק (שובר את הכלל הקיים ב־`PRODUCT.md`).
-2. **דומיין ייצור:** איזה דומיין. האפליקציה לא יכולה לצאת בלעדיו.
+2. ~~**דומיין ייצור**~~: הוחלט ב־11 בדצמבר 2026, `9line.co.il`.
 3. **מק:** יש לך מק לבניית האייפון, או שבונים בענן.
 4. **חשבונות מפתח:** פרטי (השם שלך מופיע בחנות) או חברה (צריך D-U-N-S).
 5. **צד הלקוח באפליקציה:** בשלב הראשון האפליקציה היא לבעלי עסקים בלבד, והלקוחות ממשיכים להזמין מהלינק. אפליקציה ללקוחות (חיפוש עסקים, "התורים שלי") היא שלב נפרד ומאוחר יותר.
