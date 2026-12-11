@@ -54,8 +54,9 @@ test('business page: the save-to-phone card comes once, after a while, and stays
   isMobile,
 }) => {
   test.skip(!isMobile, 'phones only');
+  // Init scripts run before <html> exists, so the opt-in is a window flag.
   await page.addInitScript(() => {
-    document.documentElement.dataset.testSavePrompt = '';
+    (window as { __testSavePrompt?: boolean }).__testSavePrompt = true;
   });
   await page.clock.install();
   await page.goto(`/b/${SAMPLE_SLUG}`);

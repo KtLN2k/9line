@@ -115,7 +115,7 @@ export function SavePrompt({
     if (show || paused) return;
     if (isNativeApp() || isStandalone() || wasSeen(slug)) return;
     // Automated browsers (the end-to-end tests) see it only when a test asks for it.
-    if (navigator.webdriver && document.documentElement.dataset.testSavePrompt === undefined) return;
+    if (navigator.webdriver && !(window as { __testSavePrompt?: boolean }).__testSavePrompt) return;
     if (!window.matchMedia('(max-width: 767.98px)').matches) return;
     const id = setTimeout(() => setShow(true), DELAY_MS);
     return () => clearTimeout(id);
