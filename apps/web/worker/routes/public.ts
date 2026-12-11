@@ -12,6 +12,7 @@ import {
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { externalAdsOn } from '../lib/adsense';
 import { countStmt, deviceOf } from '../lib/analytics';
 import {
   BOOKING_ROW_COLUMNS,
@@ -405,7 +406,7 @@ publicApi.get('/manage/:token/ics', async (c) => {
   });
 });
 
-// ───────────── Ads (house ads only; external networks are not wired) ─────────────
+// ───────────── Ads: house ads, then Google AdSense on the business page only ─────────────
 const Placement = z.enum(['business_after_services', 'booking_confirmation']);
 
 /**
@@ -424,7 +425,15 @@ publicApi.get('/ads', async (c) => {
     .bind(placement.data)
     .first<{ flag: number | null; placement: number | null }>();
   c.header('Cache-Control', 'public, max-age=60');
-  if (!gate?.flag || !gate.placement) return c.json({ ad: null });
+  // Google ads fill the business-page slot when no house ad does. Never the booking confirmation,
+  // which is part of booking. The page itself only loads them when its policy allows (see public-pages).
+  const fallback = async () => {
+    if (placement.data !== 'business_after_services' || c.get('client') === 'native')
+      return c.json({ ad: null });
+    const adsense = await externalAdsOn(c.env);
+    return c.json(adsense ? { ad: null, adsense } : { ad: null });
+  };
+  if (!gate?.flag || !gate.placement) return fallback();
   const { results } = await c.env.DB.prepare(
     `SELECT cr.id, cr.headline, cr.body, cr.target_url AS url, ca.advertiser_name AS advertiser, ca.weight, ca.categories_json
        FROM creatives cr JOIN campaigns ca ON ca.id = cr.campaign_id
@@ -449,7 +458,7 @@ publicApi.get('/ads', async (c) => {
       return false;
     }
   });
-  if (eligible.length === 0) return c.json({ ad: null });
+  if (eligible.length === 0) return fallback();
   const total = eligible.reduce((s, r) => s + r.weight, 0);
   let pick = Math.random() * total;
   const chosen =

@@ -1,6 +1,7 @@
 import { he } from '@9line/shared/i18n';
 import { ExternalLink } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { adsPageAllowed, fillAdsenseSlot, loadAdsense } from '../lib/adsense';
 import { api } from '../lib/api';
 
 interface Ad {
@@ -11,8 +12,13 @@ interface Ad {
   advertiser: string;
 }
 
+interface AdsenseUnit {
+  client: string;
+  slot: string;
+}
+
 /**
- * House-ad slot. Renders nothing unless the `ads_house` flag AND the placement are enabled server-side
+ * Ad slot. Renders nothing unless the `ads_house` flag AND the placement are enabled server-side
  * and an approved creative exists. Only the placement key and the business category are sent — never
  * anything about the visitor or their booking. Clearly labelled, never a popup, generous hit-area spacing.
  */
@@ -26,16 +32,30 @@ export function AdSlot({
   className?: string;
 }) {
   const [ad, setAd] = useState<Ad | null>(null);
+  const [adsense, setAdsense] = useState<AdsenseUnit | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
-    api<{ ad: Ad | null }>(`/public/ads?placement=${placement}&category=${encodeURIComponent(category)}`, {
-      signal: ctrl.signal,
-    }).then(
-      (r) => setAd(r.ad),
-      () => setAd(null),
+    api<{ ad: Ad | null; adsense?: AdsenseUnit }>(
+      `/public/ads?placement=${placement}&category=${encodeURIComponent(category)}`,
+      { signal: ctrl.signal },
+    ).then(
+      (r) => {
+        setAd(r.ad);
+        // Google ads only in the business-page slot, and only where the page allows them.
+        setAdsense(
+          !r.ad && r.adsense && placement === 'business_after_services' && adsPageAllowed()
+            ? r.adsense
+            : null,
+        );
+      },
+      () => {
+        setAd(null);
+        setAdsense(null);
+      },
     );
     return () => ctrl.abort();
   }, [placement, category]);
+  if (adsense) return <GoogleAd unit={adsense} className={className} />;
   if (!ad || !/^https:\/\//.test(ad.url)) return null;
   return (
     <aside
@@ -57,6 +77,36 @@ export function AdSlot({
         <ExternalLink className="size-4" aria-hidden />
         <span className="sr-only">(נפתח בחלון חדש)</span>
       </a>
+    </aside>
+  );
+}
+
+/**
+ * One AdSense unit, labelled like the house ads. Sits in the page's content column, never in the
+ * booking panel or next to the booking bar, and is never a popup.
+ */
+function GoogleAd({ unit, className }: { unit: AdsenseUnit; className: string }) {
+  const filled = useRef(false);
+  useEffect(() => {
+    if (filled.current || !loadAdsense(unit.client)) return;
+    filled.current = true;
+    try {
+      fillAdsenseSlot();
+    } catch {
+      // An ad that fails to load leaves an empty, labelled box; the page keeps working.
+    }
+  }, [unit.client]);
+  return (
+    <aside aria-label={he.ads.sponsored} className={`my-4 ${className}`}>
+      <p className="mb-2 text-[12px] font-bold tracking-wide text-muted">{he.ads.sponsored}</p>
+      <ins
+        className="adsbygoogle"
+        style={{ display: 'block' }}
+        data-ad-client={unit.client}
+        data-ad-slot={unit.slot}
+        data-ad-format="auto"
+        data-full-width-responsive="true"
+      />
     </aside>
   );
 }

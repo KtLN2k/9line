@@ -227,6 +227,44 @@ Needed only once the apps exist (docs/APP-PLAN.md). Server side is ready since s
   [apps/mobile/README.md](../apps/mobile/README.md#phone-notifications). No migration; it uses the
   `push_devices` table from `0008`.
 
+## 5b. Google AdSense (ads on the website's business pages)
+
+Google ads appear **only** on the public business pages of the website (`/b/{slug}`), in the "ממומן"
+slot after the services list, and only when no house ad fills it. Never on management screens,
+sign-in, the booking flow or its confirmation, the booking manage link, the demo pages, or inside the
+iOS/Android app. Everything stays off until all three switches below are on, so merging changes
+nothing on the live site.
+
+What you do in AdSense (adsense.google.com), once the site is on its real domain:
+
+1. **Add the site** (`9line.co.il`) and paste the verification snippet nowhere: choose the
+   **ads.txt** verification. The Worker serves `/ads.txt` by itself once `ADSENSE_CLIENT` is set.
+2. Wait for the site to be **approved** (Google reviews the site; it can take days to weeks).
+3. **Ads → By ad unit → Display ads**: create one responsive unit (e.g. "Business page"). Copy its
+   slot id, the number in `data-ad-slot`.
+4. **Ads → By site → Auto ads: keep OFF.** Auto ads would place ads anywhere on the page, including
+   over the booking bar. 9line places its one unit itself.
+5. **Privacy & messaging → European regulations**: create and publish a consent message with
+   Google's certified CMP. Required for visitors from the EEA, the UK and Switzerland.
+6. Optional: **Blocking controls** to block categories you don't want next to a barber's page.
+
+Then in Cloudflare (dashboard → Worker → Settings → Variables and Secrets, per environment):
+
+| Variable | Value |
+|---|---|
+| `ADSENSE_CLIENT` | your publisher id, `ca-pub-` and 16 digits |
+| `ADSENSE_SLOT_BUSINESS` | the ad unit's slot id from step 3 |
+
+These are public ids, not secrets; either a variable or a secret works. Finally, in the 9line
+admin → Ads: turn on **"פרסומות Google (AdSense)"** and the placement **"עמוד עסק — אחרי השירותים"**.
+Turning the first switch off is the kill switch: the next page load has no Google script.
+
+How it is kept to those pages: the business page is served with its own security policy
+(nonce-based, as Google requires) only while all three switches are on; every other page keeps the
+strict policy. If a visitor moves from a business page to any other page, that page loads fresh, so
+the ad script never runs there. The privacy policy (`/privacy`, "עוגיות") describes Google's ad
+cookies; have it reviewed before you switch ads on.
+
 ## 6. Cloudflare (summary)
 
 | Item | Where | Status |

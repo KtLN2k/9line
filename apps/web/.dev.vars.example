@@ -29,3 +29,7 @@
 # APNS_KEY_ID=            (Apple key with Apple Push Notifications service; also needs APPLE_TEAM_ID and APPLE_BUNDLE_ID)
 # APNS_PRIVATE_KEY=       (the .p8 file's full contents)
 # FCM_SERVICE_ACCOUNT=    (a Firebase service account's JSON key, on one line)
+
+# Google AdSense on the website's business pages (docs/SETUP-INTEGRATIONS.md#5b-google-adsense-ads-on-the-websites-business-pages)
+# ADSENSE_CLIENT=ca-pub-0000000000000000
+# ADSENSE_SLOT_BUSINESS=0000000000

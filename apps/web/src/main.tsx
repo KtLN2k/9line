@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
 import { OfflineBanner } from './components/OfflineBanner';
+import { needsFreshLoad } from './lib/adsense';
 import { loadSessionToken, setupNativeApp } from './lib/native';
 import { listenForPushTaps } from './lib/push';
 import { setupPwa } from './lib/pwa';
@@ -43,9 +44,23 @@ function Root() {
   );
 }
 
+/**
+ * A business page with Google ads runs under a looser security policy. Before any other page renders
+ * (or its address appears), load it as a fresh document, so the ad script never sees it.
+ */
+function freshLoadGuard({ request }: { request: Request }) {
+  const url = new URL(request.url);
+  if (!needsFreshLoad(url.pathname)) return null;
+  window.location.assign(`${url.pathname}${url.search}${url.hash}`);
+  return new Promise<null>(() => {});
+}
+
 const router = createBrowserRouter([
   {
     element: <Root />,
+    loader: freshLoadGuard,
+    shouldRevalidate: () => true,
+    HydrateFallback: () => null,
     children: [
       { path: '/', element: <Landing /> },
       // One component for both tabs: it stays mounted while switching, so the tab indicator slides.
