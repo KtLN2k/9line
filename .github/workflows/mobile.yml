@@ -1,8 +1,7 @@
 name: Mobile apps
 
-# Builds the iOS and Android apps from apps/web's build (apps/mobile). Unsigned: a debug APK to
-# install on an Android phone, and an iOS simulator build that proves the Xcode project compiles.
-# Signing and store uploads are not done here (docs/APP-PLAN.md, stages 6-7).
+# Builds the iOS and Android apps from apps/web's build (apps/mobile). The APK uses a debug key
+# and the iOS simulator build is unsigned. Store signing and uploads are separate stages.
 
 on:
   push:
@@ -59,10 +58,21 @@ jobs:
       - name: Build debug APK
         working-directory: apps/mobile/android
         run: ./gradlew --no-daemon assembleDebug
+      - name: Report the debug APK signing certificate
+        working-directory: apps/mobile/android/app/build/outputs/apk/debug
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs app-debug.apk > signing-certificate.txt
+          sha1=$(awk '/^Signer #1 certificate SHA-1 digest:/ {print $NF}' signing-certificate.txt)
+          [[ "$sha1" =~ ^[[:xdigit:]]{40}$ ]]
+          printf '### Android debug APK\n\nPackage: `il.co.nineline.app`\n\nSigning certificate SHA-1: `%s`\n' \
+            "$sha1" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: 9line-debug-apk
-          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/mobile/android/app/build/outputs/apk/debug/signing-certificate.txt
           retention-days: 14
 
   ios:
@@ -75,6 +85,12 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Validate the optional Google iOS client ID
+        run: |
+          if [[ -n "$VITE_GOOGLE_IOS_CLIENT_ID" && ! "$VITE_GOOGLE_IOS_CLIENT_ID" =~ ^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$ ]]; then
+            echo "::error::GOOGLE_IOS_CLIENT_ID must be the iOS OAuth client ID ending in .apps.googleusercontent.com."
+            exit 1
+          fi
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @9line/web build
       - run: pnpm --filter @9line/mobile exec cap sync ios

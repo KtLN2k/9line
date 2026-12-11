@@ -63,6 +63,9 @@ publish the app. None of these ids are secrets.
    the machine that builds test APKs, then the Play upload key, and the "App signing key" SHA-1
    that Play Console shows once the app is uploaded. Without the matching SHA-1, Google answers
    "Developer console is not set up correctly" (code 28444).
+   GitHub-hosted runners can generate a different debug key on every build. For a downloaded
+   GitHub APK, use the SHA-1 shown in that run's summary or in the artifact's
+   `signing-certificate.txt`. For repeat testing, build locally with the same debug key.
 2. **Google, iOS:** create an OAuth client of type iOS with bundle id `il.co.nineline.app`. Its
    client id goes into the build twice:
    - `VITE_GOOGLE_IOS_CLIENT_ID=<id>.apps.googleusercontent.com` when building `apps/web`;

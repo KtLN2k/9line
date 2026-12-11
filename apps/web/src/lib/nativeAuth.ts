@@ -30,10 +30,14 @@ export function nativeSignInProviders(
 ): NativeProvider[] {
   const google =
     Boolean(info.google && info.googleWebClientId) &&
-    (platform === 'android' || (platform === 'ios' && iosGoogleClientId !== ''));
+    (platform === 'android' || (platform === 'ios' && validIosGoogleClientId(iosGoogleClientId)));
   if (platform === 'android') return google ? ['google'] : [];
   if (platform !== 'ios' || !info.appleNative) return [];
   return google ? ['apple', 'google'] : ['apple'];
+}
+
+export function validIosGoogleClientId(clientId: string): boolean {
+  return /^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId) && clientId.trim() === clientId;
 }
 
 export interface NativeCredential {
@@ -63,4 +67,24 @@ export function nativeCredential(provider: NativeProvider, response: unknown): N
 /** The person closed the sign-in screen. Nothing to report then. */
 export function isSignInCancelled(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'USER_CANCELLED';
+}
+
+// MainActivity gets RESULT_CANCELED before the plugin can turn it into a generic failure.
+export async function withAndroidGoogleCancellation<T>(
+  events: EventTarget,
+  login: () => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const cancelled = new Promise<never>((_, reject) => {
+    events.addEventListener(
+      '9line:google-sign-in-cancelled',
+      () => reject(Object.assign(new Error('Sign-in cancelled'), { code: 'USER_CANCELLED' })),
+      { once: true, signal: controller.signal },
+    );
+  });
+  try {
+    return await Promise.race([Promise.resolve().then(login), cancelled]);
+  } finally {
+    controller.abort();
+  }
 }

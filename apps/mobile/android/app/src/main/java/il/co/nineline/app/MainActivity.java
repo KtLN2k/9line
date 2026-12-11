@@ -1,5 +1,6 @@
 package il.co.nineline.app;
 
+import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
@@ -34,6 +35,10 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         if (handle == null) return;
         Plugin plugin = handle.getInstance();
         if (plugin instanceof SocialLoginPlugin) {
+            // The plugin's forwarding API takes only the Intent and loses Android's cancel result.
+            if (resultCode == Activity.RESULT_CANCELED) {
+                getBridge().triggerWindowJSEvent("9line:google-sign-in-cancelled");
+            }
             ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
         }
     }

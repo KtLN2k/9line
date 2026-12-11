@@ -7,7 +7,13 @@
  * Plugins are imported only inside the app, so the website's bundle does not load them.
  */
 
-import { type NativeCredential, type NativeProvider, nativeCredential } from './nativeAuth';
+import {
+  type NativeCredential,
+  type NativeProvider,
+  nativeCredential,
+  validIosGoogleClientId,
+  withAndroidGoogleCancellation,
+} from './nativeAuth';
 import { deepLinkPath, externalTarget } from './nativeLinks';
 
 interface CapacitorGlobal {
@@ -92,12 +98,12 @@ export async function storeSessionToken(token: string | null): Promise<void> {
 // --- Google and Apple sign-in (app only) ---------------------------------------------------
 
 /** The app's own Google iOS client id. Built in, because iOS also needs its reversed form as a URL scheme. */
-export const GOOGLE_IOS_CLIENT_ID = import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID ?? '';
+const iosClientId = import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID ?? '';
+export const GOOGLE_IOS_CLIENT_ID = validIosGoogleClientId(iosClientId) ? iosClientId : '';
 
 /**
  * Shows the phone's own Google or Apple sign-in and returns the one-time code for the server, or
- * null when the answer held no code. When the person closes the sign-in screen the plugin rejects
- * with USER_CANCELLED (isSignInCancelled in nativeAuth.ts).
+ * null when the answer held no code. Closing the sign-in screen rejects with USER_CANCELLED.
  */
 export async function nativeSignIn(
   provider: NativeProvider,
@@ -115,7 +121,9 @@ export async function nativeSignIn(
         mode: 'offline',
       },
     });
-    const res = await SocialLogin.login({ provider: 'google', options: {} });
+    const login = () => SocialLogin.login({ provider: 'google', options: {} });
+    const res =
+      nativePlatform() === 'android' ? await withAndroidGoogleCancellation(window, login) : await login();
     return nativeCredential('google', res);
   }
   // iOS only. useProperTokenExchange returns Apple's raw authorization code; an empty redirectUrl keeps
