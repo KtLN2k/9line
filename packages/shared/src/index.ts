@@ -1,5 +1,6 @@
 export * from './availability';
 export * from './combine';
+export * from './contact';
 export * from './contracts';
 export * from './demo';
 export * from './errors';

@@ -89,6 +89,11 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expectNoHorizontalScroll(page);
 
   // 4 · Logo, cover and a gallery photo.
+  await page
+    .locator('label')
+    .filter({ has: page.getByRole('radio', { name: 'פטל' }) })
+    .click();
+  await expect(page.getByRole('radio', { name: 'פטל' })).toBeChecked();
   // Onboarding uploads straight away (resized in the browser); cropping lives in the page editor.
   const pickFile = async (button: string, after: RegExp) => {
     await page.getByRole('button', { name: button }).setInputFiles('e2e/assets/studio.webp');
@@ -102,6 +107,14 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expectNoHorizontalScroll(page);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
   await expect(page.getByText('שלב 5 מתוך 5', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('שלב 5 מתוך 5', { exact: true })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'שלבי ההקמה' })
+    .getByRole('button', { name: /שלב 4 מתוך 5/ })
+    .click();
+  await expect(page.getByRole('radio', { name: 'פטל' })).toBeChecked();
+  await page.getByRole('button', { name: 'שמירה והמשך' }).click();
   await shot(page, 'onboarding-5', isMobile);
   await expectNoHorizontalScroll(page);
 
@@ -114,6 +127,9 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByLabel('הכתובת פנויה')).toBeVisible();
   await page.getByRole('button', { name: 'פרסום העמוד' }).click();
   await expect(page.getByText('העמוד פורסם!').first()).toBeVisible();
+  const publishedPage = await page.request.get(`/api/v1/public/businesses/${slug}`);
+  expect(publishedPage.ok()).toBe(true);
+  expect((await publishedPage.json()).business.theme.accent).toBe('#b0285c');
   // Share: copy the link (clipboard), WhatsApp and the page itself.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: 'העתקה' }).click();

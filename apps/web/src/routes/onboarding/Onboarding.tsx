@@ -18,10 +18,11 @@ import { api } from '../../lib/api';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusinessLoader } from '../app/BusinessContext';
-import { DetailsForm, ExceptionsEditor, HoursEditor, MediaManager, ServicesEditor } from '../app/editors';
+import { DetailsForm, ExceptionsEditor, HoursEditor, ServicesEditor } from '../app/editors';
 import { describeFailure, fieldMessage } from '../app/kit';
 import { PublishPanel, ShareLink } from '../app/publish';
 import { FullPageSpinner } from '../RequireAuth';
+import { DesignStep } from './DesignStep';
 
 const t = he.onboarding;
 const STEPS = t.steps;
@@ -242,10 +243,13 @@ export function OnboardingPage() {
   const [step, setStep] = useState<number | null>(null);
   const active = step ?? Math.min(done + 1, 5);
 
-  async function complete(n: number) {
+  async function complete(n: number, accent?: string | null) {
     if (!bundle) return;
-    if (n <= 4 && n > done)
+    if (accent !== undefined || n === 4) {
+      await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n, accent } });
+    } else if (n < 4 && n > done) {
       await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n } }).catch(() => {});
+    }
     setStep(Math.min(n + 1, 5));
     reload();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -328,18 +332,12 @@ export function OnboardingPage() {
           )}
           {bundle && active === 3 && <ServicesStep bundle={bundle} onNext={() => void complete(3)} />}
           {bundle && active === 4 && (
-            <div className="flex flex-col gap-6">
-              <p className="-mt-3 text-[15px] text-muted">{t.intro.design}</p>
-              <MediaManager bundle={bundle} onChanged={reload} />
-              <div className="flex flex-wrap gap-2 border-t border-line pt-5">
-                <Button size="lg" onClick={() => void complete(4)}>
-                  {t.saveAndContinue}
-                </Button>
-                <Button variant="ghost" size="lg" onClick={() => void complete(4)}>
-                  דילוג — אוסיף תמונות אחר כך
-                </Button>
-              </div>
-            </div>
+            <DesignStep
+              key={bundle.business.id}
+              bundle={bundle}
+              reload={reload}
+              onNext={(accent) => complete(4, accent)}
+            />
           )}
           {bundle && active === 5 && (
             <div className="flex flex-col gap-6">

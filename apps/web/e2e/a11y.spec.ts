@@ -11,6 +11,9 @@ const pages = [
   '/login',
   '/forgot-password',
   '/privacy',
+  '/terms',
+  '/accessibility',
+  '/contact',
 ];
 
 for (const path of pages) {

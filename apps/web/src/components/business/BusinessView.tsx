@@ -1156,6 +1156,12 @@ function BusinessFooter({ business: b, onBook }: { business: PublicBusiness; onB
           <Link to="/privacy" className={nav}>
             פרטיות
           </Link>
+          <Link to="/terms" className={nav}>
+            {he.legal.termsTitle}
+          </Link>
+          <Link to="/contact" className={nav}>
+            תמיכת 9line
+          </Link>
         </nav>
         <div className="flex items-center gap-3 text-[13px] text-muted">
           <Link to="/" aria-label={he.a11y.homeLink}>

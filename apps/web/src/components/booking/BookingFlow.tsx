@@ -401,8 +401,16 @@ export function BookingFlow({
                   <Link to="/privacy" target="_blank" className="font-bold underline underline-offset-2">
                     {tb.privacyLink}
                   </Link>
+                  {' · '}
+                  <Link to="/terms" target="_blank" className="font-bold underline underline-offset-2">
+                    {he.legal.termsTitle}
+                  </Link>
                 </span>
               </label>
+              <p className="text-[13px] leading-relaxed text-muted">
+                פרטי החובה נדרשים לקביעת התור ויועברו לעסק לצורך ניהולו. על מחיר, איחור או החזר פונים ישירות
+                לעסק.
+              </p>
               {errors.consent && (
                 <p id="consent-err" className="text-[13px] font-medium text-danger">
                   {errors.consent}

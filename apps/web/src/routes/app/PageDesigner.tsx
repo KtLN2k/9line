@@ -438,7 +438,7 @@ function ColorPanel({ accent, onChange }: { accent: string | null; onChange: (he
       <fieldset>
         <legend className="mb-1 text-[15px] font-bold">צבע מוביל</legend>
         <p className="mb-3 text-[13px] text-muted">
-          משמש לכפתורים, לבחירת שירות, ליום ולשעה שנבחרו, לאייקונים ולהדגשות. המיתוג של 9line נשאר כתום ושחור.
+          משמש לכפתורים, לבחירת שירות, ליום ולשעה שנבחרו, לאייקונים ולהדגשות בעמוד העסקי.
         </p>
         <div className="grid grid-cols-6 gap-2">
           {ACCENT_PALETTE.map((p) => (
@@ -491,7 +491,7 @@ function ColorPanel({ accent, onChange }: { accent: string | null; onChange: (he
         </label>
         {accent && (
           <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
-            חזרה לכתום של 9line
+            חזרה לאינדיגו של 9line
           </Button>
         )}
       </div>

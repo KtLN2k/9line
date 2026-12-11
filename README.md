@@ -57,3 +57,13 @@ Step-by-step setup for each (Google Cloud, Apple Developer, Resend DNS, Cloudfla
 Not built yet: two-way calendar sync (9line writes to Google; Google edits do not flow back), WhatsApp/SMS
 messages, external ad networks (AdSense), R2 media storage, payments. See [ADR-0003](docs/adr/0003-auth.md) for
 auth details.
+
+### חוויית בעל עסק עם נתוני דוגמה מקומיים
+
+לאחר `pnpm db:migrate`, השאירו את `pnpm dev` רץ. בחלון נוסף הריצו אחת מהפקודות:
+
+- `node scripts/seed-owner-demo.mjs new` — חשבון חדש ללא עסק, לפתיחת תהליך ההקמה מההתחלה.
+- `node scripts/seed-owner-demo.mjs design` — עסק בטיוטה שנפתח בשלב בחירת פלטה, לוגו ותמונות.
+- `node scripts/seed-owner-demo.mjs dashboard` — עסק מדומה שפורסם מקומית, עם שירותים ותורים לדוגמה.
+
+הסקריפט פונה רק לשרת המקומי ומדפיס פרטי התחברות זמניים לחשבון הדוגמה. דרישות פרסום עמודי המשפט והתמיכה מתועדות ב־[LEGAL-RELEASE](docs/LEGAL-RELEASE.md).

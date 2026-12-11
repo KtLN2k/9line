@@ -1,3 +1,4 @@
+import { CONTACT_TOPICS, type ContactRequest } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
@@ -22,7 +23,8 @@ import { useTitle } from '../../lib/useTitle';
 import { describeFailure, Section, Toggle } from '../app/kit';
 
 const ta = he.admin;
-type Tab = keyof typeof ta.nav;
+const tabs = { ...ta.nav, contact: 'פניות תמיכה' };
+type Tab = keyof typeof tabs;
 
 export function AdminPage() {
   useTitle(`${ta.title} · 9line`);
@@ -43,7 +45,7 @@ export function AdminPage() {
       </header>
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <nav aria-label={ta.title} className="no-scrollbar relative mb-6 flex gap-1 overflow-x-auto">
-          {(Object.keys(ta.nav) as Tab[]).map((k) => (
+          {(Object.keys(tabs) as Tab[]).map((k) => (
             <button
               key={k}
               type="button"
@@ -51,22 +53,81 @@ export function AdminPage() {
               onClick={() => setTab(k)}
               className={`min-h-10 shrink-0 rounded-lg px-3 text-[14px] font-bold ${tab === k ? 'bg-ink text-white' : 'text-ink/70 hover:bg-white'}`}
             >
-              {ta.nav[k]}
+              {tabs[k]}
             </button>
           ))}
         </nav>
         <main id="main">
-          <h1 className="sr-only">{ta.nav[tab]}</h1>
+          <h1 className="sr-only">{tabs[tab]}</h1>
           {tab === 'overview' && <Stats />}
           {tab === 'businesses' && <Businesses />}
           {tab === 'health' && <SystemHealth />}
           {tab === 'reports' && <Reports />}
+          {tab === 'contact' && <ContactInbox />}
           {tab === 'categories' && <Categories />}
           {tab === 'ads' && <Ads />}
           {tab === 'audit' && <Audit />}
         </main>
       </div>
     </div>
+  );
+}
+
+function ContactInbox() {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const { data, error, reload } = useLoad(
+    (signal) => api<{ requests: ContactRequest[] }>('/admin/contact', { signal }),
+    [],
+  );
+  async function resolve(id: string) {
+    setBusy(id);
+    try {
+      await api(`/admin/contact/${id}/resolve`, { method: 'POST' });
+      reload();
+    } catch (err) {
+      toast(describeFailure(err).form, 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
+  if (error) return <ErrorState message={error.message} onRetry={reload} />;
+  if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
+  if (!data.requests.length) return <p className="text-muted">אין פניות תמיכה.</p>;
+  return (
+    <ul className="grid gap-3">
+      {data.requests.map((request) => (
+        <li key={request.id} className="min-w-0 rounded-2xl border border-line bg-white p-4 sm:p-6">
+          <h2 className="text-lg font-extrabold">{CONTACT_TOPICS[request.topic]}</h2>
+          <p className="mt-1 text-sm text-muted">
+            {fmtShortDate(request.createdAt)} · {request.resolvedAt ? 'טופלה' : 'ממתינה לטיפול'}
+          </p>
+          <p className="my-4 whitespace-pre-wrap wrap-anywhere">{request.message}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              className="font-bold text-accent-ink underline underline-offset-4"
+              href={`mailto:${encodeURIComponent(request.email)}?subject=${encodeURIComponent(`פנייה ל־9line ${request.id}`)}`}
+            >
+              השב ל־<Ltr className="wrap-anywhere">{request.email}</Ltr>
+            </a>
+            {!request.resolvedAt && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={busy === request.id}
+                disabled={busy !== null}
+                onClick={() => void resolve(request.id)}
+              >
+                סימון כטופלה
+              </Button>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            מספר פנייה: <Ltr className="wrap-anywhere">{request.id}</Ltr>
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 
