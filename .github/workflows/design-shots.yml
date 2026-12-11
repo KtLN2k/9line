@@ -1,0 +1,51 @@
+# Temporary: design-review pictures for this branch. Remove before merging.
+name: Design shots
+
+on:
+  push:
+    branches: [claude/9line-business-page-design]
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Install Playwright Chromium
+        run: pnpm --filter @9line/web exec playwright install --with-deps chromium
+      - name: Pictures
+        run: |
+          mkdir -p /tmp/shots/page /tmp/shots/journey
+          DESIGN_SHOTS=/tmp/shots/page pnpm --filter @9line/web exec playwright test e2e/design-review.spec.ts
+          JOURNEY_SHOTS=/tmp/shots/journey pnpm --filter @9line/web exec playwright test e2e/journey.spec.ts
+        env:
+          CI: "true"
+      - name: Full browser tests
+        if: always()
+        run: pnpm e2e
+        env:
+          CI: "true"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-shots
+          path: /tmp/shots
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: apps/web/test-results
+          retention-days: 7

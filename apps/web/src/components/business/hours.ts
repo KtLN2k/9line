@@ -8,6 +8,9 @@ export interface HoursGroup {
   daysLong: string;
   /** e.g. ["10:00–14:00", "16:00–20:00"]; empty when closed. */
   ranges: string[];
+  /** First and last weekday of the group (0 = Sunday). */
+  from: number;
+  to: number;
 }
 
 /** Consecutive weekdays (Sunday first) with identical hours collapse into one line. */
@@ -32,5 +35,7 @@ export function groupHours(hours: WeeklyHoursEntry[]): HoursGroup[] {
     daysLong:
       g.from === g.to ? (he.weekdays[g.from] ?? '') : `${he.weekdays[g.from]} עד ${he.weekdays[g.to]}`,
     ranges: g.ranges,
+    from: g.from,
+    to: g.to,
   }));
 }

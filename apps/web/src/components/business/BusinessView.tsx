@@ -21,8 +21,10 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  Navigation,
   Phone,
   Plus,
+  Share2,
   ShieldCheck,
   Sparkles,
   Users,
@@ -318,7 +320,6 @@ export function BusinessView({
           style={themeCssVars(b.theme) as CSSProperties}
           data-business-page=""
         >
-          <BusinessHeader business={b} contact={contact} />
           {b.isPreview && (
             <div role="note" className="bg-accent text-on-accent">
               <Wrap className="flex items-center gap-2 py-2.5 text-[14px] font-bold">
@@ -338,63 +339,67 @@ export function BusinessView({
             </div>
           )}
 
-          <MainTag id={ids.main}>
-            <BusinessHero business={b} canBook={canBook} servicesId={ids.services} />
-            <div className="business-intro">
-              <Wrap>
-                <InfoStrip business={b} contact={contact} id={ids.info} />
-                <AboutSection business={b} contact={contact} canBook={canBook} embedded={embedded} />
-                <TeamSection business={b} />
-              </Wrap>
-            </div>
-            <Wrap className="pb-12">
-              <div className="mt-8 grid grid-cols-1 gap-10 @5xl:mt-10 @5xl:grid-cols-[minmax(0,1fr)_minmax(380px,440px)] @5xl:items-start @5xl:gap-12">
-                <div className="flex min-w-0 flex-col gap-8">
-                  <ServicesSection
-                    business={b}
-                    selectable={canBook}
-                    selected={mainService?.id ?? null}
-                    onSelect={(id) => {
-                      setServiceId(id);
-                      setAddOnPick([]);
-                    }}
-                  />
-                  {canBook && mainService && service && candidates.length > 0 && (
-                    <AddOnPicker
-                      main={mainService.name}
-                      candidates={candidates}
-                      value={addOnIds}
-                      onChange={setAddOnPick}
-                      total={service}
-                      className="-mt-3"
-                    />
-                  )}
-                  {!b.isDemo && !b.sandbox && !embedded && (
-                    <AdSlot placement="business_after_services" category={b.category} />
-                  )}
-                  {!canBook && (
-                    <div className="@5xl:hidden">
-                      <BookingNotice preview={b.isPreview} />
-                    </div>
-                  )}
-                </div>
-                <aside className="hidden @5xl:sticky @5xl:top-6 @5xl:block">
-                  {canBook && service ? (
-                    <InlineSchedule
-                      business={b}
-                      service={service}
-                      serviceIds={serviceIds}
-                      refreshKey={refreshKey}
-                      ids={{ section: ids.booking, title: ids.scheduleTitle }}
-                      onContinue={(pick) => openBooking(pick)}
-                    />
-                  ) : (
-                    <BookingNotice preview={b.isPreview} />
-                  )}
-                </aside>
+          <div className="relative">
+            <BusinessTopBar business={b} />
+            <MainTag id={ids.main}>
+              <BusinessCover business={b} />
+              <BusinessProfile business={b} contact={contact} canBook={canBook} servicesId={ids.services} />
+              <div className="business-intro">
+                <Wrap>
+                  <InfoStrip business={b} contact={contact} id={ids.info} />
+                  <AboutSection business={b} canBook={canBook} embedded={embedded} />
+                  <TeamSection business={b} />
+                </Wrap>
               </div>
-            </Wrap>
-          </MainTag>
+              <Wrap className="pb-12">
+                <div className="mt-8 grid grid-cols-1 gap-10 @5xl:mt-10 @5xl:grid-cols-[minmax(0,1fr)_minmax(380px,440px)] @5xl:items-start @5xl:gap-12">
+                  <div className="flex min-w-0 flex-col gap-8">
+                    <ServicesSection
+                      business={b}
+                      selectable={canBook}
+                      selected={mainService?.id ?? null}
+                      onSelect={(id) => {
+                        setServiceId(id);
+                        setAddOnPick([]);
+                      }}
+                    />
+                    {canBook && mainService && service && candidates.length > 0 && (
+                      <AddOnPicker
+                        main={mainService.name}
+                        candidates={candidates}
+                        value={addOnIds}
+                        onChange={setAddOnPick}
+                        total={service}
+                        className="-mt-3"
+                      />
+                    )}
+                    {!b.isDemo && !b.sandbox && !embedded && (
+                      <AdSlot placement="business_after_services" category={b.category} />
+                    )}
+                    {!canBook && (
+                      <div className="@5xl:hidden">
+                        <BookingNotice preview={b.isPreview} />
+                      </div>
+                    )}
+                  </div>
+                  <aside className="hidden @5xl:sticky @5xl:top-6 @5xl:block">
+                    {canBook && service ? (
+                      <InlineSchedule
+                        business={b}
+                        service={service}
+                        serviceIds={serviceIds}
+                        refreshKey={refreshKey}
+                        ids={{ section: ids.booking, title: ids.scheduleTitle }}
+                        onContinue={(pick) => openBooking(pick)}
+                      />
+                    ) : (
+                      <BookingNotice preview={b.isPreview} />
+                    )}
+                  </aside>
+                </div>
+              </Wrap>
+            </MainTag>
+          </div>
 
           <BusinessFooter
             business={b}
@@ -640,134 +645,206 @@ export function BusinessMark({ business: b, small = false }: { business: PublicB
   return <Wordmark name={b.name} small={small} />;
 }
 
-const iconLink =
-  'press flex items-center justify-center rounded-xl text-ink transition-colors duration-[var(--duration-fast)] hover:bg-ink/5 focus-visible:bg-ink/5';
-
-function HeaderDivider() {
-  return <span aria-hidden className="h-5 w-px bg-line" />;
-}
-
-function BusinessHeader({ business: b, contact }: { business: PublicBusiness; contact: Contact }) {
+/**
+ * Over the cover photo: 9line's mark (back to the 9line site) and a share button, each on its own
+ * frosted chip so they read on any photo.
+ */
+function BusinessTopBar({ business: b }: { business: PublicBusiness }) {
   return (
-    <header>
-      <Wrap className="flex h-16 items-center justify-between gap-4 @5xl:h-20">
-        <BusinessMark business={b} />
-        <div className="flex items-center gap-3 @5xl:gap-4">
-          <div className="hidden items-center gap-3 @5xl:flex">
-            {contact.whatsappHref && (
-              <>
-                <ContactLink
-                  kind="whatsapp"
-                  href={contact.whatsappHref}
-                  label={`וואטסאפ ל${b.name}`}
-                  className={`${iconLink} size-11`}
-                >
-                  <MessageCircle className="size-6" aria-hidden />
-                </ContactLink>
-                <HeaderDivider />
-              </>
-            )}
-            {contact.phoneHref && (
-              <>
-                <ContactLink
-                  kind="phone"
-                  href={contact.phoneHref}
-                  label={`${t.call}: ${b.name}`}
-                  className={`${iconLink} size-11`}
-                >
-                  <Phone className="size-6" aria-hidden />
-                </ContactLink>
-                <HeaderDivider />
-              </>
-            )}
-            {contact.place && (
-              <>
-                <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-paper px-3 text-[14px] font-bold">
-                  <MapPin className="size-4" aria-hidden />
-                  {contact.place}
-                </span>
-                <HeaderDivider />
-              </>
-            )}
-          </div>
-          <Link to="/" aria-label={he.a11y.homeLink} className="rounded-md">
-            <Logo className="h-5 w-auto @5xl:h-7" />
-          </Link>
-        </div>
+    <header className="biz-topbar">
+      <Wrap className="flex h-16 items-center justify-between gap-3 @5xl:h-20">
+        <ShareButton business={b} variant="chip" />
+        <Link to="/" aria-label={he.a11y.homeLink} className="biz-chip px-3">
+          <Logo className="h-5 w-auto @5xl:h-6" />
+        </Link>
       </Wrap>
     </header>
   );
 }
 
-function ContactButtons({
-  business: b,
-  contact,
-  className,
-}: {
-  business: PublicBusiness;
-  contact: Contact;
-  className: string;
-}) {
-  const btn = `${iconLink} h-11 w-12 border border-line bg-white hover:border-ink/40 hover:bg-white @5xl:h-14 @5xl:w-[4.5rem]`;
-  if (!contact.mapsHref && !contact.phoneHref && !contact.whatsappHref) return null;
+/** Shares the page link: the phone's own share sheet where there is one, otherwise a copied link. */
+function ShareButton({ business: b, variant }: { business: PublicBusiness; variant: 'chip' | 'action' }) {
+  const page = usePage();
+  const share = async () => {
+    if (page.embedded || page.sandbox || !b.slug) {
+      page.explain('בעמוד אמיתי הכפתור משתף את הקישור לעמוד העסק.');
+      return;
+    }
+    const url = `${window.location.origin}/b/${encodeURIComponent(b.slug)}`;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: b.name, url });
+      } catch {
+        // Closed without sharing: nothing to do.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      page.explain('הקישור לעמוד הועתק.');
+    } catch {
+      page.explain(url);
+    }
+  };
+  if (variant === 'chip') {
+    return (
+      <button
+        type="button"
+        onClick={() => void share()}
+        aria-label={`שיתוף העמוד של ${b.name}`}
+        className="biz-chip size-11"
+      >
+        <Share2 className="size-5" aria-hidden />
+      </button>
+    );
+  }
   return (
-    <div className={`items-center gap-2.5 ${className}`}>
-      {contact.whatsappHref && (
-        <ContactLink kind="whatsapp" href={contact.whatsappHref} label={`וואטסאפ ל${b.name}`} className={btn}>
-          <MessageCircle className="size-5 @5xl:size-6" aria-hidden />
-        </ContactLink>
-      )}
-      {contact.phoneHref && (
-        <ContactLink kind="phone" href={contact.phoneHref} label={`${t.call}: ${b.name}`} className={btn}>
-          <Phone className="size-5 @5xl:size-6" aria-hidden />
-        </ContactLink>
-      )}
-      {contact.mapsHref && (
-        <ContactLink
-          kind="maps"
-          href={contact.mapsHref}
-          label={`${t.navigate}: ${contact.address}`}
-          className={btn}
-        >
-          <MapPin className="size-5 @5xl:size-6" aria-hidden />
-        </ContactLink>
-      )}
-    </div>
+    <button type="button" onClick={() => void share()} className="biz-action">
+      <span className="biz-action-icon">
+        <Share2 aria-hidden />
+      </span>
+      <span className="biz-action-label">שיתוף</span>
+    </button>
   );
 }
 
-function BusinessHero({
+/** The cover photo, or a soft wash of the page colour when the business has no photo yet. */
+function BusinessCover({ business: b }: { business: PublicBusiness }) {
+  const photo = b.cover ?? b.gallery[0];
+  return (
+    <div
+      className="business-cover"
+      data-photo={photo ? '' : undefined}
+      style={photo ? { backgroundImage: `url(${JSON.stringify(imageSrc(photo))})` } : undefined}
+    />
+  );
+}
+
+/**
+ * The business's face on its page, the way profile pages look in apps: a round logo (or a wide
+ * logo on a tile, or the name's first letter) on the edge of a rounded sheet over the cover.
+ */
+function ProfileAvatar({ business: b }: { business: PublicBusiness }) {
+  const style = b.theme.logoStyle;
+  if (b.logo && style === 'round') {
+    return (
+      <span className="biz-avatar">
+        <img src={imageSrc(b.logo)} alt="" className="size-full rounded-full object-cover" />
+      </span>
+    );
+  }
+  if (b.logo && style !== 'text') {
+    return (
+      <span className="biz-avatar biz-avatar-wide">
+        <img src={imageSrc(b.logo)} alt="" className="size-full object-contain" />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden className="biz-avatar biz-avatar-initial">
+      {Array.from(b.name.trim())[0] ?? ''}
+    </span>
+  );
+}
+
+function QuickActions({ business: b, contact }: { business: PublicBusiness; contact: Contact }) {
+  return (
+    <ul className="biz-actions" aria-label="פעולות מהירות">
+      {contact.whatsappHref && (
+        <li>
+          <ContactLink
+            kind="whatsapp"
+            href={contact.whatsappHref}
+            label={`וואטסאפ ל${b.name}`}
+            className="biz-action"
+          >
+            <span className="biz-action-icon">
+              <MessageCircle aria-hidden />
+            </span>
+            <span className="biz-action-label" aria-hidden>
+              וואטסאפ
+            </span>
+          </ContactLink>
+        </li>
+      )}
+      {contact.phoneHref && (
+        <li>
+          <ContactLink
+            kind="phone"
+            href={contact.phoneHref}
+            label={`${t.call}: ${b.name}`}
+            className="biz-action"
+          >
+            <span className="biz-action-icon">
+              <Phone aria-hidden />
+            </span>
+            <span className="biz-action-label" aria-hidden>
+              {t.call}
+            </span>
+          </ContactLink>
+        </li>
+      )}
+      {contact.mapsHref && (
+        <li>
+          <ContactLink
+            kind="maps"
+            href={contact.mapsHref}
+            label={`${t.navigate}: ${contact.address}`}
+            className="biz-action"
+          >
+            <span className="biz-action-icon">
+              <Navigation aria-hidden />
+            </span>
+            <span className="biz-action-label" aria-hidden>
+              {t.navigate}
+            </span>
+          </ContactLink>
+        </li>
+      )}
+      <li>
+        <ShareButton business={b} variant="action" />
+      </li>
+    </ul>
+  );
+}
+
+function BusinessProfile({
   business: b,
+  contact,
   canBook,
   servicesId,
 }: {
   business: PublicBusiness;
+  contact: Contact;
   canBook: boolean;
   servicesId: string;
 }) {
-  const photo = b.cover ?? b.gallery[0];
+  const kind = b.categoryLabel ?? he.categories[b.category];
   return (
-    <div
-      className="business-hero"
-      style={
-        photo
-          ? {
-              backgroundImage: `linear-gradient(0deg, rgb(17 20 43 / 88%), rgb(17 20 43 / 55%)), url(${JSON.stringify(imageSrc(photo))})`,
-            }
-          : undefined
-      }
-    >
-      <p className="mb-2 text-sm font-semibold">
-        {[b.categoryLabel ?? he.categories[b.category], b.city].filter(Boolean).join(' · ')}
-      </p>
-      <Heading level={1} className="business-hero-name">
-        {b.name}
-      </Heading>
-      {canBook && (
-        <button type="button" className="business-hero-action" onClick={() => glideTo(servicesId)}>
-          לבחירת שירות ותור
-        </button>
-      )}
+    <div className="business-profile">
+      <Wrap className="flex flex-col items-center text-center">
+        <ProfileAvatar business={b} />
+        <Heading level={1} className="business-name">
+          {b.name}
+        </Heading>
+        <p className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[15px] text-muted">
+          {kind && <span className="font-semibold text-accent-ink">{kind}</span>}
+          {kind && contact.place && <span aria-hidden>·</span>}
+          {contact.place && (
+            <span className="inline-flex items-center gap-1">
+              <MapPin className="size-4" aria-hidden />
+              {contact.place}
+            </span>
+          )}
+        </p>
+        <QuickActions business={b} contact={contact} />
+        {canBook && (
+          <button type="button" className="business-hero-action" onClick={() => glideTo(servicesId)}>
+            <CalendarPlus className="size-5" aria-hidden />
+            לבחירת שירות ותור
+          </button>
+        )}
+      </Wrap>
     </div>
   );
 }
@@ -785,7 +862,7 @@ function Price({ service: s, className = '' }: { service: PublicService; classNa
 
 function ServiceThumb({ service: s }: { service: PublicService }) {
   return (
-    <span className="hidden h-[72px] w-24 shrink-0 overflow-hidden rounded-xl bg-paper @5xl:block">
+    <span className="size-14 shrink-0 overflow-hidden rounded-xl bg-paper @5xl:h-[72px] @5xl:w-24">
       {s.image ? (
         <img
           src={imageSrc(s.image)}
@@ -865,13 +942,12 @@ function ServicesSection({
     );
   }
   const row =
-    // The section below opens with its own rule, so the last row drops its line on mobile.
-    'flex items-center gap-3 border-b border-line py-4 last:border-b-0 @5xl:gap-5 @5xl:last:border-b @5xl:rounded-[18px] @5xl:border @5xl:p-3 @5xl:pe-5';
+    'flex items-center gap-3 rounded-[18px] border border-line bg-white p-3 pe-3.5 shadow-[0_1px_2px_rgb(21_25_54/4%)] @5xl:gap-5 @5xl:pe-5';
   if (!selectable) {
     return (
       <section id={ids.services} aria-labelledby={ids.servicesTitle} data-reveal="">
         {heading}
-        <ul className="mt-4 flex flex-col @5xl:mt-6 @5xl:gap-3">
+        <ul className="mt-4 flex flex-col gap-2.5 @5xl:mt-6 @5xl:gap-3">
           {b.services.map((s) => (
             <li key={s.id} className={row}>
               {showThumbs && <ServiceThumb service={s} />}
@@ -887,12 +963,12 @@ function ServicesSection({
   return (
     <section id={ids.services} aria-labelledby={ids.servicesTitle} data-reveal="">
       {heading}
-      <fieldset className="mt-4 flex flex-col @5xl:mt-6 @5xl:gap-3">
+      <fieldset className="mt-4 flex flex-col gap-2.5 @5xl:mt-6 @5xl:gap-3">
         <legend className="sr-only">{tb.chooseService}</legend>
         {b.services.map((s) => (
           <label
             key={s.id}
-            className={`group ${row} cursor-pointer transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent @5xl:hover:border-ink/30 @5xl:has-checked:border-accent @5xl:has-checked:bg-accent-soft @5xl:has-checked:hover:border-accent`}
+            className={`group ${row} cursor-pointer transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent hover:border-ink/30 has-checked:border-accent has-checked:bg-accent-soft has-checked:hover:border-accent`}
           >
             <input
               type="radio"
@@ -949,12 +1025,10 @@ function BookingNotice({ preview = false }: { preview?: boolean }) {
 
 function AboutSection({
   business: b,
-  contact,
   canBook,
   embedded,
 }: {
   business: PublicBusiness;
-  contact: Contact;
   canBook: boolean;
   embedded: boolean;
 }) {
@@ -987,7 +1061,6 @@ function AboutSection({
             ))}
           </ul>
         )}
-        <ContactButtons business={b} contact={contact} className="mt-5 flex" />
         {socials.length > 0 && <SocialLinks business={b} />}
       </div>
       {b.gallery.length > 0 && (
@@ -1103,63 +1176,88 @@ function useScrollReveal(root: React.RefObject<HTMLElement | null>, enabled: boo
   }, [root, enabled]);
 }
 
-function InfoColumn({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+function InfoRow({
+  icon,
+  title,
+  aside,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex flex-col gap-2 @3xl:items-center @3xl:px-6 @3xl:text-center @3xl:not-first:border-s @3xl:not-first:border-line">
-      <Heading level={2} className="flex items-center gap-2 text-[17px] font-extrabold">
-        {icon}
-        {title}
-      </Heading>
-      <div className="text-[15px]">{children}</div>
+    <div className="biz-info-row">
+      <span className="biz-info-icon">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-3">
+          <Heading level={2} className="text-[16px] font-extrabold">
+            {title}
+          </Heading>
+          {aside}
+        </div>
+        <div className="mt-1.5 text-[15px]">{children}</div>
+      </div>
     </div>
   );
 }
 
+function todayIndex(): number {
+  // Hours are kept in Israel time; the page is for customers of a business in Israel.
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }).format(
+    new Date(),
+  );
+  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(day);
+}
+
 function InfoStrip({ business: b, contact, id }: { business: PublicBusiness; contact: Contact; id: string }) {
   const groups = groupHours(b.hours);
+  const today = todayIndex();
   const website = b.website?.startsWith('https://') ? b.website : null;
   const hasContact = b.phone || b.whatsapp || b.publicEmail || website;
-  const link = 'underline-offset-4 hover:underline';
+  const link = 'font-semibold underline-offset-4 hover:underline';
   return (
-    <section
-      id={id}
-      aria-label="פרטי העסק"
-      data-reveal=""
-      className="business-info grid grid-cols-1 gap-5 @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:gap-0"
-    >
-      <InfoColumn icon={<Clock className="size-5 text-accent-ink" aria-hidden />} title={t.hours}>
-        <ul className="flex flex-col gap-1 @3xl:flex-row @3xl:flex-wrap @3xl:justify-center @3xl:gap-x-4">
-          {groups.map((g) => (
-            <li key={g.days} className="flex gap-2">
-              <span className="font-bold">
-                <span aria-hidden>{g.days}</span>
-                <span className="sr-only">{g.daysLong}</span>
-              </span>
-              {g.ranges.length === 0 ? (
-                <span className="text-muted">{t.closed}</span>
-              ) : (
-                <Ltr>{g.ranges.join(', ')}</Ltr>
-              )}
-            </li>
-          ))}
+    <section id={id} aria-label="פרטי העסק" data-reveal="" className="business-info">
+      <InfoRow icon={<Clock aria-hidden />} title={t.hours}>
+        <ul className="biz-hours">
+          {groups.map((g) => {
+            const isToday = today >= g.from && today <= g.to;
+            return (
+              <li key={g.days} data-today={isToday ? '' : undefined}>
+                <span className="font-bold">
+                  <span aria-hidden>{g.days}</span>
+                  <span className="sr-only">{g.daysLong}</span>
+                  {isToday && <span className="biz-today">היום</span>}
+                </span>
+                {g.ranges.length === 0 ? (
+                  <span className="text-muted">{t.closed}</span>
+                ) : (
+                  <Ltr className="tabular-nums">{g.ranges.join(', ')}</Ltr>
+                )}
+              </li>
+            );
+          })}
         </ul>
-      </InfoColumn>
+      </InfoRow>
       {contact.address && (
-        <InfoColumn icon={<MapPin className="size-5 text-accent-ink" aria-hidden />} title="מיקום">
-          {contact.mapsHref ? (
-            <ContactLink kind="maps" href={contact.mapsHref} className={link}>
-              {contact.address} <span className="sr-only">({t.navigate})</span>
+        <InfoRow icon={<MapPin aria-hidden />} title="מיקום">
+          <p>{contact.address}</p>
+          {contact.mapsHref && (
+            <ContactLink kind="maps" href={contact.mapsHref} className="biz-info-link">
+              <Navigation className="size-4" aria-hidden />
+              {t.navigate}
+              <span className="sr-only">: {contact.address}</span>
             </ContactLink>
-          ) : (
-            <span>{contact.address}</span>
           )}
-        </InfoColumn>
+        </InfoRow>
       )}
       {hasContact && (
-        <InfoColumn icon={<MessageCircle className="size-5 text-accent-ink" aria-hidden />} title="יצירת קשר">
-          <ul className="flex flex-col gap-1 @3xl:items-center">
+        <InfoRow icon={<MessageCircle aria-hidden />} title="יצירת קשר">
+          <ul className="flex flex-col gap-1.5">
             {b.phone && (
-              <li>
+              <li className="inline-flex items-center gap-2">
+                <Phone className="size-4 text-muted" aria-hidden />
                 {contact.phoneHref ? (
                   <ContactLink kind="phone" href={contact.phoneHref} className={link}>
                     <Ltr>{formatIsraeliPhone(b.phone)}</Ltr>
@@ -1170,30 +1268,31 @@ function InfoStrip({ business: b, contact, id }: { business: PublicBusiness; con
               </li>
             )}
             {contact.whatsappHref && (
-              <li>
+              <li className="inline-flex items-center gap-2">
+                <MessageCircle className="size-4 text-muted" aria-hidden />
                 <ContactLink kind="whatsapp" href={contact.whatsappHref} className={link}>
                   וואטסאפ
                 </ContactLink>
               </li>
             )}
             {b.publicEmail && (
-              <li className="inline-flex items-center gap-1.5">
-                <Mail className="size-4 text-muted" aria-hidden />
+              <li className="inline-flex min-w-0 items-center gap-2">
+                <Mail className="size-4 shrink-0 text-muted" aria-hidden />
                 <a className={link} href={`mailto:${b.publicEmail}`}>
                   <Ltr>{b.publicEmail}</Ltr>
                 </a>
               </li>
             )}
             {website && (
-              <li className="inline-flex items-center gap-1.5">
-                <Globe className="size-4 text-muted" aria-hidden />
+              <li className="inline-flex min-w-0 items-center gap-2">
+                <Globe className="size-4 shrink-0 text-muted" aria-hidden />
                 <a className={link} href={website} target="_blank" rel="noopener noreferrer">
                   <Ltr>{website.replace(/^https:\/\//, '')}</Ltr>
                 </a>
               </li>
             )}
           </ul>
-        </InfoColumn>
+        </InfoRow>
       )}
     </section>
   );

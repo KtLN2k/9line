@@ -236,7 +236,7 @@ const MAX_BYTES = 600 * 1024;
 const MAX_DIM: Record<OwnerMedia['kind'], number> = { logo: 512, cover: 1800, gallery: 1400 };
 
 /** Resize and re-encode in the browser so uploads stay small and carry no EXIF (location) data. */
-async function prepareImage(
+export async function prepareImage(
   file: File,
   kind: OwnerMedia['kind'],
 ): Promise<{ blob: Blob; w: number; h: number }> {
@@ -270,57 +270,81 @@ function UploadButton({
   label,
   onDone,
   defaultAlt,
+  max = 1,
 }: {
   bundle: BusinessBundle;
   kind: OwnerMedia['kind'];
   label: string;
-  onDone: (id: string) => void;
-  defaultAlt: string;
+  onDone: (ids: string[]) => void;
+  /** Alt text for the n-th photo of this upload (1-based). */
+  defaultAlt: (n: number) => string;
+  /** How many photos may be chosen at once (gallery: the free places left). */
+  max?: number;
 }) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  async function onFile(file: File | undefined) {
-    if (!file) return;
+  async function onFiles(list: File[]) {
+    if (list.length === 0) return;
+    const files = list.slice(0, Math.max(1, max));
     setError(null);
-    setBusy(true);
-    try {
-      const { blob, w, h } = await prepareImage(file, kind);
-      const qs = new URLSearchParams({ kind, alt: defaultAlt, w: String(w), h: String(h) });
-      const r = await api<{ id: string }>(bizPath(bundle, `/media?${qs}`), {
-        method: 'POST',
-        body: blob,
-        contentType: blob.type,
-      });
-      toast('התמונה עלתה');
-      onDone(r.id);
-    } catch (err) {
-      const code = (err as Error).message;
-      setError(
-        code === 'type' || code === 'too_large' ? (fieldMessage(code) ?? '') : describeFailure(err).form,
-      );
-    } finally {
-      setBusy(false);
+    setProgress({ done: 0, total: files.length });
+    const ids: string[] = [];
+    let failed = 0;
+    let lastError: string | null = null;
+    for (const [i, file] of files.entries()) {
+      try {
+        const { blob, w, h } = await prepareImage(file, kind);
+        const qs = new URLSearchParams({ kind, alt: defaultAlt(i + 1), w: String(w), h: String(h) });
+        const r = await api<{ id: string }>(bizPath(bundle, `/media?${qs}`), {
+          method: 'POST',
+          body: blob,
+          contentType: blob.type,
+        });
+        ids.push(r.id);
+      } catch (err) {
+        failed++;
+        const code = (err as Error).message;
+        lastError =
+          code === 'type' || code === 'too_large' ? (fieldMessage(code) ?? '') : describeFailure(err).form;
+      }
+      setProgress({ done: i + 1, total: files.length });
     }
+    setProgress(null);
+    if (ids.length > 0) {
+      toast(ids.length === 1 ? 'התמונה עלתה' : `${ids.length} תמונות עלו`);
+      onDone(ids);
+    }
+    if (failed > 0)
+      setError(files.length > 1 ? `${failed} מהתמונות לא עלו. ${lastError ?? ''}`.trim() : lastError);
+    if (list.length > files.length)
+      toast(`נבחרו ${list.length} תמונות, ויש מקום ל־${files.length} בלבד`, 'error');
   }
+  const busy = progress !== null;
   return (
     <div className="flex flex-col gap-1">
       <label
         className={`press inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-control)] border border-ink/15 bg-white px-4 text-[15px] font-bold hover:border-ink/40 has-focus-visible:ring-3 has-focus-visible:ring-accent/60 ${busy ? 'pointer-events-none opacity-60' : ''}`}
       >
         <ImagePlus className="size-5" aria-hidden />
-        {busy ? 'מעלים…' : label}
+        {progress
+          ? progress.total > 1
+            ? `מעלים ${Math.min(progress.done + 1, progress.total)} מתוך ${progress.total}…`
+            : 'מעלים…'
+          : label}
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp"
           className="sr-only"
+          multiple={max > 1}
           disabled={busy}
           onChange={(e) => {
-            void onFile(e.target.files?.[0]);
+            void onFiles([...(e.target.files ?? [])]);
             e.target.value = '';
           }}
         />
       </label>
+      {max > 1 && !busy && <p className="text-[12.5px] text-muted">אפשר לבחור כמה תמונות בבת אחת.</p>}
       {error && (
         <p role="alert" className="text-[13px] font-medium text-danger">
           {error}
@@ -384,7 +408,7 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
             kind="logo"
             label={logo ? 'החלפה' : 'העלאת לוגו'}
             onDone={onChanged}
-            defaultAlt={`הלוגו של ${b.name}`}
+            defaultAlt={() => `הלוגו של ${b.name}`}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-2">
@@ -402,7 +426,7 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
               kind="cover"
               label={cover ? 'החלפה' : 'העלאת תמונת שער'}
               onDone={onChanged}
-              defaultAlt={`תמונת שער של ${b.name}`}
+              defaultAlt={() => `תמונת שער של ${b.name}`}
             />
           </div>
         </div>
@@ -426,9 +450,10 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
             <UploadButton
               bundle={bundle}
               kind="gallery"
-              label="הוספת תמונה לגלריה"
+              label="הוספת תמונות לגלריה"
               onDone={onChanged}
-              defaultAlt={`עבודה של ${b.name} · תמונה ${gallery.length + 1}`}
+              max={GALLERY_LIMIT - gallery.length}
+              defaultAlt={(n) => `עבודה של ${b.name} · תמונה ${gallery.length + n}`}
             />
           </div>
         )}
@@ -512,8 +537,9 @@ function ServiceImagePicker({
         bundle={bundle}
         kind="gallery"
         label="העלאת תמונה חדשה"
-        defaultAlt={serviceName || 'תמונת שירות'}
-        onDone={(id) => {
+        defaultAlt={() => serviceName || 'תמונת שירות'}
+        onDone={([id]) => {
+          if (!id) return;
           setUploaded((u) => [...u, id]);
           onChange(id);
         }}
