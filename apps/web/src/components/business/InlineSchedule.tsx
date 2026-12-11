@@ -1,11 +1,12 @@
 import { addDays, formatPrice, type PublicBusiness, type PublicService } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { ArrowRight, CalendarDays } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { useState } from 'react';
 import { fmtTime } from '../../lib/format';
 import { SlotsNotice, useWeekSlots } from '../booking/BookingFlow';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
 import { Button, Skeleton } from '../ui';
+import { ArrowForward } from '../ui/DirIcons';
 import { Heading } from './heading';
 
 const tb = he.booking;
@@ -167,7 +168,7 @@ export function InlineSchedule({
           }}
         >
           {value ? 'המשך לפרטים' : tb.chooseTime}
-          <ArrowRight className="icon-dir size-5 text-accent" aria-hidden />
+          <ArrowForward className="size-5 text-accent" aria-hidden />
         </Button>
       </div>
     </section>

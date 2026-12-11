@@ -1,5 +1,5 @@
 import { he } from '@9line/shared/i18n';
-import { ChevronLeft, ImagePlus, Trash2 } from 'lucide-react';
+import { ImagePlus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { CropDialog, IMAGE_ERRORS, readImage } from '../../components/editor/CropDialog';
 import {
@@ -13,6 +13,7 @@ import {
   Ltr,
   Skeleton,
 } from '../../components/ui';
+import { ChevronForward } from '../../components/ui/DirIcons';
 import { api } from '../../lib/api';
 import { fmtLongDate, fmtTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
@@ -86,14 +87,14 @@ export function TeamPage() {
               <button
                 type="button"
                 onClick={() => setOpen(s.id)}
-                className="press flex min-h-16 w-full items-center gap-3 p-3 text-start transition-colors duration-[var(--duration-fast)] hover:bg-paper"
+                className="tap flex min-h-16 w-full items-center gap-3 p-3 text-start hover:bg-paper"
               >
                 <Avatar name={s.displayName} photo={staffPhotoUrl(s.id, s.photoVersion)} />
                 <span className={`min-w-0 flex-1 truncate font-bold ${s.isActive ? '' : 'text-muted'}`}>
                   {s.displayName}
                 </span>
                 {!s.isActive && <Badge>{tt.inactive}</Badge>}
-                <ChevronLeft className="icon-dir size-5 shrink-0 text-muted" aria-hidden />
+                <ChevronForward className="size-5 shrink-0 text-muted" aria-hidden />
               </button>
             </li>
           ))}

@@ -1,7 +1,7 @@
 import './styles/index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
+import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
 import { OfflineBanner } from './components/OfflineBanner';
 import { setupPwa } from './lib/pwa';
 import { SessionProvider } from './lib/session';
@@ -34,6 +34,8 @@ function Root() {
       <ToastProvider>
         <OfflineBanner />
         <Outlet />
+        {/* New screens start at the top; going back returns to where you were. */}
+        <ScrollRestoration getKey={(location) => location.pathname} />
       </ToastProvider>
     </SessionProvider>
   );

@@ -9,7 +9,7 @@ import {
   weekdayOf,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Ban, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Ban, Plus } from 'lucide-react';
 import { type PointerEvent, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { type GridEvent, WeekGrid } from '../../components/calendar/WeekGrid';
@@ -23,6 +23,7 @@ import {
   Skeleton,
   StatusBadge,
 } from '../../components/ui';
+import { ChevronBack, ChevronForward } from '../../components/ui/DirIcons';
 import { api } from '../../lib/api';
 import { fmtTime, todayLocal } from '../../lib/format';
 import { useToast } from '../../lib/toast';
@@ -231,7 +232,7 @@ export function CalendarPage() {
             onClick={() => step(-1)}
             className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5"
           >
-            <ChevronLeft className="icon-dir size-5" aria-hidden />
+            <ChevronBack className="size-5" aria-hidden />
           </button>
           <button
             type="button"
@@ -239,7 +240,7 @@ export function CalendarPage() {
             onClick={() => step(1)}
             className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5"
           >
-            <ChevronRight className="icon-dir size-5" aria-hidden />
+            <ChevronForward className="size-5" aria-hidden />
           </button>
           <Button variant="secondary" size="sm" onClick={() => go({ date: today })}>
             {he.app.goToday}
@@ -587,7 +588,7 @@ function DayAgenda({
               <button
                 type="button"
                 onClick={() => onOpen(it.b.id)}
-                className={`press flex min-h-16 w-full items-center gap-3 rounded-xl border bg-white p-3 text-start hover:border-ink/40 ${
+                className={`tap flex min-h-16 w-full items-center gap-3 rounded-xl border bg-white p-3 text-start hover:border-ink/40 ${
                   it.b.id === nextId ? 'border-accent bg-accent-soft' : 'border-line'
                 } ${it.b.status === 'canceled' || it.b.status === 'no_show' ? 'opacity-70' : ''}`}
               >

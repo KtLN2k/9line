@@ -7,20 +7,7 @@ import {
   themeCssVars,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import {
-  ArrowRight,
-  AtSign,
-  Check,
-  Clock,
-  Globe,
-  Info,
-  Mail,
-  MapPin,
-  MessageCircle,
-  Phone,
-  Plus,
-  X,
-} from 'lucide-react';
+import { AtSign, Check, Clock, Globe, Info, Mail, MapPin, MessageCircle, Phone, Plus, X } from 'lucide-react';
 import {
   type CSSProperties,
   createContext,
@@ -38,6 +25,7 @@ import { countPageEvent } from '../../lib/pageStats';
 import { AdSlot } from '../AdSlot';
 import { BookingFlow } from '../booking/BookingFlow';
 import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
+import { ArrowForward } from '../ui/DirIcons';
 import { Heading, HeadingOffset } from './heading';
 import { groupHours } from './hours';
 import { InlineSchedule } from './InlineSchedule';
@@ -377,7 +365,7 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
                 data-demo="open-booking"
               >
                 בחירת מועד
-                <ArrowRight className="icon-dir size-5 text-accent" aria-hidden />
+                <ArrowForward className="size-5 text-accent" aria-hidden />
               </Button>
             </div>
           )}

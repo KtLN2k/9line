@@ -17,6 +17,7 @@ export const he = {
     homeLink: '9line — לדף הבית',
     loading: 'טוען…',
     legalNav: 'קישורים משפטיים',
+    back: 'חזרה',
   },
   nav: {
     howItWorks: 'איך זה עובד',

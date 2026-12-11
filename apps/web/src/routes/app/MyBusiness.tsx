@@ -1,6 +1,5 @@
 import { he } from '@9line/shared/i18n';
 import {
-  ChevronLeft,
   Clock,
   ExternalLink,
   FileText,
@@ -14,6 +13,7 @@ import {
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Badge, Button, Dialog, LinkButton } from '../../components/ui';
+import { ChevronForward } from '../../components/ui/DirIcons';
 import { useTitle } from '../../lib/useTitle';
 import { useBusiness } from './BusinessContext';
 import { PageHeader } from './kit';
@@ -80,10 +80,7 @@ export function MyBusinessPage() {
               const [title, body] = tm.rows[key];
               return (
                 <li key={to} className="border-b border-line last:border-b-0">
-                  <Link
-                    to={to}
-                    className="press flex min-h-16 items-center gap-3 px-4 py-3 transition-colors duration-[var(--duration-fast)] hover:bg-paper"
-                  >
+                  <Link to={to} className="tap flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-paper">
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-paper">
                       <Icon className="size-5" aria-hidden />
                     </span>
@@ -91,7 +88,7 @@ export function MyBusinessPage() {
                       <span className="block font-bold">{title}</span>
                       <span className="block truncate text-[14px] text-muted">{body}</span>
                     </span>
-                    <ChevronLeft className="icon-dir size-5 shrink-0 text-muted" aria-hidden />
+                    <ChevronForward className="size-5 shrink-0 text-muted" aria-hidden />
                   </Link>
                 </li>
               );

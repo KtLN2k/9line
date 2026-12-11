@@ -1,6 +1,6 @@
 import { BusinessDetailsInput, fieldErrors } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Check, MailWarning } from 'lucide-react';
+import { Check, ChevronDown, MailWarning } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -312,8 +312,14 @@ export function OnboardingPage() {
             <div className="flex flex-col gap-8">
               <p className="-mt-3 text-[15px] text-muted">{t.availability.body}</p>
               <HoursEditor bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(2)} />
-              <details className="rounded-xl border border-line p-4">
-                <summary className="cursor-pointer font-bold">{he.availability.exceptions}</summary>
+              <details className="group rounded-xl border border-line p-4">
+                <summary className="tap -m-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg p-2 font-bold">
+                  {he.availability.exceptions}
+                  <ChevronDown
+                    className="size-5 text-muted transition-transform group-open:rotate-180"
+                    aria-hidden
+                  />
+                </summary>
                 <div className="mt-4">
                   <ExceptionsEditor bundle={bundle} />
                 </div>

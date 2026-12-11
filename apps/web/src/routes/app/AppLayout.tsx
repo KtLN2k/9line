@@ -26,7 +26,9 @@ import { useInstall } from '../../lib/pwa';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { FullPageSpinner } from '../RequireAuth';
 import { BusinessProvider, useBusinessLoader } from './BusinessContext';
+import { MobileTopBar } from './MobileTopBar';
 import { MY_BUSINESS_PATHS } from './MyBusiness';
+import { useScreenMotion } from './screens';
 
 export interface AppNavItem {
   to: string;
@@ -145,6 +147,7 @@ function Shell({ unread }: { unread: number }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const install = useInstall();
   const { pathname } = useLocation();
+  const motion = useScreenMotion();
   const moreActive = MORE_MOBILE.some((i) => i.to === pathname) && !MY_BUSINESS_PATHS.includes(pathname);
   const session = useSession();
   const navigate = useNavigate();
@@ -197,41 +200,23 @@ function Shell({ unread }: { unread: number }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-white/95 px-4 backdrop-blur-sm md:hidden">
-          <Link to="/" aria-label={he.a11y.homeLink}>
-            <Logo className="h-7 w-auto" />
-          </Link>
-          <span className="min-w-0 flex-1 truncate px-3 text-center text-[14px] font-bold">{biz.name}</span>
-          <Link
-            to="/app/notifications"
-            aria-label={unread > 0 ? `${n.notifications} (${unread} חדשות)` : n.notifications}
-            className="press relative -me-2 flex size-11 items-center justify-center rounded-full hover:bg-paper"
-          >
-            <Bell className="size-5" aria-hidden />
-            {unread > 0 && (
-              <span
-                aria-hidden
-                className="absolute top-1.5 end-1.5 flex min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-4.5 font-black text-on-accent ring-2 ring-white"
-              >
-                {unread > 9 ? '9+' : unread}
-              </span>
-            )}
-          </Link>
-        </header>
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
+        <MobileTopBar unread={unread} businessName={biz.name} />
         <main
           id="main"
           className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-36 sm:px-6 md:pb-10 lg:px-10 lg:pt-8"
         >
           <SetupBanner />
-          <Outlet />
+          <div key={pathname} className="screen" data-motion={motion}>
+            <Outlet />
+          </div>
         </main>
       </div>
 
       {/* Mobile bottom navigation, safe-area aware */}
       <nav
         aria-label={he.a11y.appNav}
-        className="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white md:hidden"
+        className="app-chrome pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white/95 backdrop-blur-md md:hidden"
       >
         {PRIMARY_MOBILE.map(({ to, label, Icon, match }) => {
           const active =
@@ -248,7 +233,8 @@ function Shell({ unread }: { unread: number }) {
               }`}
             >
               <span
-                className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${active ? 'bg-ink text-accent-bright' : ''}`}
+                className="nav-pill relative flex h-8 w-14 items-center justify-center rounded-full"
+                data-active={active || undefined}
               >
                 <Icon className="size-5" aria-hidden />
               </span>
@@ -263,7 +249,8 @@ function Shell({ unread }: { unread: number }) {
           className={`press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${moreActive ? 'font-bold text-ink' : 'font-medium text-muted'}`}
         >
           <span
-            className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${moreActive ? 'bg-ink text-accent-bright' : ''}`}
+            className="nav-pill relative flex h-8 w-14 items-center justify-center rounded-full"
+            data-active={moreActive || undefined}
           >
             <Ellipsis className="size-5" aria-hidden />
             {unread > 0 && (
@@ -285,7 +272,7 @@ function Shell({ unread }: { unread: number }) {
               <NavLink
                 to={to}
                 onClick={() => setMoreOpen(false)}
-                className="flex min-h-13 items-center gap-3 border-b border-line text-[17px] font-medium"
+                className="tap -mx-2 flex min-h-13 items-center gap-3 rounded-lg border-b border-line px-2 text-[17px] font-medium"
               >
                 <Icon className="size-5" aria-hidden />
                 {label}
@@ -300,7 +287,7 @@ function Shell({ unread }: { unread: number }) {
               href={pageHref}
               target="_blank"
               rel="noopener"
-              className="flex min-h-13 items-center gap-3 border-b border-line text-[17px] font-medium"
+              className="tap -mx-2 flex min-h-13 items-center gap-3 rounded-lg border-b border-line px-2 text-[17px] font-medium"
             >
               <ExternalLink className="size-5" aria-hidden />
               {he.app.overview.viewPage}
@@ -310,7 +297,7 @@ function Shell({ unread }: { unread: number }) {
             <button
               type="button"
               onClick={() => void logout()}
-              className="flex min-h-13 w-full items-center gap-3 text-[17px] font-medium"
+              className="tap -mx-2 flex min-h-13 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 text-[17px] font-medium"
             >
               <LogOut className="icon-dir size-5" aria-hidden />
               התנתקות

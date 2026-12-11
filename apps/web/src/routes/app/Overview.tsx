@@ -1,6 +1,6 @@
 import { formatDuration, formatPrice } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Ban, CalendarDays, ChevronLeft, type LucideIcon, Paintbrush, Plus, Share2 } from 'lucide-react';
+import { Ban, CalendarDays, ChevronDown, type LucideIcon, Paintbrush, Plus, Share2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -13,6 +13,7 @@ import {
   Skeleton,
   StatusBadge,
 } from '../../components/ui';
+import { ChevronForward } from '../../components/ui/DirIcons';
 import { api } from '../../lib/api';
 import { fmtDayMonth, fmtMinutes, fmtTime, fmtTodayLong } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
@@ -283,7 +284,7 @@ function NowNext({
             className="press ms-auto inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-control)] px-3 text-[15px] font-bold text-white hover:bg-white/10"
           >
             {to.details}
-            <ChevronLeft className="icon-dir size-4" aria-hidden />
+            <ChevronForward className="size-4" aria-hidden />
           </button>
         </div>
       </div>
@@ -293,7 +294,7 @@ function NowNext({
             <button
               type="button"
               onClick={() => onOpen(next.id)}
-              className="flex min-h-11 w-full items-center gap-3 text-start"
+              className="tap tap-dark -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 text-start"
             >
               <span className="shrink-0 text-[13px] font-bold text-accent-bright">{to.afterThis}</span>
               <Ltr className="shrink-0 font-extrabold tabular-nums">{fmtTime(next.startsAt, tz)}</Ltr>
@@ -301,7 +302,7 @@ function NowNext({
                 <span className="font-bold">{next.customerName}</span>
                 <span className="text-white/75"> · {next.serviceName}</span>
               </span>
-              <ChevronLeft className="icon-dir size-4 shrink-0" aria-hidden />
+              <ChevronForward className="size-4 shrink-0" aria-hidden />
             </button>
           ) : (
             <p className="text-[14px] text-white/80">{to.noneLater}</p>
@@ -330,7 +331,7 @@ function DayRow({
         type="button"
         data-booking={b.id}
         onClick={() => onOpen(b.id)}
-        className={`press flex min-h-16 w-full items-center gap-3 rounded-xl border p-3 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${
+        className={`tap flex min-h-16 w-full items-center gap-3 rounded-xl border p-3 text-start hover:border-ink/40 ${
           highlight ? 'row-flash border-accent' : 'border-line'
         }`}
       >
@@ -466,10 +467,7 @@ export function OverviewPage() {
               {earlier.length > 0 && (
                 <details className="group mt-3">
                   <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-[14px] font-bold text-muted hover:text-ink">
-                    <ChevronLeft
-                      className="icon-dir size-4 transition-transform group-open:-rotate-90"
-                      aria-hidden
-                    />
+                    <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
                     {to.earlierToday(earlier.length)}
                   </summary>
                   <ul className="mt-2 flex flex-col gap-2 opacity-80">
@@ -511,7 +509,7 @@ export function OverviewPage() {
                       <button
                         type="button"
                         onClick={() => setOpen(b.id)}
-                        className="flex min-h-13 w-full items-center gap-3 py-2.5 text-start hover:bg-paper"
+                        className="tap -mx-2 flex min-h-13 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-2.5 text-start hover:bg-paper"
                       >
                         <span className="w-32 shrink-0 text-[13px] whitespace-nowrap text-muted">
                           {fmtDayMonth(b.startsAt, tz)}

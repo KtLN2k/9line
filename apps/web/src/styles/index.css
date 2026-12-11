@@ -947,3 +947,209 @@ dialog.nav-drawer[data-closing]::backdrop {
 .offline-banner {
   padding-top: max(0.625rem, env(safe-area-inset-top));
 }
+
+/* ───────────── Native app feel on phones ───────────── */
+
+/* No double-tap zoom delay on controls; chrome (bars) isn't selectable or long-press previewed. */
+:where(a, button, summary, label, select, [role="button"], [role="tab"]) {
+  touch-action: manipulation;
+}
+.app-chrome {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Screens: push from the left (forward in RTL), back from the right, tabs crossfade. */
+.screen[data-motion="forward"] {
+  animation: screen-forward 320ms var(--ease-swift) backwards;
+}
+.screen[data-motion="back"] {
+  animation: screen-back 320ms var(--ease-swift) backwards;
+}
+.screen[data-motion="tab"] {
+  animation: screen-tab 260ms var(--ease-out) backwards;
+}
+@media (min-width: 768px) {
+  .screen[data-motion="forward"],
+  .screen[data-motion="back"],
+  .screen[data-motion="tab"] {
+    animation: screen-tab 200ms var(--ease-out) backwards;
+  }
+}
+@keyframes screen-forward {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+@keyframes screen-back {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@keyframes screen-tab {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Top bar: divider only once content scrolls under it; the title rises in when the large one leaves. */
+.mobile-topbar {
+  padding-top: env(safe-area-inset-top);
+  border-color: transparent;
+  transition:
+    border-color var(--duration-fast) linear,
+    background-color var(--duration-fast) linear;
+}
+.mobile-topbar[data-scrolled] {
+  border-color: var(--color-line);
+}
+.topbar-title-text {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+.topbar-title-text[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Bottom bar: the active tab's pill grows out from its centre (Material 3 style). */
+.nav-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-ink);
+  transform: scaleX(0.3);
+  opacity: 0;
+  transition:
+    transform 280ms var(--ease-swift),
+    opacity 180ms linear;
+  z-index: -1;
+}
+.nav-pill {
+  isolation: isolate;
+  transition: color 180ms linear;
+}
+.nav-pill[data-active] {
+  color: var(--color-accent-bright);
+}
+.nav-pill[data-active]::before {
+  transform: none;
+  opacity: 1;
+}
+
+/* Rows that open something: a pressed state you can feel, like a native list cell. */
+.tap {
+  transition:
+    background-color 120ms linear,
+    transform var(--duration-fast) var(--ease-out);
+}
+.tap:active {
+  background-color: rgb(11 32 43 / 0.05);
+  transform: scale(0.985);
+}
+.tap-dark:active {
+  background-color: rgb(255 255 255 / 0.08);
+}
+
+/* Bottom sheets: a grab handle; following the finger while dragged down; a closing animation. */
+.sheet-handle {
+  display: none;
+}
+@media (max-width: 639px) {
+  dialog.sheet .sheet-handle {
+    display: block;
+    width: 2.5rem;
+    height: 0.3125rem;
+    margin: 0.5rem auto 0;
+    border-radius: 999px;
+    background: var(--color-line);
+  }
+  dialog.sheet[data-dragging] {
+    transition: none;
+  }
+  dialog.sheet[data-settling] {
+    transition: transform 220ms var(--ease-swift);
+  }
+}
+dialog.sheet[data-closing] {
+  animation: sheet-out 200ms var(--ease-in-out) forwards;
+}
+dialog.modal[data-closing] {
+  animation: modal-out 160ms var(--ease-in-out) forwards;
+}
+dialog.drawer[data-closing] {
+  animation: drawer-out 200ms var(--ease-in-out) forwards;
+}
+dialog[data-closing]::backdrop {
+  animation: backdrop-out 200ms linear forwards;
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@media (min-width: 640px) {
+  @keyframes sheet-out {
+    to {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+}
+@keyframes modal-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes drawer-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (max-width: 639px) {
+  dialog.sheet[open]:not([data-closing]) {
+    animation: sheet-up 340ms var(--ease-swift);
+  }
+}
+dialog.drawer[open]:not([data-closing]) {
+  animation: drawer-from-edge 300ms var(--ease-swift);
+}
+dialog[open]:not([data-closing])::backdrop {
+  animation: backdrop-in 240ms linear;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+/* The drawer sits on the left (end side in RTL) and slides in from that edge. */
+@keyframes drawer-from-edge {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Safari still draws the native disclosure triangle on list-none summaries; our own chevron replaces it. */
+summary.list-none::-webkit-details-marker {
+  display: none;
+}

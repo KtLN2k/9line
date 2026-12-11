@@ -514,7 +514,7 @@ function AppleCard({ status: f, reload }: { status: IntegrationsStatus['feed']; 
               href={url.replace(/^https?:/, 'webcal:')}
               className="press inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-ink/15 bg-white px-4 font-bold hover:border-ink/40"
             >
-              <ExternalLink className="icon-dir size-4" aria-hidden />
+              <ExternalLink className="size-4" aria-hidden />
               פתיחה ביומן
             </a>
           </div>

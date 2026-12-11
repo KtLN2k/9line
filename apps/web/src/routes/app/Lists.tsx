@@ -191,7 +191,7 @@ export function BookingsPage() {
               {data.map((b) => (
                 <tr
                   key={b.id}
-                  className="relative flex cursor-pointer flex-wrap items-center gap-x-3 p-3 hover:bg-paper sm:table-row sm:p-0"
+                  className="tap relative flex cursor-pointer flex-wrap items-center gap-x-3 p-3 hover:bg-paper sm:table-row sm:p-0"
                 >
                   <td className="w-full sm:w-auto sm:p-3">
                     {/* The button covers the whole row, so any part of it opens the booking. */}
@@ -319,7 +319,7 @@ export function CustomersPage() {
               <button
                 type="button"
                 onClick={() => setOpen(c.id)}
-                className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 p-3 text-start hover:bg-paper sm:p-4"
+                className="tap flex w-full flex-wrap items-center gap-x-4 gap-y-1 p-3 text-start hover:bg-paper sm:p-4"
               >
                 <span
                   className="flex size-10 shrink-0 items-center justify-center rounded-full bg-paper font-extrabold"
@@ -503,7 +503,7 @@ function CustomerDrawer({ customerId, onClose }: { customerId: string | null; on
                     <button
                       type="button"
                       onClick={() => setOpenBooking(b.id)}
-                      className="flex w-full items-center gap-3 p-3 text-start hover:bg-paper"
+                      className="tap flex w-full items-center gap-3 p-3 text-start hover:bg-paper"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block font-bold">{b.serviceName}</span>
@@ -639,7 +639,7 @@ export function NotificationsPage() {
                   type="button"
                   disabled={!actionable}
                   onClick={() => openItem(n)}
-                  className={`flex w-full items-start gap-3 p-3 text-start transition-colors enabled:hover:bg-paper sm:p-4 ${n.readAt ? '' : 'bg-accent-soft/40'}`}
+                  className={`tap flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-paper sm:p-4 ${n.readAt ? '' : 'bg-accent-soft/40'}`}
                 >
                   <NotificationIcon type={n.type} />
                   <span className="min-w-0 flex-1">

@@ -1,11 +1,11 @@
 import { SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { prefersReducedMotion, scrollToSection } from '../lib/scroll';
 import { useSession } from '../lib/session';
 import { Container, LinkButton, Logo, SwapLabel } from './ui';
+import { ArrowForward } from './ui/DirIcons';
 
 const anchors = [
   { href: '/#how', label: he.nav.howItWorks },
@@ -231,7 +231,7 @@ function NavDrawer({
             const label = (
               <>
                 <span>{a.label}</span>
-                <ArrowLeft className="size-5 text-ink/30" aria-hidden />
+                <ArrowForward className="size-5 text-ink/30" aria-hidden />
               </>
             );
             const cls =

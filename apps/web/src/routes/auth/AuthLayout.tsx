@@ -1,8 +1,8 @@
 import { he } from '@9line/shared/i18n';
-import { ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Logo, SkipLink } from '../../components/ui';
+import { ArrowBack } from '../../components/ui/DirIcons';
 import { useTitle } from '../../lib/useTitle';
 
 export type AuthPhoto = 'barber' | 'nails';
@@ -75,7 +75,7 @@ export function AuthFrame({
               aria-label={back.label}
               className="press -ms-1.5 inline-flex size-11 items-center justify-center rounded-full text-ink transition-colors duration-[var(--duration-hover)] hover:bg-ink/6 lg:order-last lg:ms-0 lg:size-auto lg:gap-2 lg:rounded-[var(--radius-control)] lg:px-2 lg:py-1.5 lg:text-[15px] lg:font-medium lg:text-muted lg:hover:bg-transparent lg:hover:text-ink"
             >
-              <ArrowRight className="size-6 lg:size-[18px]" aria-hidden />
+              <ArrowBack className="size-6 lg:size-[18px]" aria-hidden />
               <span className="hidden lg:inline">{back.label}</span>
             </Link>
             <Link to="/" aria-label={he.a11y.homeLink} className="justify-self-center lg:justify-self-start">

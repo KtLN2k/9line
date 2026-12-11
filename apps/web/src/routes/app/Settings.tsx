@@ -1,5 +1,5 @@
 import { he } from '@9line/shared/i18n';
-import { Plug } from 'lucide-react';
+import { ChevronDown, Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { InstallApp } from '../../components/InstallApp';
@@ -243,8 +243,14 @@ export function PageEditorPage() {
                   </Button>
                 </div>
               </div>
-              <details className="rounded-xl border border-line p-4">
-                <summary className="cursor-pointer font-bold">שינוי כתובת העמוד</summary>
+              <details className="group rounded-xl border border-line p-4">
+                <summary className="tap -m-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg p-2 font-bold">
+                  שינוי כתובת העמוד
+                  <ChevronDown
+                    className="size-5 text-muted transition-transform group-open:rotate-180"
+                    aria-hidden
+                  />
+                </summary>
                 <p className="my-3 text-[14px] text-muted">
                   שימו לב: קישורים ישנים וקודי QR שהודפסו יפסיקו לעבוד.
                 </p>
