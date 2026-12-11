@@ -16,7 +16,7 @@ export interface OptionalConfig {
   /** Android application id and its signing certificate SHA-256 fingerprint(s), comma-separated. App Links. */
   ANDROID_PACKAGE_NAME?: string;
   ANDROID_CERT_SHA256?: string;
-  /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts calendar OAuth tokens at rest. */
+  /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts calendar and Apple OAuth tokens at rest. */
   TOKEN_ENCRYPTION_KEY?: string;
 }
 

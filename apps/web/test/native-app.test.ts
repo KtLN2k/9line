@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runScheduled } from '../worker';
 import { Client, call, type TestEnv, uniqueEmail } from './helpers';
 
 const IOS = 'capacitor://localhost';
@@ -208,6 +209,8 @@ async function appleSetup() {
     cfg,
     who: { sub: `apple-${crypto.randomUUID()}`, email: uniqueEmail('apple-app'), email_verified: 'true' },
     secretSubs: [] as string[],
+    nonce: null as string | null,
+    revokeStatus: 200,
     revoked: [] as { clientId: string | null; token: string | null }[],
   };
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -218,16 +221,21 @@ async function appleSetup() {
     a.secretSubs.push(claims.sub);
     if (url === 'https://appleid.apple.com/auth/revoke') {
       a.revoked.push({ clientId: form.get('client_id'), token: form.get('token') });
-      return new Response(null, { status: 200 });
+      return new Response(null, { status: a.revokeStatus });
     }
     if (url !== 'https://appleid.apple.com/auth/token') throw new Error(`unexpected ${url}`);
     const idToken = `${b64({ alg: 'RS256' })}.${b64({
       iss: 'https://appleid.apple.com',
       aud: form.get('client_id'),
       exp: Math.floor(Date.now() / 1000) + 600,
+      nonce: form.get('client_id') === a.cfg.APPLE_CLIENT_ID ? a.nonce : undefined,
       ...a.who,
     })}.sig`;
-    return Response.json({ access_token: 'at', id_token: idToken, refresh_token: 'apple-refresh-1' });
+    return Response.json({
+      access_token: 'at',
+      id_token: idToken,
+      refresh_token: `mock-refresh:${claims.sub}`,
+    });
   });
   return a;
 }
@@ -235,39 +243,111 @@ async function appleSetup() {
 describe('sign-in from the iOS app with Apple', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('reports appleNative only with a bundle id', async () => {
+  it('offers Apple sign-in only when its encryption key is valid', async () => {
     const a = await appleSetup();
     const without = { ...a.cfg, APPLE_BUNDLE_ID: undefined };
     const p1 = (await (await call('/api/v1/auth/providers', {}, without)).json()) as Record<string, boolean>;
     expect(p1).toMatchObject({ apple: true, appleNative: false });
     const p2 = (await (await call('/api/v1/auth/providers', {}, a.cfg)).json()) as Record<string, boolean>;
     expect(p2).toMatchObject({ apple: true, appleNative: true });
+    for (const key of [undefined, 'invalid-key']) {
+      const config = { ...a.cfg, TOKEN_ENCRYPTION_KEY: key };
+      const providers = await (await call('/api/v1/auth/providers', {}, config)).json();
+      expect(providers).toMatchObject({ apple: false, appleNative: false });
+      const web = new Client();
+      web.env = config;
+      const start = await web.get('/api/v1/auth/oauth/apple/start');
+      expect(start.headers.get('location')).toBe('/login?oauth=not_configured');
+      expect(
+        (await new AppClient(IOS, config).post('/api/v1/auth/native/apple', { code: 'apple-code-12345' })).ok,
+      ).toBe(false);
+    }
+    expect(a.secretSubs).toEqual([]);
   });
 
-  it('redeems with the bundle id, keeps the name, stores the refresh token sealed, and revokes it on deletion', async () => {
+  it('keeps one encrypted token per Apple client and revokes both after account deletion', async () => {
+    const a = await appleSetup();
+    const web = new Client();
+    web.env = a.cfg;
+    const start = await web.get('/api/v1/auth/oauth/apple/start');
+    const location = start.headers.get('location');
+    if (!location) throw new Error('Missing Apple authorization URL');
+    const params = new URL(location).searchParams;
+    a.nonce = params.get('nonce');
+    const state = params.get('state');
+    if (!state) throw new Error('Missing Apple authorization state');
+    const callback = await web.form('/api/v1/auth/oauth/apple/callback', { code: 'apple-web-code', state });
+    expect(callback.headers.get('location')).toBe('/app');
+
+    const app = new AppClient(IOS, a.cfg);
+    const res = await app.post('/api/v1/auth/native/apple', { code: 'apple-code-12345' });
+    expect(res.status, await res.clone().text()).toBe(200);
+    const body = (await res.json()) as { sessionToken: string; user: { id: string; email: string } };
+    expect(body.user.id).toBe((await me(web))?.id);
+    expect(a.secretSubs).toEqual([a.cfg.APPLE_CLIENT_ID, a.cfg.APPLE_BUNDLE_ID]);
+
+    const rows = await env.DB.prepare(
+      `SELECT t.client_id, t.refresh_token_enc FROM apple_auth_tokens t JOIN auth_accounts a ON a.id = t.auth_account_id
+       WHERE a.user_id = ?1 ORDER BY t.client_id`,
+    )
+      .bind(body.user.id)
+      .all<{ client_id: string; refresh_token_enc: string }>();
+    expect(rows.results.map((row) => row.client_id)).toEqual([a.cfg.APPLE_CLIENT_ID, a.cfg.APPLE_BUNDLE_ID]);
+    for (const row of rows.results) expect(row.refresh_token_enc).toMatch(/^v1\./);
+
+    app.token = body.sessionToken;
+    expect((await app.post('/api/v1/auth/account/delete', { confirmEmail: body.user.email })).status).toBe(
+      200,
+    );
+    await vi.waitFor(() =>
+      expect(a.revoked).toEqual(
+        expect.arrayContaining([
+          { clientId: a.cfg.APPLE_CLIENT_ID, token: `mock-refresh:${a.cfg.APPLE_CLIENT_ID}` },
+          { clientId: a.cfg.APPLE_BUNDLE_ID, token: `mock-refresh:${a.cfg.APPLE_BUNDLE_ID}` },
+        ]),
+      ),
+    );
+    expect(a.revoked).toHaveLength(2);
+    expect(await me(app)).toBeNull();
+  });
+
+  it('retains encrypted revocation work after a provider failure and the cron retries it once', async () => {
     const a = await appleSetup();
     const app = new AppClient(IOS, a.cfg);
     const res = await app.post('/api/v1/auth/native/apple', { code: 'apple-code-12345', name: 'מיכל לוי' });
-    expect(res.status, await res.clone().text()).toBe(200);
+    expect(res.status).toBe(200);
     const body = (await res.json()) as { sessionToken: string; user: { name: string; email: string } };
     expect(body.user.name).toBe('מיכל לוי');
-    expect(a.secretSubs).toEqual(['il.example.nineline']);
-
-    const row = await env.DB.prepare(
-      `SELECT client_id, refresh_token_enc FROM auth_accounts WHERE provider_id = 'apple' AND account_id = ?1`,
-    )
-      .bind(a.who.sub)
-      .first<{ client_id: string; refresh_token_enc: string }>();
-    expect(row?.client_id).toBe('il.example.nineline');
-    expect(row?.refresh_token_enc).toMatch(/^v1\./);
-    expect(row?.refresh_token_enc).not.toContain('apple-refresh-1');
-
     app.token = body.sessionToken;
-    const del = await app.post('/api/v1/auth/account/delete', { confirmEmail: body.user.email });
-    expect(del.status).toBe(200);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(a.revoked).toEqual([{ clientId: 'il.example.nineline', token: 'apple-refresh-1' }]);
+    a.revokeStatus = 503;
+
+    expect((await app.post('/api/v1/auth/account/delete', { confirmEmail: body.user.email })).status).toBe(
+      200,
+    );
     expect(await me(app)).toBeNull();
+    await vi.waitFor(() => expect(a.revoked).toHaveLength(1));
+    const job = await env.DB.prepare(
+      'SELECT id, refresh_token_enc, attempts FROM apple_revocations WHERE client_id = ?1',
+    )
+      .bind(a.cfg.APPLE_BUNDLE_ID)
+      .first<{ id: string; refresh_token_enc: string; attempts: number }>();
+    expect(job).toMatchObject({ refresh_token_enc: expect.stringMatching(/^v1\./), attempts: 1 });
+
+    a.revokeStatus = 200;
+    const bindings = { ...env, ...a.cfg };
+    await runScheduled(bindings);
+    expect(a.revoked).toHaveLength(1);
+    await env.DB.prepare('UPDATE apple_revocations SET next_attempt_at = 0 WHERE id = ?1')
+      .bind(job?.id)
+      .run();
+    await Promise.all([runScheduled(bindings), runScheduled(bindings)]);
+    expect(a.revoked).toEqual([
+      { clientId: a.cfg.APPLE_BUNDLE_ID, token: `mock-refresh:${a.cfg.APPLE_BUNDLE_ID}` },
+      { clientId: a.cfg.APPLE_BUNDLE_ID, token: `mock-refresh:${a.cfg.APPLE_BUNDLE_ID}` },
+    ]);
+    expect(
+      await env.DB.prepare('SELECT id FROM apple_revocations WHERE id = ?1').bind(job?.id).first(),
+    ).toBeNull();
   });
 
   it('rejects an ID token issued to the web Services ID when the app redeems', async () => {

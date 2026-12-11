@@ -1,11 +1,16 @@
 import { b64url, randomToken, sha256 } from './crypto';
+import { encryptionConfigured } from './secretbox';
 import type { AppEnv } from './types';
 
 export type OAuthProvider = 'google' | 'apple';
 
 export function providerConfigured(env: AppEnv['Bindings'], p: OAuthProvider): boolean {
   if (p === 'google') return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-  return Boolean(env.APPLE_CLIENT_ID && env.APPLE_TEAM_ID && env.APPLE_KEY_ID && env.APPLE_PRIVATE_KEY);
+  return Boolean(env.APPLE_CLIENT_ID) && appleSigningConfigured(env) && encryptionConfigured(env);
+}
+
+function appleSigningConfigured(env: AppEnv['Bindings']): boolean {
+  return Boolean(env.APPLE_TEAM_ID && env.APPLE_KEY_ID && env.APPLE_PRIVATE_KEY);
 }
 
 /** Sign in with Apple from the iOS app: the same Apple key, with the app's bundle id as client_id. */
@@ -186,17 +191,17 @@ async function redeemCode(
 }
 
 /**
- * Apple requires apps that offer Sign in with Apple to revoke the user's tokens when the account is
- * deleted. Best effort: returns false on failure, and deletion never waits for it.
+ * Apple returns 200 both for a successful revocation and for a token already revoked.
  */
 export async function revokeAppleToken(
   env: AppEnv['Bindings'],
   clientId: string,
   refreshToken: string,
 ): Promise<boolean> {
-  if (!providerConfigured(env, 'apple')) return false;
+  if (!appleSigningConfigured(env)) return false;
   const res = await fetch('https://appleid.apple.com/auth/revoke', {
     method: 'POST',
+    signal: AbortSignal.timeout(10_000),
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: clientId,

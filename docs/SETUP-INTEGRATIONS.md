@@ -216,8 +216,11 @@ Needed only once the apps exist (docs/APP-PLAN.md). Server side is ready since s
 - **Universal Links / App Links:** set `APPLE_BUNDLE_ID` (with `APPLE_TEAM_ID`), and
   `ANDROID_PACKAGE_NAME` + `ANDROID_CERT_SHA256` (from Play Console → App integrity → App signing).
   Check `https://9line.co.il/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`.
-- **Apple token revocation on account deletion** needs `TOKEN_ENCRYPTION_KEY` (section 1); without it Apple
-  tokens are not kept, so there is nothing to revoke.
+- **Apple sign-in on the web and iOS** requires a valid `TOKEN_ENCRYPTION_KEY` (section 1). The Worker stores
+  an encrypted token for each Apple client ID. Deletion queues each token for revocation in the same database
+  batch as account removal. The existing cron retries failed revocations for up to seven days. It then
+  deletes any remaining encrypted token and logs the number of expired jobs. A legacy Apple user who signed in
+  before tokens were stored needs to sign in again to populate the grant, or remove 9line from their Apple Account manually.
 
 ## 6. Cloudflare (summary)
 

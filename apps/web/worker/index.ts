@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { processAppleRevocations } from './lib/apple-revocation';
 import { ApiError, errorResponse } from './lib/errors';
 import { queueUpcomingAlerts } from './lib/inbox';
 import { log } from './lib/log';
@@ -48,7 +49,11 @@ app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 /** Scheduled work, with a heartbeat row so the platform admin can see it runs (and when it failed). */
 export async function runScheduled(env: Env): Promise<void> {
   const now = Date.now();
-  const results = await Promise.allSettled([processOutbox(env, 50), queueUpcomingAlerts(env.DB, now)]);
+  const results = await Promise.allSettled([
+    processOutbox(env, 50),
+    queueUpcomingAlerts(env.DB, now),
+    processAppleRevocations(env, now),
+  ]);
   const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failure) log('error', 'cron_failed', { error: String(failure.reason).slice(0, 200) });
   await env.DB.prepare(

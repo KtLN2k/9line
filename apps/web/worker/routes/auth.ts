@@ -2,6 +2,7 @@ import { ForgotInput, LoginInput, RegisterInput, ResetInput, VerifyInput } from 
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { appleTokenStmt, processAppleRevocations, queueAppleRevocations } from '../lib/apple-revocation';
 import { auditStmt } from '../lib/audit';
 import { hashPassword, newId, randomToken, sha256, verifyPassword } from '../lib/crypto';
 import { emailConfigured, sendEmail } from '../lib/email';
@@ -19,11 +20,10 @@ import {
   type OAuthIdentity,
   type OAuthProvider,
   providerConfigured,
-  revokeAppleToken,
   startAuthorization,
 } from '../lib/oauth';
 import { rateLimit } from '../lib/ratelimit';
-import { encryptionConfigured, open, seal } from '../lib/secretbox';
+import { open } from '../lib/secretbox';
 import { createSession, destroySession, requireUser } from '../lib/session';
 import type { AppEnv, SessionUser } from '../lib/types';
 
@@ -297,19 +297,8 @@ auth.post('/account/delete', async (c) => {
       if (token) grants.push(token);
     }
   }
-  // Sign in with Apple: Apple requires revoking the user's tokens when the account is deleted.
-  const appleTokens: { clientId: string; token: string }[] = [];
-  const apple = await c.env.DB.prepare(
-    `SELECT id, client_id, refresh_token_enc FROM auth_accounts
-      WHERE user_id = ?1 AND provider_id = 'apple' AND refresh_token_enc IS NOT NULL AND client_id IS NOT NULL`,
-  )
-    .bind(user.id)
-    .all<{ id: string; client_id: string; refresh_token_enc: string }>();
-  for (const a of apple.results) {
-    const token = await open(c.env, a.refresh_token_enc, `${a.id}:refresh`).catch(() => null);
-    if (token) appleTokens.push({ clientId: a.client_id, token });
-  }
-  await c.env.DB.batch([
+  const [appleRevocations] = await c.env.DB.batch([
+    queueAppleRevocations(c.env.DB, user.id, Date.now()),
     ...results.map((r) => c.env.DB.prepare('DELETE FROM businesses WHERE id = ?1').bind(r.business_id)),
     auditStmt(c.env.DB, 'user.delete', {
       targetType: 'user',
@@ -320,7 +309,7 @@ auth.post('/account/delete', async (c) => {
   ]);
   await destroySession(c);
   for (const token of grants) defer(c, revokeGoogleToken(token));
-  for (const t of appleTokens) defer(c, revokeAppleToken(c.env, t.clientId, t.token));
+  if (appleRevocations?.meta.changes) defer(c, processAppleRevocations(c.env));
   return c.json({ ok: true });
 });
 
@@ -358,11 +347,11 @@ async function resolveOAuthUser(
 ): Promise<{ userId: string } | { error: 'email_unverified' }> {
   const now = Date.now();
   const linked = await c.env.DB.prepare(
-    `SELECT u.id FROM auth_accounts a JOIN users u ON u.id = a.user_id
+    `SELECT u.id, a.id AS accountId FROM auth_accounts a JOIN users u ON u.id = a.user_id
       WHERE a.provider_id = ?1 AND a.account_id = ?2 AND u.deleted_at IS NULL`,
   )
     .bind(p, identity.subject)
-    .first<{ id: string }>();
+    .first<{ id: string; accountId: string }>();
   let userId = linked?.id;
   if (!userId) {
     const byEmail = await c.env.DB.prepare(
@@ -398,10 +387,11 @@ async function resolveOAuthUser(
         ).bind(userId, identity.email, identity.emailVerified ? 1 : 0, identity.name ?? appleName, now),
       );
     }
+    const accountId = newId();
     stmts.push(
       c.env.DB.prepare(
         `INSERT INTO auth_accounts (id, user_id, provider_id, account_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
-      ).bind(newId(), userId, p, identity.subject, now),
+      ).bind(accountId, userId, p, identity.subject, now),
       auditStmt(c.env.DB, `user.oauth_${byEmail ? 'link' : 'register'}`, {
         actorUserId: userId,
         targetType: 'user',
@@ -409,36 +399,16 @@ async function resolveOAuthUser(
         data: { provider: p },
       }),
     );
+    const token = await appleTokenStmt(c.env, accountId, identity);
+    if (token) stmts.push(token);
     if (!byEmail) stmts.push(welcomeStmt(c.env.DB, userId, now));
     await c.env.DB.batch(stmts);
     if (!byEmail) defer(c, processOutbox(c.env, 5));
+  } else if (linked) {
+    const token = await appleTokenStmt(c.env, linked.accountId, identity);
+    if (token) await token.run();
   }
-  if (identity.refreshToken) await keepAppleRefreshToken(c, identity);
   return { userId };
-}
-
-/**
- * Keeps Apple's newest refresh token (encrypted, bound to its row) so account deletion can revoke it.
- * Without TOKEN_ENCRYPTION_KEY nothing is stored, and deletion has nothing to revoke.
- */
-async function keepAppleRefreshToken(c: Context<AppEnv>, identity: OAuthIdentity): Promise<void> {
-  if (!identity.refreshToken || !encryptionConfigured(c.env)) return;
-  const row = await c.env.DB.prepare(
-    `SELECT id FROM auth_accounts WHERE provider_id = 'apple' AND account_id = ?1`,
-  )
-    .bind(identity.subject)
-    .first<{ id: string }>();
-  if (!row) return;
-  await c.env.DB.prepare(
-    'UPDATE auth_accounts SET refresh_token_enc = ?2, client_id = ?3, updated_at = ?4 WHERE id = ?1',
-  )
-    .bind(
-      row.id,
-      await seal(c.env, identity.refreshToken, `${row.id}:refresh`),
-      identity.clientId,
-      Date.now(),
-    )
-    .run();
 }
 
 async function finishOAuth(
@@ -451,6 +421,7 @@ async function finishOAuth(
   if (!code || !state) return c.redirect('/login?oauth=failed', 302);
   const stored = await consumeState(c.env, p, state);
   if (!stored) return c.redirect('/login?oauth=expired', 302);
+  if (p === 'apple' && !providerConfigured(c.env, p)) return c.redirect('/login?oauth=not_configured', 302);
   const identity = await exchangeCode(
     c.env,
     p,

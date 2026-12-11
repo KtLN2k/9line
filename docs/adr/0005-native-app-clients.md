@@ -22,8 +22,10 @@ Google also refuses its web sign-in inside app web views.
   the web flow (ADR-0003), so the ID token needs no JWKS check. Google: the server auth code for our web
   client id, redeemed with the web redirect URI. Apple: `client_id` = `APPLE_BUNDLE_ID`, client secret
   signed for that id. Account resolution and linking rules are shared with the web flow.
-- **Apple token revocation:** Apple's refresh token is kept sealed (AES-GCM, `TOKEN_ENCRYPTION_KEY`, bound
-  to its `auth_accounts` row, with its `client_id`) and revoked at `/auth/revoke` when the account is deleted.
+- **Apple token revocation:** Web and iOS sign-in require a valid `TOKEN_ENCRYPTION_KEY`. A refresh token
+  is sealed (AES-GCM) for each Apple account and client ID. Account deletion enqueues the ciphertext and
+  client ID before deleting the account in the same batch. The Worker retries failed `/auth/revoke` calls
+  from the cron and removes the queued token on success or after seven days.
 - **Push devices:** `push_devices` table and `POST /auth/push-devices`, `/auth/push-devices/remove`.
   Sending comes in stage 4.
 - **Deep links:** the Worker serves `/.well-known/apple-app-site-association` and `assetlinks.json` from

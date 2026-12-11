@@ -2,10 +2,26 @@
 -- Forward-only. Apply to preview before production, e.g.
 --   wrangler d1 migrations apply 9line-preview-db --env preview --remote
 
--- Sign in with Apple: which client_id a provider token belongs to (the web Services ID or the iOS
--- bundle id). Apple's refresh token is kept in the existing refresh_token_enc (AES-GCM, only when
--- TOKEN_ENCRYPTION_KEY is set) so that deleting the account can revoke it, as Apple requires.
-ALTER TABLE auth_accounts ADD COLUMN client_id TEXT;
+-- Apple issues separate tokens for the web Services ID and the iOS bundle ID.
+CREATE TABLE apple_auth_tokens (
+  id                TEXT PRIMARY KEY,
+  auth_account_id   TEXT NOT NULL REFERENCES auth_accounts(id) ON DELETE CASCADE,
+  client_id         TEXT NOT NULL,
+  refresh_token_enc TEXT NOT NULL,
+  UNIQUE (auth_account_id, client_id)
+);
+
+-- Account deletion copies only the encrypted token and its client to this queue.
+-- No user or business foreign key: retries must survive account deletion.
+CREATE TABLE apple_revocations (
+  id                TEXT PRIMARY KEY,
+  client_id         TEXT NOT NULL,
+  refresh_token_enc TEXT NOT NULL,
+  attempts          INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at   INTEGER NOT NULL,
+  expires_at        INTEGER NOT NULL
+);
+CREATE INDEX idx_apple_revocations_due ON apple_revocations(next_attempt_at);
 
 -- Devices that receive push notifications (sending comes in stage 4). One row per device token;
 -- a token that moves to another account is reassigned, and rows go with the user.
