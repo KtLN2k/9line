@@ -99,7 +99,7 @@ export function CalendarPreview({ className = '' }: { className?: string }) {
         className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_30px_70px_-40px_rgb(0_0_0/0.35)]"
       >
         <div className="flex">
-          <div className="hidden w-44 shrink-0 flex-col gap-1 border-e border-line p-3 sm:flex">
+          <div className="calendar-preview-nav hidden w-44 shrink-0 flex-col gap-1 border-e border-line p-3 sm:flex">
             <Logo className="mb-3 h-5 w-auto self-start" />
             {nav.map(({ label, Icon, active }) => (
               <span

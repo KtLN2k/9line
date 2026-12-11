@@ -47,7 +47,7 @@ test.describe('page editor: colours, fonts, photos, draft and publish', () => {
     const pub = await page.context().newPage();
     await pub.goto(`/b/${slug}`);
     await expect(pub.getByRole('heading', { level: 1 })).toBeVisible();
-    expect(await accentOf(pub.locator('[data-business-page]'))).toBe('#ff701f');
+    expect(await accentOf(pub.locator('[data-business-page]'))).toBe('#23777c');
 
     // Publish.
     await page.getByRole('button', { name: 'פרסום השינויים' }).click();

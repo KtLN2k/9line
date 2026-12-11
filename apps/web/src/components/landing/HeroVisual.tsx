@@ -8,7 +8,7 @@ export function HeroVisual() {
       <img
         src={HERO_PHOTO.src}
         srcSet={HERO_PHOTO.srcSet}
-        sizes="(min-width: 1024px) 60vw, 100vw"
+        sizes="100vw"
         width={HERO_PHOTO.width}
         height={HERO_PHOTO.height}
         alt={he.landing.heroPhotoAlt}

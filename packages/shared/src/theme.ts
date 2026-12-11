@@ -53,9 +53,10 @@ export const PageTheme = z.object({
 export type PageTheme = z.infer<typeof PageTheme>;
 export const DEFAULT_THEME: PageTheme = { accent: null, font: null, logoStyle: 'horizontal' };
 
-/** Curated accents that work on white with dark or light text. The first one is 9line orange. */
+/** Curated accents that work on white with dark or light text. The first one is the default brand accent. */
 export const ACCENT_PALETTE: { hex: string; name: string }[] = [
-  { hex: '#ff701f', name: 'כתום 9line' },
+  { hex: '#23777c', name: 'טורקיז 9line' },
+  { hex: '#ff701f', name: 'כתום' },
   { hex: '#111111', name: 'שחור' },
   { hex: '#c4532d', name: 'טרקוטה' },
   { hex: '#d48a9a', name: 'ורוד פודרה' },
@@ -68,7 +69,7 @@ export const ACCENT_PALETTE: { hex: string; name: string }[] = [
   { hex: '#1e3a5f', name: 'כחול לילה' },
   { hex: '#5b3a6b', name: 'חציל' },
 ];
-export const BRAND_ACCENT = '#ff701f';
+export const BRAND_ACCENT = '#23777c';
 
 type Rgb = [number, number, number];
 

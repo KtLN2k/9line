@@ -10,7 +10,8 @@ const fontPath = new URL(
 const buf = readFileSync(fontPath);
 const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 
-const ORANGE = '#FF701F';
+const TEAL = '#23777C';
+const LIGHT_TEAL = '#59B1B4';
 const SIZE = 100;
 const TRACKING = -0.055 * SIZE; // tight editorial tracking
 
@@ -40,7 +41,7 @@ function bbox(paths) {
   return { x1, y1, x2, y2 };
 }
 
-function wordmark(letters) {
+function wordmark(letters, accent) {
   const glyphs = layout('9line');
   const b = bbox(glyphs.map((g) => g.path));
   const pad = 2;
@@ -53,7 +54,7 @@ function wordmark(letters) {
     .slice(1)
     .map((g) => g.path.toPathData(2))
     .join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="9line"><title>9line</title><g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)})"><path fill="${ORANGE}" d="${nine}"/><path fill="${letters}" d="${rest}"/></g></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="9line"><title>9line</title><g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)})"><path fill="${accent}" d="${nine}"/><path fill="${letters}" d="${rest}"/></g></svg>\n`;
 }
 
 function favicon() {
@@ -63,7 +64,7 @@ function favicon() {
   const gw = (b.x2 - b.x1) * s;
   const tx = (64 - gw) / 2 - b.x1 * s;
   const ty = 9 - b.y1 * s;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>9line</title><rect width="64" height="64" rx="14" fill="#111111"/><path fill="${ORANGE}" transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${s.toFixed(4)})" d="${g.toPathData(2)}"/></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>9line</title><rect width="64" height="64" rx="14" fill="#0B202B"/><path fill="${LIGHT_TEAL}" transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${s.toFixed(4)})" d="${g.toPathData(2)}"/></svg>\n`;
 }
 
 const out = [
@@ -72,8 +73,8 @@ const out = [
 ];
 for (const dir of out) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(new URL('9line-on-light.svg', dir), wordmark('#111111'));
-  writeFileSync(new URL('9line-on-dark.svg', dir), wordmark('#FFFFFF'));
+  writeFileSync(new URL('9line-on-light.svg', dir), wordmark('#0B202B', TEAL));
+  writeFileSync(new URL('9line-on-dark.svg', dir), wordmark('#FFFFFF', LIGHT_TEAL));
   writeFileSync(new URL('9line-favicon.svg', dir), favicon());
 }
 writeFileSync(new URL('../apps/web/public/favicon.svg', import.meta.url), favicon());
