@@ -81,9 +81,13 @@ test.describe('sign in / sign up tabs', () => {
     await page.getByRole('tab', { name: 'הרשמה' }).click();
     await expect(page).toHaveURL(/\/register\?next=/);
     await page.getByRole('tab', { name: 'התחברות' }).click();
-    await page.getByLabel('אימייל').fill(email);
-    await page.getByLabel('סיסמה', { exact: true }).fill(PASSWORD);
-    await page.getByRole('button', { name: 'התחברות', exact: true }).click();
+    // Both forms have email and password fields. Wait for the login panel to replace sign-up
+    // before typing, so a tab transition cannot discard values entered into the outgoing form.
+    const login = page.getByRole('tabpanel', { name: 'התחברות', exact: true });
+    await expect(login).toBeVisible();
+    await login.getByLabel('אימייל').fill(email);
+    await login.getByLabel('סיסמה', { exact: true }).fill(PASSWORD);
+    await login.getByRole('button', { name: 'התחברות', exact: true }).click();
     await expect(page).toHaveURL(/\/app\/calendar\?date=2030-01-15$/);
 
     // An outside address is never followed.
