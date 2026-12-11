@@ -16,6 +16,7 @@ import {
 import { ChevronForward } from '../../components/ui/DirIcons';
 import { api } from '../../lib/api';
 import { fmtLongDate, fmtTime } from '../../lib/format';
+import { apiBase } from '../../lib/native';
 import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
 import { useIsNarrow } from '../../lib/useNarrow';
@@ -34,7 +35,7 @@ interface StaffDetail {
 }
 
 export function staffPhotoUrl(id: string, version: number | null | undefined): string | null {
-  return version ? `/api/v1/staff-photo/${id}?v=${version}` : null;
+  return version ? `${apiBase()}/api/v1/staff-photo/${encodeURIComponent(id)}?v=${version}` : null;
 }
 
 function Avatar({ name, photo, size = 'md' }: { name: string; photo: string | null; size?: 'md' | 'lg' }) {

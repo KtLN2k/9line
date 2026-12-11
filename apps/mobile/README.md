@@ -9,10 +9,11 @@ server side (Bearer sessions, CORS for the app, `.well-known` files) is
 
 - The app's files come from `apps/web/dist/client`. Nothing loads from a live URL.
 - The page runs at `capacitor://localhost` (iOS) or `https://localhost` (Android). The API, public
-  business pages and shared links use `VITE_SITE_ORIGIN`, which defaults to `https://9line.co.il`.
-  To point a test build at a preview server, set it when building the web app.
+  business pages and shared links use `VITE_SITE_ORIGIN`. Local and GitHub test builds default to
+  `https://9line-preview.versus-magazine.workers.dev`. Set the origin at build time or in a manual
+  workflow run when the app should use another server.
 - `apps/web/src/lib/native.ts` holds everything that only runs in the app: the stored session
-  token, opening other sites in the browser sheet, the Android back button, deep links, the
+  token (iOS Keychain or Android Keystore-backed encryption), opening other sites in the browser sheet, the Android back button, deep links, the
   status bar and the splash screen. In a browser it does nothing, and its plugins are not loaded.
 - Inside the app the web sign-in buttons for Google and Apple are hidden; the phone's own sign-in
   comes in stage 3. Connecting Google Calendar opens the website for now.

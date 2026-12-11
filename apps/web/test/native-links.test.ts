@@ -26,7 +26,15 @@ describe('links inside the iOS and Android apps', () => {
       '/reset-password#token=abc',
     );
     expect(deepLinkPath('https://www.9line.co.il/app/calendar?d=1', SITE)).toBe('/app/calendar?d=1');
-    expect(deepLinkPath('https://9line.co.il', SITE)).toBe('/');
+    expect(deepLinkPath('https://9line.co.il', SITE)).toBeNull();
+    expect(deepLinkPath('https://9line.co.il:8443/app', SITE)).toBeNull();
+    expect(deepLinkPath('https://9line.co.il/b/rotem', SITE)).toBeNull();
+    expect(deepLinkPath('https://9line.co.il/m/example', SITE)).toBeNull();
+    expect(deepLinkPath('https://9line.co.il/admin', SITE)).toBeNull();
+    expect(deepLinkPath('https://9line.co.il/apply', SITE)).toBeNull();
+    const preview = 'https://9line-preview.versus-magazine.workers.dev';
+    expect(deepLinkPath(`${preview}/app/calendar?day=1`, preview)).toBe('/app/calendar?day=1');
+    expect(deepLinkPath('https://9line.co.il/app/calendar', preview)).toBeNull();
     expect(deepLinkPath('http://9line.co.il/app', SITE)).toBeNull();
     expect(deepLinkPath('https://9line.co.il.evil.test/app', SITE)).toBeNull();
     expect(deepLinkPath('https://evil.test/app', SITE)).toBeNull();

@@ -15,7 +15,8 @@ interface CapacitorGlobal {
 }
 
 /** The website's address. The app talks to it; the browser uses its own origin. */
-export const SITE_ORIGIN: string = import.meta.env.VITE_SITE_ORIGIN || 'https://9line.co.il';
+const PREVIEW_ORIGIN = 'https://9line-preview.versus-magazine.workers.dev';
+export const SITE_ORIGIN = new URL(import.meta.env.VITE_SITE_ORIGIN || PREVIEW_ORIGIN).origin;
 
 export function isNativeApp(): boolean {
   if (typeof window === 'undefined') return false;
@@ -35,8 +36,22 @@ export function siteOrigin(): string {
 
 // --- Session token (app only) ---------------------------------------------------------------
 
-const TOKEN_KEY = 'nl_session';
+interface SessionVaultPlugin {
+  read(): Promise<{ token?: string }>;
+  write(data: { token: string }): Promise<void>;
+  clear(): Promise<void>;
+}
+
 let sessionToken: string | null = null;
+let sessionWrites = Promise.resolve();
+let vault: Promise<SessionVaultPlugin> | undefined;
+
+function sessionVault() {
+  vault ??= import('@capacitor/core').then(({ registerPlugin }) =>
+    registerPlugin<SessionVaultPlugin>('SessionVault'),
+  );
+  return vault;
+}
 
 export function currentSessionToken(): string | null {
   return isNativeApp() ? sessionToken : null;
@@ -45,16 +60,25 @@ export function currentSessionToken(): string | null {
 /** Reads the stored token once, before the first API call. */
 export async function loadSessionToken(): Promise<void> {
   if (!isNativeApp()) return;
-  const { Preferences } = await import('@capacitor/preferences');
-  sessionToken = (await Preferences.get({ key: TOKEN_KEY })).value;
+  const saved = await (await sessionVault()).read();
+  sessionToken = saved.token ?? null;
 }
 
 export async function storeSessionToken(token: string | null): Promise<void> {
   if (!isNativeApp() || token === sessionToken) return;
   sessionToken = token;
-  const { Preferences } = await import('@capacitor/preferences');
-  if (token) await Preferences.set({ key: TOKEN_KEY, value: token });
-  else await Preferences.remove({ key: TOKEN_KEY });
+  // Keep writes ordered so an earlier sign-in can't restore a token after a concurrent sign-out.
+  sessionWrites = sessionWrites
+    .then(async () => {
+      const storage = await sessionVault();
+      if (token) await storage.write({ token });
+      else await storage.clear();
+    })
+    .catch(() => {
+      // A device vault may be temporarily unavailable. The session then only lives in memory.
+      console.warn('9line could not update native session storage.');
+    });
+  await sessionWrites;
 }
 
 // --- Opening things outside the app ---------------------------------------------------------
@@ -119,10 +143,17 @@ export async function setupNativeApp(router: AppRouter): Promise<void> {
     if (canGoBack) window.history.back();
     else void App.minimizeApp();
   });
-  await App.addListener('appUrlOpen', ({ url }) => {
+  function openAppLink(url: string) {
     const path = deepLinkPath(url, SITE_ORIGIN);
     if (path) void router.navigate(path);
+  }
+  let receivedLink = false;
+  await App.addListener('appUrlOpen', ({ url }) => {
+    receivedLink = true;
+    openAppLink(url);
   });
+  const launch = await App.getLaunchUrl().catch(() => undefined);
+  if (launch?.url && !receivedLink) openAppLink(launch.url);
 
   await StatusBar.setStyle({ style: Style.Light }).catch(() => {});
   await SplashScreen.hide().catch(() => {});

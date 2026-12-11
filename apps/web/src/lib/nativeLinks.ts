@@ -29,7 +29,9 @@ export function externalTarget(
   return url.href;
 }
 
-/** Path inside the app for a universal / app link, or null when it is not one of ours. */
+const APP_LINK_PATHS = new Set(['/app', '/login', '/register', '/verify-email', '/reset-password']);
+
+/** Owner and authentication links open in the app. Customer and marketing pages stay on the web. */
 export function deepLinkPath(link: string, site: string): string | null {
   let url: URL;
   try {
@@ -38,7 +40,10 @@ export function deepLinkPath(link: string, site: string): string | null {
     return null;
   }
   const ours = new URL(site);
-  const host = url.hostname.replace(/^www\./, '');
-  if (url.protocol !== 'https:' || host !== ours.hostname.replace(/^www\./, '')) return null;
-  return `${url.pathname}${url.search}${url.hash}` || '/';
+  const mainHosts = ['9line.co.il', 'www.9line.co.il'];
+  const sameHost =
+    url.hostname === ours.hostname || (mainHosts.includes(ours.hostname) && mainHosts.includes(url.hostname));
+  if (url.protocol !== 'https:' || !sameHost || url.port !== ours.port) return null;
+  if (!APP_LINK_PATHS.has(url.pathname) && !url.pathname.startsWith('/app/')) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
 }

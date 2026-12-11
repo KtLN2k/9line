@@ -16,6 +16,11 @@ on:
       - pnpm-lock.yaml
       - .github/workflows/mobile.yml
   workflow_dispatch:
+    inputs:
+      site_origin:
+        description: HTTPS API origin for this test build
+        default: https://9line-preview.versus-magazine.workers.dev
+        type: string
 
 permissions:
   contents: read
@@ -25,8 +30,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The API the app talks to. Override per run for a preview server.
-  VITE_SITE_ORIGIN: https://9line.co.il
+  # Stage 2 artifacts target the deployed Preview Worker. Release builds set the production origin.
+  VITE_SITE_ORIGIN: ${{ inputs.site_origin || 'https://9line-preview.versus-magazine.workers.dev' }}
 
 jobs:
   android:
