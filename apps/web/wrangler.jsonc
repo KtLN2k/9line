@@ -1,6 +1,6 @@
 // 9line Worker: serves the SPA (static assets) and the Hono API from one deployable (ADR-0001).
 // Local dev uses Miniflare's local D1 — no Cloudflare account needed.
-// Preview is connected to Cloudflare D1; production remains unconfigured.
+// Preview is connected to Cloudflare D1. Production is configured but not created yet (docs/PRODUCTION.md).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "9line-dev",
@@ -38,13 +38,20 @@
         }
       ]
     },
+    // Real customers. Its own Worker and its own D1, never the preview database. Steps: docs/PRODUCTION.md.
     "production": {
       "name": "9line",
-      "vars": { "APP_ENV": "production", "PUBLIC_ORIGIN": "https://REPLACE-production-domain" },
+      // Serves https://9line.co.il once the zone is active in this Cloudflare account. www redirects with a
+      // Redirect Rule (docs/PRODUCTION.md), so only the main address is attached here.
+      "routes": [{ "pattern": "9line.co.il", "custom_domain": true }],
+      // Emails, reminders, calendar retries and cleanup run from this cron, as on preview.
+      "triggers": { "crons": ["*/15 * * * *"] },
+      "vars": { "APP_ENV": "production", "PUBLIC_ORIGIN": "https://9line.co.il" },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "9line-db",
+          // From `wrangler d1 create 9line-db` (docs/PRODUCTION.md, step 2). Deploys fail until it is set.
           "database_id": "REPLACE_WITH_PRODUCTION_D1_ID",
           "migrations_dir": "../../migrations"
         }

@@ -1,5 +1,6 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { auditStmt } from './audit';
 import { newId, randomToken, sha256 } from './crypto';
 import { ApiError } from './errors';
 import { isLocalEnv } from './http';
@@ -116,6 +117,10 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
         emailVerified: row.email_verified === 1,
         isSuperAdmin: row.is_super_admin === 1,
       };
+      if (!user.isSuperAdmin && user.emailVerified && listedAdmin(c.env.SUPER_ADMIN_EMAILS, user.email)) {
+        await grantListedAdmin(c.env.DB, user.id);
+        user.isSuperAdmin = true;
+      }
       c.set('user', user);
       c.set('sessionId', row.session_id);
       if (row.expires_at - now < RENEW_BELOW_MS) {
@@ -135,6 +140,28 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
   await next();
 };
+
+/** Is this address in SUPER_ADMIN_EMAILS? Case and spaces are ignored; an empty list grants nobody. */
+export function listedAdmin(list: string | undefined, email: string): boolean {
+  if (!list) return false;
+  const want = email.trim().toLowerCase();
+  if (!want) return false;
+  return list.split(',').some((e) => e.trim().toLowerCase() === want);
+}
+
+/** Makes a listed account a platform admin, once, with an audit entry (no email in the log). */
+async function grantListedAdmin(db: D1Database, userId: string) {
+  const update = await db
+    .prepare('UPDATE users SET is_super_admin = 1, updated_at = ?2 WHERE id = ?1 AND is_super_admin = 0')
+    .bind(userId, Date.now())
+    .run();
+  if (update.meta.changes)
+    await auditStmt(db, 'admin.grant_from_config', {
+      actorUserId: userId,
+      targetType: 'user',
+      targetId: userId,
+    }).run();
+}
 
 export function requireUser(c: Context<AppEnv>): SessionUser {
   const user = c.get('user');

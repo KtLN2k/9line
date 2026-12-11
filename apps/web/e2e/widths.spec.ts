@@ -1,5 +1,24 @@
+import { execFileSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
 import { createOwner, expect, expectNoHorizontalScroll, test } from './fixtures';
+
+/** Platform admins are granted in the database (or by SUPER_ADMIN_EMAILS); the tests use the database. */
+function grantSuperAdmin(email: string) {
+  execFileSync(
+    'pnpm',
+    [
+      'exec',
+      'wrangler',
+      'd1',
+      'execute',
+      'DB',
+      '--local',
+      '--command',
+      `UPDATE users SET is_super_admin = 1 WHERE email = '${email}'`,
+    ],
+    { stdio: 'ignore' },
+  );
+}
 
 const WIDTHS = [320, 375, 390, 430, 768, 1024, 1440, 1920];
 
@@ -41,7 +60,18 @@ const OWNER_PATHS = [
 test.describe('every width from 320 to 1920', () => {
   test.skip(({ isMobile }) => !!isMobile, 'viewport is set explicitly; one project is enough');
 
-  for (const path of ['/', '/b/demo-mila', '/terms', '/privacy', '/accessibility', '/contact']) {
+  for (const path of [
+    '/',
+    '/b/demo-mila',
+    '/search',
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/terms',
+    '/privacy',
+    '/accessibility',
+    '/contact',
+  ]) {
     test(`${path} has no horizontal scroll`, async ({ page }) => {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
@@ -61,6 +91,25 @@ test.describe('every width from 320 to 1920', () => {
       }
     });
   }
+
+  test('platform admin screens have no horizontal scroll', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { email } = await createOwner(page);
+    grantSuperAdmin(email);
+    await page.goto('/admin');
+    const tabs = page.getByRole('navigation', { name: 'ניהול 9line' }).getByRole('button');
+    await tabs.first().waitFor();
+    const count = await tabs.count();
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      for (let i = 0; i < count; i += 1) {
+        await tabs.nth(i).click();
+        await page.waitForLoadState('networkidle');
+        await expectNoHorizontalScroll(page);
+        expect(await offscreenControls(page), `admin tab ${i} at ${width}`).toEqual([]);
+      }
+    }
+  });
 
   test('owner screens have no horizontal scroll', async ({ page }) => {
     await createOwner(page);

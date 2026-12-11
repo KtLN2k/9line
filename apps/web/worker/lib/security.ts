@@ -20,6 +20,12 @@ export const SECURITY_HEADERS: Record<string, string> = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
+/**
+ * HTTPS only, for a year, on deployed environments (never on http://localhost). No includeSubDomains
+ * and no preload, so other names on the domain (mail.9line.co.il has no website) are not affected.
+ */
+export const STRICT_TRANSPORT_SECURITY = 'max-age=31536000';
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')

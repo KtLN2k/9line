@@ -14,7 +14,7 @@ a pull request. For local development, copy `apps/web/.dev.vars.example` to `app
 | Environment | PUBLIC_ORIGIN |
 |---|---|
 | preview | `https://9line-preview.versus-magazine.workers.dev` |
-| production | your production domain (still `REPLACE-production-domain` in `wrangler.jsonc`) |
+| production | `https://9line.co.il` (setup steps: `docs/PRODUCTION.md`) |
 | local | `http://localhost:5173` (dev server) |
 
 ---
@@ -277,8 +277,8 @@ cookies; have it reviewed before you switch ads on.
 | Item | Where | Status |
 |---|---|---|
 | D1 migrations `0003_customization_calendars.sql` | `wrangler d1 migrations apply 9line-preview-db --env preview --remote` (run by the owner) | **new in Phase 2C, must be applied**. Phase 2D adds no migration. |
-| Cron trigger `*/15 * * * *` | `wrangler.jsonc` → `env.preview.triggers` | already configured for preview; **add for production** (emails, reminders and calendar retries depend on it) |
+| Cron trigger `*/15 * * * *` | `wrangler.jsonc` → `env.<name>.triggers` | configured for preview and production (emails, reminders and calendar retries depend on it) |
 | Secrets above | dashboard → Worker → Settings → Variables and Secrets | set per environment |
-| `PUBLIC_ORIGIN` | `wrangler.jsonc` → `vars` | production value still a placeholder |
+| `PUBLIC_ORIGIN` | `wrangler.jsonc` → `vars` | production is `https://9line.co.il`; its D1 id is still to be created (`docs/PRODUCTION.md`) |
 
 Nothing in this repository creates Cloudflare resources or deploys by itself.
