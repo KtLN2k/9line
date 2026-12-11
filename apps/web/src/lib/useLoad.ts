@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure } from './api';
 
+/** Fired on window when data changed outside the current screen (e.g. a booking added from the tab bar). */
+export const DATA_CHANGED = '9line:data-changed';
+
 /** Load data with loading / error / reload states. Stale responses are ignored. */
 export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
@@ -32,5 +35,14 @@ export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: un
   }, [...deps, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  // Back online: load again, so nothing from before the disconnect stays on screen as current.
+  useEffect(() => {
+    window.addEventListener('online', reload);
+    window.addEventListener(DATA_CHANGED, reload);
+    return () => {
+      window.removeEventListener('online', reload);
+      window.removeEventListener(DATA_CHANGED, reload);
+    };
+  }, [reload]);
   return { data, error, loading, reload, setData };
 }

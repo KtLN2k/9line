@@ -1,5 +1,7 @@
 import { he } from '@9line/shared/i18n';
+import { MessageCircle, Phone } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { buttonClass } from '../../components/ui';
 import { ApiFailure } from '../../lib/api';
 
 export function PageHeader({
@@ -15,9 +17,7 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <p className="text-[14px] text-muted">{eyebrow}</p>}
-        <h1 className="text-[1.625rem] leading-tight font-extrabold tracking-tight sm:text-[1.75rem]">
-          {title}
-        </h1>
+        <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-tight sm:text-[2rem]">{title}</h1>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -36,7 +36,7 @@ export function Section({
   actions?: ReactNode;
 }) {
   return (
-    <section className="rounded-[var(--radius-card)] border border-line bg-white p-4 sm:p-6">
+    <section className="rounded-[var(--radius-card)] border border-line/70 bg-white p-5 shadow-card sm:p-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-[17px] font-extrabold">{title}</h2>
@@ -79,7 +79,7 @@ export function Toggle({
       />
       <span
         aria-hidden
-        className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors duration-[var(--duration-fast)] peer-focus-visible:ring-3 peer-focus-visible:ring-accent/60 ${checked ? 'justify-end bg-ink' : 'justify-start bg-field/60'}`}
+        className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors duration-[var(--duration-fast)] peer-focus-visible:ring-3 peer-focus-visible:ring-accent/60 ${checked ? 'justify-end bg-accent' : 'justify-start bg-field/55'}`}
       >
         <span className="size-5 rounded-full bg-white shadow-sm" />
       </span>
@@ -177,5 +177,36 @@ export function TimeSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+/** Call and WhatsApp for a customer's E.164 number (owner screens only). */
+export function ContactButtons({
+  phone,
+  size = 'md',
+  variant = 'secondary',
+}: {
+  phone: string | null | undefined;
+  size?: 'sm' | 'md';
+  variant?: 'secondary' | 'inverse';
+}) {
+  if (!phone) return null;
+  const digits = phone.replace(/[^\d]/g, '');
+  return (
+    <div className="flex flex-wrap gap-2">
+      <a href={`tel:${phone}`} className={buttonClass(variant, size)}>
+        <Phone className="size-4" aria-hidden />
+        {he.app.contact.call}
+      </a>
+      <a
+        href={`https://wa.me/${digits}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={buttonClass(variant, size)}
+      >
+        <MessageCircle className="size-4" aria-hidden />
+        {he.app.contact.whatsapp}
+      </a>
+    </div>
   );
 }

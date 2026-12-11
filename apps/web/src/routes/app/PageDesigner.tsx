@@ -66,7 +66,16 @@ const TABS: { key: Tab; label: string }[] = [
  * preview built from the same components as the public page (desktop window and iPhone). Changes
  * stay in a draft until published. The preview runs in sandbox mode: it can never book.
  */
-export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; onChanged: () => void }) {
+export function PageDesigner({
+  bundle,
+  onChanged,
+  onPendingChange,
+}: {
+  bundle: BusinessBundle;
+  onChanged: () => void;
+  /** Reports whether the design has changes that are not on the live page yet. */
+  onPendingChange?: (pending: boolean) => void;
+}) {
   const toast = useToast();
   const [state, setState] = useState<DesignState | null>(null);
   const [design, setDesign] = useState<PageDesignInput | null>(null);
@@ -100,6 +109,9 @@ export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; on
 
   const dirty = !!(state && design && !same(design, state.draft ?? state.published));
   const differsFromLive = !!(state && design && !same(design, state.published));
+  useEffect(() => {
+    if (state) onPendingChange?.(differsFromLive);
+  }, [state, differsFromLive, onPendingChange]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -360,7 +372,7 @@ export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; on
       </div>
 
       {/* Draft / publish bar */}
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 border-t border-line bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:rounded-xl sm:border sm:px-4">
+      <div className="sticky-above-nav sticky z-10 flex flex-col gap-3 rounded-2xl border border-line bg-white/95 px-4 py-3 shadow-[0_12px_32px_-18px_rgb(21_25_54/0.45)] backdrop-blur sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2 text-[14px] font-medium" aria-live="polite">
           <span
             aria-hidden
@@ -384,7 +396,7 @@ export function PageDesigner({ bundle, onChanged }: { bundle: BusinessBundle; on
             שמירת טיוטה
           </Button>
           <Button
-            variant="dark"
+            variant="primary"
             size="sm"
             onClick={() => void publish()}
             disabled={!differsFromLive}

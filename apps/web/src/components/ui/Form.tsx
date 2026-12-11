@@ -2,9 +2,9 @@ import { AlertCircle } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 
 const control =
-  'w-full min-h-12 rounded-[var(--radius-control)] border border-field/70 bg-white px-3.5 text-[16px] text-ink ' +
-  'placeholder:text-muted/70 transition-colors duration-[var(--duration-fast)] hover:border-ink/50 ' +
-  'focus:border-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent/60 focus-visible:shadow-none ' +
+  'w-full min-h-12 rounded-[var(--radius-control)] border border-field/45 bg-paper px-4 text-[16px] text-ink ' +
+  'placeholder:text-muted/75 transition-[background-color,border-color,box-shadow] duration-[var(--duration-fast)] hover:border-field ' +
+  'focus:border-accent focus:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/20 focus-visible:shadow-none ' +
   'aria-invalid:border-danger disabled:bg-paper disabled:text-muted';
 
 interface FieldProps {
@@ -24,7 +24,7 @@ export function Field({ label, hint, error, optional, children, className = '' }
   const describedBy = [hintId, errId].filter(Boolean).join(' ') || undefined;
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label htmlFor={id} className="text-[14px] font-bold">
+      <label htmlFor={id} className="text-[14px] font-semibold text-ink/85">
         {label}
         {optional && <span className="font-normal text-muted"> (לא חובה)</span>}
       </label>

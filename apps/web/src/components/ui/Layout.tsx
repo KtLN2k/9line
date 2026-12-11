@@ -26,8 +26,8 @@ export function Logo({
     <img
       src={tone === 'dark' ? '/brand/9line-on-dark.svg' : '/brand/9line-on-light.svg'}
       alt="9line"
-      width={202}
-      height={80}
+      width={187}
+      height={86}
       dir="ltr"
       className={className}
     />
@@ -36,7 +36,9 @@ export function Logo({
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-[var(--radius-card)] border border-line bg-white ${className}`}>{children}</div>
+    <div className={`rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card ${className}`}>
+      {children}
+    </div>
   );
 }
 

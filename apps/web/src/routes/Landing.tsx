@@ -1,6 +1,6 @@
 import { SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { AppWindow, ArrowRight, Infinity as InfinityIcon, Tag } from 'lucide-react';
+import { AppWindow, Infinity as InfinityIcon, Tag } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { HeroVisual } from '../components/landing/HeroVisual';
@@ -8,6 +8,7 @@ import { LiveDemo } from '../components/landing/LiveDemo';
 import { AgendaPreview, CalendarPreview, DemoCaption } from '../components/landing/Previews';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { Container, LinkButton, Reveal, SkipLink, Slashed, SwapLabel } from '../components/ui';
+import { ArrowForward } from '../components/ui/DirIcons';
 import { useTitle } from '../lib/useTitle';
 
 const t = he.landing;
@@ -46,8 +47,8 @@ export function Landing() {
                   <span className="underline decoration-2 underline-offset-[6px] group-hover:decoration-accent">
                     {t.heroSecondary}
                   </span>
-                  <ArrowRight
-                    className="icon-dir size-5 transition-transform group-hover:-translate-x-0.5"
+                  <ArrowForward
+                    className="size-5 transition-transform group-hover:-translate-x-0.5"
                     aria-hidden
                   />
                 </Link>
@@ -208,7 +209,7 @@ function Faq({ items }: { items: readonly { q: string; a: string }[] }) {
                 <span
                   aria-hidden
                   className={`relative flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors duration-[var(--duration-normal)] ${
-                    isOpen ? 'border-ink bg-ink text-white' : 'border-line group-hover:border-ink/40'
+                    isOpen ? 'border-accent bg-accent text-white' : 'border-line group-hover:border-accent/50'
                   }`}
                 >
                   <span className="absolute h-0.5 w-3.5 rounded-full bg-current" />

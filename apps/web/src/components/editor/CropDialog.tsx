@@ -187,7 +187,7 @@ export function CropDialog({
           <Button variant="ghost" onClick={onCancel} disabled={busy}>
             ביטול
           </Button>
-          <Button variant="dark" onClick={() => void save()} loading={busy}>
+          <Button variant="primary" onClick={() => void save()} loading={busy}>
             שמירת התמונה
           </Button>
         </>

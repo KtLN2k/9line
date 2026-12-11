@@ -23,6 +23,7 @@ import {
 } from '../lib/google-calendar';
 import { body, defer } from '../lib/http';
 import { bookingsFeed } from '../lib/ics';
+import { resolveCalendarAlertsStmt } from '../lib/inbox';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { open } from '../lib/secretbox';
@@ -54,10 +55,10 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
     const [conn, feed, pending] = await Promise.all([
       loadConnection(c.env.DB, id),
       c.env.DB.prepare(
-        'SELECT created_at, last_fetched_at FROM calendar_feeds WHERE business_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1',
+        'SELECT created_at, last_fetched_at, include_details FROM calendar_feeds WHERE business_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1',
       )
         .bind(id)
-        .first<{ created_at: number; last_fetched_at: number | null }>(),
+        .first<{ created_at: number; last_fetched_at: number | null; include_details: number }>(),
       c.env.DB.prepare(
         `SELECT COUNT(*) AS n FROM notification_outbox WHERE business_id = ?1 AND channel = 'calendar' AND status IN ('pending','sending')`,
       )
@@ -88,6 +89,7 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
         active: Boolean(feed),
         createdAt: feed?.created_at ?? null,
         lastFetchedAt: feed?.last_fetched_at ?? null,
+        includeDetails: feed?.include_details === 1,
       },
       email: { configured: emailConfigured(c.env) },
     };
@@ -150,6 +152,7 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
       c.env.DB.prepare(
         `UPDATE calendar_connections SET external_calendar_id = ?2, calendar_name = ?3, status = 'active', last_error = NULL, updated_at = ?4 WHERE id = ?1`,
       ).bind(conn.id, chosen.id, chosen.summary, now),
+      resolveCalendarAlertsStmt(c.env.DB, bid(c), now),
       auditStmt(c.env.DB, 'integration.google_calendar_chosen', {
         actorUserId: user.id,
         businessId: bid(c),
@@ -175,11 +178,12 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
       throw new ApiError('BUSINESS_RULE', 'צריך לחבר מחדש את חשבון Google.');
     await rateLimit(c, 'gcal-sync', { limit: 10, windowSeconds: 600, key: bid(c) });
     const now = Date.now();
-    await c.env.DB.prepare(
-      `UPDATE calendar_connections SET status = 'active', last_error = NULL, updated_at = ?2 WHERE id = ?1`,
-    )
-      .bind(conn.id, now)
-      .run();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE calendar_connections SET status = 'active', last_error = NULL, updated_at = ?2 WHERE id = ?1`,
+      ).bind(conn.id, now),
+      resolveCalendarAlertsStmt(c.env.DB, bid(c), now),
+    ]);
     const queued = await enqueueBusinessSync(c.env.DB, bid(c), now);
     defer(c, processOutbox(c.env, 25));
     return c.json({ ok: true, queued });
@@ -197,6 +201,7 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
         `UPDATE calendar_connections SET status = 'revoked', access_token_enc = NULL, refresh_token_enc = NULL,
                 token_expires_at = NULL, updated_at = ?2 WHERE id = ?1`,
       ).bind(conn.id, now),
+      resolveCalendarAlertsStmt(c.env.DB, bid(c), now),
       c.env.DB.prepare(
         `UPDATE notification_outbox SET status = 'canceled', last_error = 'disconnected', updated_at = ?2
           WHERE business_id = ?1 AND channel = 'calendar' AND status = 'pending'`,
@@ -221,13 +226,17 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
     await rateLimit(c, 'feed-renew', { limit: 20, windowSeconds: 3600, key: bid(c) });
     const token = randomToken();
     const now = Date.now();
+    const feedId = newId();
     await c.env.DB.batch([
+      // A renewed link keeps the owner's privacy choice; a first link is private.
       c.env.DB.prepare(
-        'UPDATE calendar_feeds SET revoked_at = ?2 WHERE business_id = ?1 AND revoked_at IS NULL',
-      ).bind(bid(c), now),
+        `INSERT INTO calendar_feeds (id, business_id, token_hash, created_by, created_at, include_details)
+         VALUES (?1, ?2, ?3, ?4, ?5, COALESCE((SELECT include_details FROM calendar_feeds
+           WHERE business_id = ?2 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1), 0))`,
+      ).bind(feedId, bid(c), await sha256(token), user.id, now),
       c.env.DB.prepare(
-        'INSERT INTO calendar_feeds (id, business_id, token_hash, created_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5)',
-      ).bind(newId(), bid(c), await sha256(token), user.id, now),
+        'UPDATE calendar_feeds SET revoked_at = ?2 WHERE business_id = ?1 AND revoked_at IS NULL AND id != ?3',
+      ).bind(bid(c), now, feedId),
       auditStmt(c.env.DB, 'integration.calendar_feed_created', {
         actorUserId: user.id,
         businessId: bid(c),
@@ -237,6 +246,27 @@ export function registerIntegrations(owner: Hono<AppEnv>, bid: (c: Context<AppEn
     ]);
     // Only the hash is stored: this response is the one time the link can be shown.
     return c.json({ url: feedUrl(c, token), createdAt: now });
+  });
+
+  /** Whether events in the feed carry customer names, phones and notes (off by default). */
+  owner.patch('/:businessId/integrations/feed', async (c) => {
+    requireOwner(c);
+    const user = requireUser(c);
+    const { includeDetails } = await body(c, z.object({ includeDetails: z.boolean() }));
+    const [r] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        'UPDATE calendar_feeds SET include_details = ?2 WHERE business_id = ?1 AND revoked_at IS NULL',
+      ).bind(bid(c), includeDetails ? 1 : 0),
+      auditStmt(c.env.DB, 'integration.calendar_feed_privacy', {
+        actorUserId: user.id,
+        businessId: bid(c),
+        targetType: 'business',
+        targetId: bid(c),
+        data: { includeDetails },
+      }),
+    ]);
+    if (!r?.meta.changes) throw new ApiError('NOT_FOUND');
+    return c.json({ ok: true, includeDetails });
   });
 
   owner.delete('/:businessId/integrations/feed', async (c) => {
@@ -367,6 +397,7 @@ integrationsPublic.get('/integrations/google/callback', async (c) => {
     );
   }
   stmts.push(
+    resolveCalendarAlertsStmt(c.env.DB, stored.businessId, now),
     auditStmt(c.env.DB, 'integration.google_calendar_connected', {
       actorUserId: user.id,
       businessId: stored.businessId,
@@ -389,7 +420,7 @@ integrationsPublic.get('/feeds/:file', async (c) => {
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw new ApiError('NOT_FOUND');
   await rateLimit(c, 'feed', { limit: 120, windowSeconds: 3600, key: token });
   const feed = await c.env.DB.prepare(
-    `SELECT f.id, f.business_id, f.last_fetched_at, b.name, b.timezone FROM calendar_feeds f
+    `SELECT f.id, f.business_id, f.last_fetched_at, f.include_details, b.name, b.timezone FROM calendar_feeds f
        JOIN businesses b ON b.id = f.business_id
       WHERE f.token_hash = ?1 AND f.revoked_at IS NULL AND b.status != 'closed'`,
   )
@@ -398,10 +429,12 @@ integrationsPublic.get('/feeds/:file', async (c) => {
       id: string;
       business_id: string;
       last_fetched_at: number | null;
+      include_details: number;
       name: string;
       timezone: string;
     }>();
   if (!feed) throw new ApiError('NOT_FOUND');
+  const details = feed.include_details === 1;
   const now = Date.now();
   const { results } = await c.env.DB.prepare(
     `SELECT bk.id, bk.starts_at, bk.ends_at, bk.created_at, bk.updated_at, bk.service_name, bk.confirmation_code,
@@ -436,15 +469,18 @@ integrationsPublic.get('/feeds/:file', async (c) => {
       createdAt: b.created_at,
       updatedAt: b.updated_at,
       sequence: b.sequence,
-      title: `${b.customer_name} · ${b.service_name}`,
-      description: [
-        `שירות: ${b.service_name}`,
-        b.phone_e164 ? `טלפון: ${b.phone_e164}` : '',
-        b.customer_note ? `הערה: ${b.customer_note}` : '',
-        `קוד אישור: ${b.confirmation_code}`,
-      ]
-        .filter(Boolean)
-        .join('\n'),
+      // Private by default: a leaked link then shows only that the slot is taken, and by what.
+      title: details ? `${b.customer_name} · ${b.service_name}` : `תור · ${b.service_name}`,
+      description: details
+        ? [
+            `שירות: ${b.service_name}`,
+            b.phone_e164 ? `טלפון: ${b.phone_e164}` : '',
+            b.customer_note ? `הערה: ${b.customer_note}` : '',
+            `קוד אישור: ${b.confirmation_code}`,
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : `שירות: ${b.service_name}\nפרטי הלקוח מופיעים במערכת הניהול של 9line.`,
       url: `${origin}/app/bookings?booking=${b.id}`,
     })),
   });

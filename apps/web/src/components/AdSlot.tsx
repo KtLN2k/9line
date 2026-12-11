@@ -40,7 +40,7 @@ export function AdSlot({
   return (
     <aside
       aria-label={he.ads.sponsored}
-      className={`rounded-[var(--radius-card)] border border-line bg-white p-4 ${className}`}
+      className={`rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4 ${className}`}
     >
       <p className="mb-2 text-[12px] font-bold tracking-wide text-muted">
         {he.ads.sponsored} · {ad.advertiser}

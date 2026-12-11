@@ -1,7 +1,9 @@
 import './styles/index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
+import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
+import { OfflineBanner } from './components/OfflineBanner';
+import { setupPwa } from './lib/pwa';
 import { SessionProvider } from './lib/session';
 import { ToastProvider } from './lib/toast';
 import { AdminPage } from './routes/admin/AdminPage';
@@ -9,18 +11,13 @@ import { AppLayout } from './routes/app/AppLayout';
 import { CalendarPage } from './routes/app/Calendar';
 import { IntegrationsPage } from './routes/app/Integrations';
 import { BookingsPage, CustomersPage, NotificationsPage } from './routes/app/Lists';
+import { MyBusinessPage } from './routes/app/MyBusiness';
 import { OverviewPage } from './routes/app/Overview';
+import { AvailabilityPage, PageEditorPage, ServicesPage, SettingsPage } from './routes/app/Settings';
+import { TeamPage } from './routes/app/Team';
 import {
-  AvailabilityPage,
-  PageEditorPage,
-  ServicesPage,
-  SettingsPage,
-  TeamPage,
-} from './routes/app/Settings';
-import {
+  AuthTabsPage,
   ForgotPasswordPage,
-  LoginPage,
-  RegisterPage,
   ResetPasswordPage,
   VerifyEmailPage,
 } from './routes/auth/AuthPages';
@@ -35,7 +32,10 @@ function Root() {
   return (
     <SessionProvider>
       <ToastProvider>
+        <OfflineBanner />
         <Outlet />
+        {/* New screens start at the top; going back returns to where you were. */}
+        <ScrollRestoration getKey={(location) => location.pathname} />
       </ToastProvider>
     </SessionProvider>
   );
@@ -46,8 +46,11 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: '/', element: <Landing /> },
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
+      // One component for both tabs: it stays mounted while switching, so the tab indicator slides.
+      {
+        element: <AuthTabsPage />,
+        children: [{ path: '/login' }, { path: '/register' }],
+      },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/verify-email', element: <VerifyEmailPage /> },
@@ -82,6 +85,7 @@ const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: <OverviewPage /> },
+          { path: 'business', element: <MyBusinessPage /> },
           { path: 'calendar', element: <CalendarPage /> },
           { path: 'bookings', element: <BookingsPage /> },
           { path: 'customers', element: <CustomersPage /> },
@@ -101,6 +105,7 @@ const router = createBrowserRouter([
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root missing');
+setupPwa();
 createRoot(root).render(
   <StrictMode>
     <RouterProvider router={router} />

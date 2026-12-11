@@ -1,9 +1,16 @@
+import { getZonedParts, startOfLocalDayUtc } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { ANALYTICS_TZ, summarize } from '../lib/analytics';
 import { auditStmt } from '../lib/audit';
+import { emailConfigured } from '../lib/email';
 import { ApiError } from '../lib/errors';
+import { googleCalendarConfigured } from '../lib/google-calendar';
 import { body } from '../lib/http';
+import { manageLinksDerivable } from '../lib/manage-link';
+import { providerConfigured } from '../lib/oauth';
+import { encryptionConfigured } from '../lib/secretbox';
 import { adminRequired, requireUser } from '../lib/session';
 import type { AppEnv } from '../lib/types';
 
@@ -13,37 +20,104 @@ admin.use('*', adminRequired);
 
 admin.get('/stats', async (c) => {
   const now = Date.now();
-  const weekAgo = now - 7 * 86_400_000;
+  const today = startOfLocalDayUtc(getZonedParts(now, ANALYTICS_TZ), ANALYTICS_TZ);
+  const week = now - 7 * 86_400_000;
+  const month = now - 30 * 86_400_000;
   const row = await c.env.DB.prepare(
     `SELECT
        (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS users,
        (SELECT COUNT(*) FROM businesses WHERE is_demo = 0) AS businesses,
-       (SELECT COUNT(*) FROM businesses WHERE is_demo = 0 AND status = 'published') AS activeBusinesses,
-       (SELECT COUNT(*) FROM businesses WHERE is_demo = 0 AND created_at >= ?1) AS newBusinesses,
-       (SELECT COUNT(*) FROM bookings) AS bookings,
-       (SELECT COUNT(*) FROM bookings WHERE created_at >= ?1) AS bookingsWeek,
-       (SELECT COUNT(*) FROM bookings WHERE status = 'canceled') AS canceled,
-       (SELECT COUNT(*) FROM business_reports WHERE status = 'open') AS openReports,
-       (SELECT COUNT(*) FROM notification_outbox WHERE status IN ('pending','sending')) AS outboxPending,
-       (SELECT COUNT(*) FROM notification_outbox WHERE last_error = 'not_configured') AS outboxNotConfigured`,
+       (SELECT COUNT(*) FROM businesses WHERE is_demo = 0 AND status = 'published') AS publishedBusinesses,
+       (SELECT COUNT(DISTINCT bk.business_id) FROM bookings bk JOIN businesses b ON b.id = bk.business_id
+         WHERE b.is_demo = 0 AND bk.created_at >= ?3) AS activeBusinesses,
+       (SELECT COUNT(*) FROM businesses WHERE is_demo = 0 AND created_at >= ?2) AS newBusinesses,
+       (SELECT COUNT(*) FROM bookings WHERE created_at >= ?1) AS bookingsToday,
+       (SELECT COUNT(*) FROM bookings WHERE created_at >= ?2) AS bookingsWeek,
+       (SELECT COUNT(*) FROM bookings WHERE created_at >= ?3) AS bookingsMonth,
+       (SELECT COUNT(*) FROM bookings WHERE created_at >= ?3 AND status = 'canceled') AS canceledMonth,
+       (SELECT COUNT(*) FROM calendar_connections WHERE status = 'error') AS integrationErrors,
+       (SELECT COUNT(*) FROM notification_outbox WHERE status = 'dead' AND updated_at >= ?2) AS queueErrors,
+       (SELECT COUNT(*) FROM business_reports WHERE status = 'open') AS openReports`,
   )
-    .bind(weekAgo)
-    .first();
-  return c.json({ stats: row });
+    .bind(today, week, month)
+    .first<Record<string, number>>();
+  const stats = row ?? {};
+  const cancelRate = stats.bookingsMonth ? (stats.canceledMonth ?? 0) / stats.bookingsMonth : null;
+  return c.json({ stats, cancelRate, analytics: await summarize(c.env.DB, null, 30, now) });
 });
+
+/** System health: configuration flags and queue counters only — no tokens, secrets or personal data. */
+admin.get('/health', async (c) => {
+  const now = Date.now();
+  const day = now - 86_400_000;
+  const week = now - 7 * 86_400_000;
+  const q = await c.env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM notification_outbox WHERE channel = 'email' AND status = 'sent' AND updated_at >= ?1) AS emailsSentDay,
+       (SELECT COUNT(*) FROM notification_outbox WHERE channel = 'email' AND status = 'sent' AND updated_at >= ?2) AS emailsSentWeek,
+       (SELECT COUNT(*) FROM notification_outbox WHERE channel = 'email' AND status = 'dead' AND updated_at >= ?1) AS emailsFailedDay,
+       (SELECT COUNT(*) FROM notification_outbox WHERE channel = 'email' AND status = 'dead' AND updated_at >= ?2) AS emailsFailedWeek,
+       (SELECT COUNT(*) FROM notification_outbox WHERE channel = 'email' AND last_error = 'not_configured' AND updated_at >= ?2) AS emailsNotConfiguredWeek,
+       (SELECT COUNT(*) FROM notification_outbox WHERE status = 'pending' AND run_at <= ?3) AS outboxDue,
+       (SELECT COUNT(*) FROM notification_outbox WHERE status = 'pending' AND run_at > ?3) AS outboxScheduled,
+       (SELECT COUNT(*) FROM notification_outbox WHERE status = 'sending') AS outboxSending,
+       (SELECT COUNT(*) FROM notification_outbox WHERE status = 'pending' AND attempts > 0) AS outboxRetrying,
+       (SELECT MIN(run_at) FROM notification_outbox WHERE status = 'pending' AND run_at <= ?3) AS oldestDueAt,
+       (SELECT COUNT(*) FROM notification_outbox WHERE channel = 'calendar' AND status = 'dead' AND updated_at >= ?2) AS calendarFailedWeek,
+       (SELECT COUNT(*) FROM calendar_connections WHERE status = 'active') AS calendarActive,
+       (SELECT COUNT(*) FROM calendar_connections WHERE status = 'error' AND last_error = 'reauth_required') AS calendarReauth,
+       (SELECT COUNT(*) FROM calendar_connections WHERE status = 'error' AND last_error != 'reauth_required') AS calendarUnavailable,
+       (SELECT COUNT(*) FROM calendar_connections WHERE status = 'active' AND last_error = 'sync_failed') AS calendarRetrying,
+       (SELECT COUNT(*) FROM calendar_feeds WHERE revoked_at IS NULL) AS feedsActive`,
+  )
+    .bind(day, week, now)
+    .first<Record<string, number | null>>();
+  const cron = await c.env.DB.prepare(
+    `SELECT last_run_at AS lastRunAt, last_ok_at AS lastOkAt, last_error AS lastError, runs FROM system_heartbeats WHERE name = 'cron'`,
+  ).first<{ lastRunAt: number; lastOkAt: number | null; lastError: string | null; runs: number }>();
+  const { results: failing } = await c.env.DB.prepare(
+    `SELECT template, last_error AS error, COUNT(*) AS n FROM notification_outbox
+      WHERE status = 'dead' AND updated_at >= ?1 GROUP BY template, last_error ORDER BY n DESC LIMIT 10`,
+  )
+    .bind(week)
+    .all<{ template: string; error: string | null; n: number }>();
+  const env = c.env;
+  return c.json({
+    services: {
+      email: emailConfigured(env),
+      googleLogin: providerConfigured(env, 'google'),
+      appleLogin: providerConfigured(env, 'apple'),
+      googleCalendar: googleCalendarConfigured(env),
+      encryption: encryptionConfigured(env),
+      manageLinks: manageLinksDerivable(env),
+    },
+    queue: q ?? {},
+    cron: cron ?? null,
+    failing,
+  });
+});
+
+const BusinessFilter = z.enum(['all', 'published', 'draft', 'suspended', 'inactive']).catch('all');
 
 admin.get('/businesses', async (c) => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 60);
   const like = q ? `%${q.replace(/[%_]/g, '')}%` : null;
+  const filter = BusinessFilter.parse(c.req.query('status'));
+  const month = Date.now() - 30 * 86_400_000;
   const { results } = await c.env.DB.prepare(
-    `SELECT b.id, b.slug, b.name, b.category, b.status, b.is_demo AS isDemo, b.created_at AS createdAt, b.suspended_reason AS suspendedReason,
-            (SELECT COUNT(*) FROM bookings x WHERE x.business_id = b.id) AS bookings,
-            (SELECT COUNT(*) FROM business_reports r WHERE r.business_id = b.id AND r.status = 'open') AS openReports
-       FROM businesses b
-      WHERE (?1 IS NULL OR b.name LIKE ?1 OR b.slug LIKE ?1)
-      ORDER BY b.created_at DESC LIMIT 100`,
+    `SELECT * FROM (
+       SELECT b.id, b.slug, b.name, b.category, b.status, b.is_demo AS isDemo, b.created_at AS createdAt,
+              b.published_at AS publishedAt, b.suspended_reason AS suspendedReason,
+              (SELECT COUNT(*) FROM bookings x WHERE x.business_id = b.id) AS bookings,
+              (SELECT COUNT(*) FROM bookings x WHERE x.business_id = b.id AND x.created_at >= ?3) AS bookingsMonth,
+              (SELECT COUNT(*) FROM business_reports r WHERE r.business_id = b.id AND r.status = 'open') AS openReports,
+              MAX(b.updated_at, COALESCE((SELECT MAX(x.created_at) FROM bookings x WHERE x.business_id = b.id), 0)) AS lastActivityAt
+         FROM businesses b
+        WHERE (?1 IS NULL OR b.name LIKE ?1 OR b.slug LIKE ?1))
+      WHERE (?2 = 'all' OR (?2 = 'inactive' AND bookingsMonth = 0 AND status = 'published') OR status = ?2)
+      ORDER BY createdAt DESC LIMIT 100`,
   )
-    .bind(like)
+    .bind(like, filter, month)
     .all();
   return c.json({ businesses: results });
 });
@@ -61,6 +135,7 @@ admin.post('/businesses/:id/suspend', async (c) => {
       businessId: id,
       targetType: 'business',
       targetId: id,
+      data: { reason },
     }),
   ]);
   if (!r[0]?.meta.changes) throw new ApiError('NOT_FOUND');

@@ -1,4 +1,4 @@
-import { formatLongDate, formatPrice, formatTime } from '@9line/shared';
+import { formatDuration, formatLongDate, formatPrice, formatTime } from '@9line/shared';
 import type { EmailContent } from './email';
 
 /** Hebrew copy for every email 9line sends. Layout lives in email.ts. */
@@ -63,14 +63,23 @@ export interface BookingEmailData {
   origin: string;
   /** Previous start, for reschedule emails. */
   previousStartsAt?: number | null;
+  durationMinutes?: number | null;
+  businessPhone?: string | null;
+  /** The customer's own links (see manage-link.ts); absent when they cannot be derived. */
+  manage?: { manage: string; reschedule: string; cancel: string; ics: string } | null;
+  /** Until when the customer may change or cancel online (the business's cancellation window). */
+  changeDeadline?: number | null;
 }
 
-function slotRows(b: BookingEmailData, withPrice = true) {
+function slotRows(b: BookingEmailData, withPrice = true, forCustomer = true) {
   return [
     { label: 'שירות', value: b.serviceName },
     { label: 'תאריך', value: formatLongDate(b.startsAt, b.timeZone) },
     { label: 'שעה', value: formatTime(b.startsAt, b.timeZone) },
+    ...(b.durationMinutes ? [{ label: 'משך', value: formatDuration(b.durationMinutes) }] : []),
+    ...(forCustomer ? [{ label: 'בית העסק', value: b.businessName }] : []),
     ...(b.address ? [{ label: 'כתובת', value: b.address }] : []),
+    ...(forCustomer && b.businessPhone ? [{ label: 'טלפון העסק', value: b.businessPhone }] : []),
     ...(withPrice && b.priceAgorot > 0 ? [{ label: 'מחיר', value: formatPrice(b.priceAgorot) }] : []),
   ];
 }
@@ -79,6 +88,26 @@ const CUSTOMER_FOOTER = (b: BookingEmailData) =>
   `קיבלת את ההודעה כי נקבע תור ${inBiz(b.businessName)} דרך 9line. לשאלות אפשר להשיב למייל הזה או לפנות לעסק.`;
 const MANAGE_NOTE = 'לשינוי או ביטול: השתמשו בקישור שקיבלתם במסך האישור, או צרו קשר עם העסק.';
 
+/** The manage button, calendar/change/cancel links and the deadline note, or the fallback note. */
+function manageParts(b: BookingEmailData): Pick<EmailContent, 'action' | 'links' | 'notes'> {
+  if (!b.manage) {
+    return { action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` }, notes: [MANAGE_NOTE] };
+  }
+  const deadline =
+    b.changeDeadline && b.changeDeadline < b.startsAt
+      ? `אפשר לשנות או לבטל אונליין עד ${formatLongDate(b.changeDeadline, b.timeZone)} בשעה ${formatTime(b.changeDeadline, b.timeZone)}. אחר כך, פנו ישירות לעסק.`
+      : 'אפשר לשנות או לבטל אונליין עד מועד התור.';
+  return {
+    action: { label: 'ניהול התור', url: b.manage.manage },
+    links: [
+      { label: 'הוספה ליומן', url: b.manage.ics },
+      { label: 'שינוי מועד', url: b.manage.reschedule },
+      { label: 'ביטול התור', url: b.manage.cancel },
+    ],
+    notes: [deadline, 'הקישורים אישיים ומיועדים רק לך: אל תעבירו את המייל הזה הלאה.'],
+  };
+}
+
 export function bookingConfirmedEmail(b: BookingEmailData): EmailContent {
   return {
     subject: `התור נקבע · ${b.businessName}`,
@@ -86,8 +115,7 @@ export function bookingConfirmedEmail(b: BookingEmailData): EmailContent {
     heading: 'התור נקבע',
     paragraphs: [`שלום ${b.customerName}, התור שלך ${inBiz(b.businessName)} אושר.`],
     details: slotRows(b),
-    action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
-    notes: [MANAGE_NOTE],
+    ...manageParts(b),
     footer: CUSTOMER_FOOTER(b),
   };
 }
@@ -99,8 +127,13 @@ export function bookingReminderEmail(b: BookingEmailData): EmailContent {
     heading: 'תזכורת לתור',
     paragraphs: [`שלום ${b.customerName}, מזכירים שיש לך תור ${inBiz(b.businessName)}.`],
     details: slotRows(b),
-    action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
-    notes: ['לא מסתדר? עדיף לבטל או לשנות מראש, כדי שמישהו אחר יוכל לקבל את השעה.', MANAGE_NOTE],
+    ...(() => {
+      const m = manageParts(b);
+      return {
+        ...m,
+        notes: ['לא מסתדר? עדיף לבטל או לשנות מראש, כדי שמישהו אחר יוכל לקבל את השעה.', ...(m.notes ?? [])],
+      };
+    })(),
     footer: CUSTOMER_FOOTER(b),
   };
 }
@@ -120,8 +153,7 @@ export function bookingRescheduledEmail(b: BookingEmailData): EmailContent {
     heading: 'מועד התור עודכן',
     paragraphs: [`שלום ${b.customerName}, התור שלך ${inBiz(b.businessName)} עבר למועד חדש.`],
     details: [...slotRows(b, false), ...was],
-    action: { label: 'לעמוד העסק', url: `${b.origin}/b/${b.slug}` },
-    notes: [MANAGE_NOTE],
+    ...manageParts(b),
     footer: CUSTOMER_FOOTER(b),
   };
 }
@@ -157,7 +189,7 @@ export function ownerBookingEmail(kind: OwnerEvent, b: BookingEmailData): EmailC
     details: [
       { label: 'לקוח/ה', value: b.customerName },
       ...(b.customerPhone ? [{ label: 'טלפון', value: b.customerPhone }] : []),
-      ...slotRows(b, false),
+      ...slotRows(b, false, false),
     ],
     action: { label: 'פתיחת התור במערכת', url: `${b.origin}/app/bookings?booking=${b.bookingId}` },
     footer: `קיבלתם את ההודעה כי אתם בעלי ${b.businessName} ב־9line. אפשר לכבות התראות באימייל בהגדרות.`,

@@ -187,3 +187,13 @@ export function hhmmToMinutes(value: string): number | null {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
   return m ? Number(m[1]) * 60 + Number(m[2]) : value === '24:00' ? 1440 : null;
 }
+
+/** "30 דקות", "שעה", "שעה ו־15 דקות", "שעתיים", "3 שעות ו־30 דקות". */
+export function formatDuration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return m === 1 ? 'דקה' : `${m} דקות`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  const hours = h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : `${h} שעות`;
+  return r ? `${hours} ו־${r === 1 ? 'דקה' : `${r} דקות`}` : hours;
+}

@@ -3,26 +3,34 @@ import {
   Bell,
   CalendarDays,
   Clock,
-  Ellipsis,
   ExternalLink,
   FileText,
-  LayoutGrid,
+  House,
   ListChecks,
   LogOut,
   type LucideIcon,
   Plug,
   Scissors,
   Settings,
+  Store,
   Users,
   UsersRound,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { InstallApp } from '../../components/InstallApp';
 import { Dialog, ErrorState, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
+import { useInstall } from '../../lib/pwa';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
+import { DATA_CHANGED } from '../../lib/useLoad';
 import { FullPageSpinner } from '../RequireAuth';
-import { BusinessProvider, useBusinessLoader } from './BusinessContext';
+import { BottomNav, type BottomNavItem } from './BottomNav';
+import { BusinessProvider, useBusiness, useBusinessLoader } from './BusinessContext';
+import { NewBookingDialog } from './bookingDialogs';
+import { MobileTopBar } from './MobileTopBar';
+import { MY_BUSINESS_PATHS } from './MyBusiness';
+import { useScreenMotion } from './screens';
 
 export interface AppNavItem {
   to: string;
@@ -32,7 +40,7 @@ export interface AppNavItem {
 
 const n = he.app.nav;
 export const APP_NAV: AppNavItem[] = [
-  { to: '/app', label: n.overview, Icon: LayoutGrid },
+  { to: '/app', label: n.overview, Icon: House },
   { to: '/app/calendar', label: n.calendar, Icon: CalendarDays },
   { to: '/app/bookings', label: n.bookings, Icon: ListChecks },
   { to: '/app/customers', label: n.customers, Icon: Users },
@@ -44,9 +52,18 @@ export const APP_NAV: AppNavItem[] = [
   { to: '/app/integrations', label: n.integrations, Icon: Plug },
   { to: '/app/settings', label: n.settings, Icon: Settings },
 ];
-/** Mobile bottom bar: 4 primary destinations + "more". */
-const PRIMARY_MOBILE = APP_NAV.slice(0, 4);
-const MORE_MOBILE = APP_NAV.slice(4);
+/**
+ * Mobile bottom bar: home, calendar, customers, "my business" (a hub for page, services, hours,
+ * team, settings and calendar sync) and "more" (a sheet with the rest).
+ */
+const byPath = (to: string) => APP_NAV.find((i) => i.to === to) as AppNavItem;
+const PRIMARY_MOBILE: BottomNavItem[] = [
+  byPath('/app'),
+  byPath('/app/calendar'),
+  byPath('/app/customers'),
+  { to: '/app/business', label: n.myBusiness, Icon: Store, match: MY_BUSINESS_PATHS },
+];
+const MORE_MOBILE = ['/app/bookings', '/app/notifications', '/app/integrations', '/app/settings'].map(byPath);
 
 function SideLink({ to, label, Icon, badge = 0 }: AppNavItem & { badge?: number }) {
   return (
@@ -55,21 +72,19 @@ function SideLink({ to, label, Icon, badge = 0 }: AppNavItem & { badge?: number 
       end={to === '/app'}
       title={label}
       className={({ isActive }) =>
-        `press relative flex min-h-11 items-center justify-center gap-3 rounded-[var(--radius-control)] px-3 text-[15px] transition-colors duration-[var(--duration-fast)] lg:justify-start ${
-          isActive ? 'bg-ink font-bold text-white' : 'font-medium text-ink/75 hover:bg-paper hover:text-ink'
+        `press relative flex min-h-12 items-center justify-center gap-3 rounded-2xl px-3.5 text-[15px] transition-[background-color,color,box-shadow] duration-[var(--duration-fast)] lg:justify-start ${
+          isActive
+            ? 'bg-accent font-bold text-white shadow-cta'
+            : 'font-medium text-ink/75 hover:bg-accent-soft hover:text-ink'
         }`
       }
     >
       {({ isActive }) => (
         <>
-          <Icon
-            className={`size-5 shrink-0 ${isActive ? 'text-accent' : ''}`}
-            strokeWidth={1.9}
-            aria-hidden
-          />
+          <Icon className={`size-5 shrink-0 ${isActive ? 'text-white' : ''}`} strokeWidth={1.9} aria-hidden />
           <span className="sr-only lg:not-sr-only">{label}</span>
           {badge > 0 && (
-            <span className="absolute top-1.5 end-1.5 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-black text-ink lg:static lg:ms-auto">
+            <span className="absolute top-1.5 end-1.5 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-black text-on-accent lg:static lg:ms-auto">
               {badge > 99 ? '99+' : badge}
               <span className="sr-only"> חדשות</span>
             </span>
@@ -130,6 +145,11 @@ export function AppLayout() {
 
 function Shell({ unread }: { unread: number }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const { bundle } = useBusiness();
+  const install = useInstall();
+  const { pathname } = useLocation();
+  const motion = useScreenMotion();
   const session = useSession();
   const navigate = useNavigate();
   const current = useCurrentBusiness();
@@ -144,7 +164,7 @@ function Shell({ unread }: { unread: number }) {
       <SkipLink />
 
       {/* Sidebar on the start (right) side: icon rail 768–1023, full ≥1024 */}
-      <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col border-e border-line bg-white md:flex md:w-20 lg:w-64">
+      <aside className="sticky top-3 m-3 me-0 hidden h-[calc(100dvh-1.5rem)] shrink-0 flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-card md:flex md:w-20 lg:w-64">
         <Link
           to="/"
           aria-label={he.a11y.homeLink}
@@ -158,13 +178,13 @@ function Shell({ unread }: { unread: number }) {
             <SideLink key={item.to} {...item} badge={item.to === '/app/notifications' ? unread : 0} />
           ))}
         </nav>
-        <div className="flex flex-col gap-1 border-t border-line p-3">
+        <div className="flex flex-col gap-1 border-t border-line/70 p-3">
           <a
             href={pageHref}
             target="_blank"
             rel="noopener"
             title={he.app.overview.viewPage}
-            className="flex min-h-11 items-center justify-center gap-3 rounded-[var(--radius-control)] px-3 text-[14px] font-medium text-ink/75 hover:bg-paper hover:text-ink lg:justify-start"
+            className="flex min-h-11 items-center justify-center gap-3 rounded-2xl px-3.5 text-[14px] font-medium text-ink/75 hover:bg-accent-soft hover:text-ink lg:justify-start"
           >
             <ExternalLink className="size-5 shrink-0" aria-hidden />
             <span className="sr-only lg:not-sr-only">{he.app.overview.viewPage}</span>
@@ -173,7 +193,7 @@ function Shell({ unread }: { unread: number }) {
             type="button"
             onClick={() => void logout()}
             title="התנתקות"
-            className="flex min-h-11 items-center justify-center gap-3 rounded-[var(--radius-control)] px-3 text-[14px] font-medium text-ink/75 hover:bg-paper hover:text-ink lg:justify-start"
+            className="flex min-h-11 items-center justify-center gap-3 rounded-2xl px-3.5 text-[14px] font-medium text-ink/75 hover:bg-accent-soft hover:text-ink lg:justify-start"
           >
             <LogOut className="icon-dir size-5 shrink-0" aria-hidden />
             <span className="sr-only lg:not-sr-only">התנתקות</span>
@@ -181,71 +201,35 @@ function Shell({ unread }: { unread: number }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-white/95 px-4 backdrop-blur-sm md:hidden">
-          <Link to="/" aria-label={he.a11y.homeLink}>
-            <Logo className="h-7 w-auto" />
-          </Link>
-          <span className="max-w-[50%] truncate text-[14px] font-bold">{biz.name}</span>
-        </header>
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
+        <MobileTopBar
+          unread={unread}
+          businessName={biz.name}
+          onMore={() => setMoreOpen(true)}
+          moreOpen={moreOpen}
+        />
         <main
           id="main"
-          className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-28 sm:px-6 md:pb-10 lg:px-10 lg:pt-8"
+          className="mx-auto w-full max-w-[1400px] flex-1 px-4 app-main pt-5 sm:px-6 lg:px-10 lg:pt-8"
         >
           <SetupBanner />
-          <Outlet />
+          <div key={pathname} className="screen" data-motion={motion}>
+            <Outlet />
+          </div>
         </main>
       </div>
 
-      {/* Mobile bottom navigation, safe-area aware */}
-      <nav
-        aria-label={he.a11y.appNav}
-        className="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white md:hidden"
-      >
-        {PRIMARY_MOBILE.map(({ to, label, Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/app'}
-            className={({ isActive }) =>
-              `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${
-                isActive ? 'font-bold text-ink' : 'font-medium text-muted'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--duration-fast)] ${isActive ? 'bg-ink text-accent' : ''}`}
-                >
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                {label}
-                {to === '/app/notifications' && unread > 0 && (
-                  <span className="sr-only">({unread} חדשות)</span>
-                )}
-              </>
-            )}
-          </NavLink>
-        ))}
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setMoreOpen(true)}
-          className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-medium text-muted"
-        >
-          <span className="relative flex h-7 w-12 items-center justify-center">
-            <Ellipsis className="size-5" aria-hidden />
-            {unread > 0 && (
-              <span
-                aria-hidden
-                className="absolute top-0 end-2 size-2.5 rounded-full bg-accent ring-2 ring-white"
-              />
-            )}
-          </span>
-          {n.more}
-        </button>
-      </nav>
+      <BottomNav items={PRIMARY_MOBILE} pathname={pathname} onAdd={() => setAdding(true)} />
+      {adding && (
+        <NewBookingDialog
+          bundle={bundle}
+          open
+          onClose={() => setAdding(false)}
+          onCreated={(id) =>
+            window.dispatchEvent(new CustomEvent(DATA_CHANGED, { detail: { bookingId: id } }))
+          }
+        />
+      )}
 
       <Dialog open={moreOpen} onClose={() => setMoreOpen(false)} title={n.more} variant="sheet">
         <ul>
@@ -254,12 +238,16 @@ function Shell({ unread }: { unread: number }) {
               <NavLink
                 to={to}
                 onClick={() => setMoreOpen(false)}
-                className="flex min-h-13 items-center gap-3 border-b border-line text-[17px] font-medium"
+                className="tap -mx-2 flex min-h-14 items-center gap-3 rounded-2xl px-2 text-[17px] font-semibold"
               >
-                <Icon className="size-5" aria-hidden />
+                <span className="flex size-10 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
+                  <Icon className="size-5" aria-hidden />
+                </span>
                 {label}
                 {to === '/app/notifications' && unread > 0 && (
-                  <span className="ms-auto rounded-full bg-accent px-2 text-[13px] font-black">{unread}</span>
+                  <span className="ms-auto rounded-full bg-accent px-2.5 py-0.5 text-[13px] font-black text-white">
+                    {unread}
+                  </span>
                 )}
               </NavLink>
             </li>
@@ -269,9 +257,11 @@ function Shell({ unread }: { unread: number }) {
               href={pageHref}
               target="_blank"
               rel="noopener"
-              className="flex min-h-13 items-center gap-3 border-b border-line text-[17px] font-medium"
+              className="tap -mx-2 flex min-h-14 items-center gap-3 rounded-2xl px-2 text-[17px] font-semibold"
             >
-              <ExternalLink className="size-5" aria-hidden />
+              <span className="flex size-10 items-center justify-center rounded-xl bg-pink-soft text-pink">
+                <ExternalLink className="size-5" aria-hidden />
+              </span>
               {he.app.overview.viewPage}
             </a>
           </li>
@@ -279,13 +269,23 @@ function Shell({ unread }: { unread: number }) {
             <button
               type="button"
               onClick={() => void logout()}
-              className="flex min-h-13 w-full items-center gap-3 text-[17px] font-medium"
+              className="tap -mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 text-[17px] font-semibold text-danger"
             >
-              <LogOut className="icon-dir size-5" aria-hidden />
+              <span className="flex size-10 items-center justify-center rounded-xl bg-danger/8">
+                <LogOut className="icon-dir size-5" aria-hidden />
+              </span>
               התנתקות
             </button>
           </li>
         </ul>
+        {install.kind !== 'installed' && (
+          <section aria-labelledby="install-title" className="mt-4 rounded-xl bg-paper p-4">
+            <h3 id="install-title" className="mb-2 text-[16px] font-extrabold">
+              {he.pwa.installTitle}
+            </h3>
+            <InstallApp compact />
+          </section>
+        )}
       </Dialog>
     </div>
   );
@@ -345,7 +345,7 @@ function SetupBanner() {
       <span className="flex-1 text-[15px] font-medium">{he.app.overview.unpublished}</span>
       <Link
         to="/onboarding"
-        className="rounded-lg bg-accent px-4 py-2 text-[14px] font-bold text-ink hover:bg-accent-hover"
+        className="rounded-lg bg-accent px-4 py-2 text-[14px] font-bold text-on-accent hover:bg-accent-hover"
       >
         {he.app.overview.finishSetup}
       </Link>

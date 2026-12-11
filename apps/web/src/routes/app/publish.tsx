@@ -53,7 +53,7 @@ export function ShareLink({ slug }: { slug: string }) {
             <Ltr className="min-w-0 flex-1 truncate text-[15px] font-medium">{url}</Ltr>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="dark" onClick={() => void copy()}>
+            <Button variant="primary" onClick={() => void copy()}>
               <Copy className="size-4" aria-hidden />
               {tp.copy}
             </Button>

@@ -28,6 +28,8 @@ export interface IntegrationsStatus {
     active: boolean;
     createdAt: number | null;
     lastFetchedAt: number | null;
+    /** Events carry customer names, phones and notes (owner's choice; off by default). */
+    includeDetails: boolean;
   };
   email: {
     configured: boolean;

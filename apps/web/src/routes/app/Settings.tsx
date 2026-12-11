@@ -1,8 +1,19 @@
 import { he } from '@9line/shared/i18n';
-import { Plug } from 'lucide-react';
+import { ChevronDown, Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Button, buttonClass, Dialog, Field, FormError, Input, Select, Textarea } from '../../components/ui';
+import { InstallApp } from '../../components/InstallApp';
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Dialog,
+  Field,
+  FormError,
+  Input,
+  Select,
+  Textarea,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtWindow } from '../../lib/format';
 import { useSession } from '../../lib/session';
@@ -122,7 +133,7 @@ function PolicyForm() {
         )}
       </Field>
       <div>
-        <Button type="submit" variant="dark" loading={busy}>
+        <Button type="submit" variant="primary" loading={busy}>
           {he.services.save}
         </Button>
       </div>
@@ -154,83 +165,6 @@ export function AvailabilityPage() {
   );
 }
 
-export function TeamPage() {
-  const { bundle, reload } = useBusiness();
-  const toast = useToast();
-  useTitle(`${he.app.nav.team} · 9line`);
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function add(e: FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setBusy(true);
-    try {
-      await api(bizPath(bundle, '/staff'), { method: 'POST', json: { displayName: name, isActive: true } });
-      setName('');
-      toast(he.onboarding.saved);
-      reload();
-    } catch (err) {
-      toast(describeFailure(err).form, 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function toggle(s: { id: string; displayName: string; isActive: boolean }) {
-    try {
-      await api(bizPath(bundle, `/staff/${s.id}`), {
-        method: 'PATCH',
-        json: { displayName: s.displayName, isActive: !s.isActive },
-      });
-      reload();
-    } catch (err) {
-      toast(
-        err && describeFailure(err).form === he.errors.BUSINESS_RULE
-          ? 'חייב להישאר לפחות איש צוות פעיל אחד.'
-          : describeFailure(err).form,
-        'error',
-      );
-    }
-  }
-  return (
-    <>
-      <PageHeader title={he.app.nav.team} />
-      <Section
-        title="אנשי צוות"
-        description="לכל איש צוות יומן נפרד. כשיש יותר מאחד, הלקוח יכול לבחור אצל מי לקבוע. כל אנשי הצוות עובדים לפי שעות הפעילות של העסק."
-      >
-        <ul className="mb-4 divide-y divide-line rounded-xl border border-line">
-          {bundle.staff.map((s) => (
-            <li key={s.id} className="flex items-center gap-3 p-3">
-              <span
-                className="flex size-9 items-center justify-center rounded-full bg-paper font-extrabold"
-                aria-hidden
-              >
-                {s.displayName.slice(0, 1)}
-              </span>
-              <span className={`flex-1 font-bold ${s.isActive ? '' : 'text-muted'}`}>{s.displayName}</span>
-              <Toggle
-                checked={s.isActive}
-                onChange={() => void toggle(s)}
-                label={s.isActive ? 'פעיל' : 'לא פעיל'}
-              />
-            </li>
-          ))}
-        </ul>
-        <form onSubmit={add} className="flex flex-wrap items-end gap-2">
-          <Field label="שם איש צוות חדש" className="min-w-0 flex-1">
-            {({ id }) => (
-              <Input id={id} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-            )}
-          </Field>
-          <Button type="submit" variant="secondary" loading={busy} disabled={!name.trim()}>
-            הוספה
-          </Button>
-        </form>
-      </Section>
-    </>
-  );
-}
-
 export function PageEditorPage() {
   const { bundle, reload } = useBusiness();
   const session = useSession();
@@ -239,6 +173,7 @@ export function PageEditorPage() {
   useTitle(`${tp.title} · 9line`);
   const b = bundle.business;
   const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
   const refresh = () => {
     reload();
     void session.refresh();
@@ -265,7 +200,30 @@ export function PageEditorPage() {
     <>
       <PageHeader
         title={tp.title}
-        eyebrow={`${tp.status}: ${b.status === 'published' ? tp.published : b.status === 'suspended' ? he.admin.statuses.suspended : tp.draft}`}
+        eyebrow={
+          <span className="inline-flex items-center gap-2">
+            {tp.status}:
+            <Badge
+              tone={
+                b.status === 'suspended'
+                  ? 'danger'
+                  : b.status !== 'published'
+                    ? 'neutral'
+                    : pending
+                      ? 'accent'
+                      : 'success'
+              }
+            >
+              {b.status === 'suspended'
+                ? he.admin.statuses.suspended
+                : b.status !== 'published'
+                  ? tp.notPublished
+                  : pending
+                    ? tp.pendingChanges
+                    : tp.published}
+            </Badge>
+          </span>
+        }
       />
       <div className="flex flex-col gap-6">
         <Section title={tp.link}>
@@ -285,8 +243,14 @@ export function PageEditorPage() {
                   </Button>
                 </div>
               </div>
-              <details className="rounded-xl border border-line p-4">
-                <summary className="cursor-pointer font-bold">שינוי כתובת העמוד</summary>
+              <details className="group rounded-xl border border-line p-4">
+                <summary className="tap -m-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg p-2 font-bold">
+                  שינוי כתובת העמוד
+                  <ChevronDown
+                    className="size-5 text-muted transition-transform group-open:rotate-180"
+                    aria-hidden
+                  />
+                </summary>
                 <p className="my-3 text-[14px] text-muted">
                   שימו לב: קישורים ישנים וקודי QR שהודפסו יפסיקו לעבוד.
                 </p>
@@ -301,7 +265,7 @@ export function PageEditorPage() {
           <DetailsForm bundle={bundle} onSaved={refresh} />
         </Section>
         <Section title="עיצוב העמוד">
-          <PageDesigner bundle={bundle} onChanged={reload} />
+          <PageDesigner bundle={bundle} onChanged={reload} onPendingChange={setPending} />
         </Section>
       </div>
       <Dialog
@@ -420,7 +384,7 @@ export function SettingsPage() {
               )}
             </Field>
             <div>
-              <Button type="submit" variant="dark" loading={busy}>
+              <Button type="submit" variant="primary" loading={busy}>
                 {he.services.save}
               </Button>
             </div>
@@ -429,14 +393,13 @@ export function SettingsPage() {
         <Section title={ts.integrations}>
           <ul className="divide-y divide-line rounded-xl border border-line">
             <li className="flex flex-wrap items-center justify-between gap-2 p-3">
-              <span className="font-bold">{ts.googleCalendar}</span>
-              <span className="text-[14px] text-muted">{ts.notConfigured}</span>
-            </li>
-            <li className="flex flex-wrap items-center justify-between gap-2 p-3">
               <span className="font-bold">WhatsApp / SMS</span>
               <span className="text-[14px] text-muted">{ts.notConfigured}</span>
             </li>
           </ul>
+        </Section>
+        <Section title={he.pwa.installTitle}>
+          <InstallApp />
         </Section>
         <Section title={ts.account}>
           <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">

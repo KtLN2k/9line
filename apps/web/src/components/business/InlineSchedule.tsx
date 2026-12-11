@@ -1,11 +1,12 @@
 import { addDays, formatPrice, type PublicBusiness, type PublicService } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { ArrowRight, CalendarDays } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { useState } from 'react';
 import { fmtTime } from '../../lib/format';
 import { SlotsNotice, useWeekSlots } from '../booking/BookingFlow';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
 import { Button, Skeleton } from '../ui';
+import { ArrowForward } from '../ui/DirIcons';
 import { Heading } from './heading';
 
 const tb = he.booking;
@@ -67,7 +68,10 @@ export function InlineSchedule({
       {multiStaff && (
         <fieldset className="flex flex-wrap gap-2">
           <legend className="sr-only">{tb.chooseStaff}</legend>
-          {[{ id: null as string | null, name: tb.anyStaff }, ...b.staff].map((s) => (
+          {[
+            { id: null as string | null, name: tb.anyStaff, photo: null as string | null | undefined },
+            ...b.staff,
+          ].map((s) => (
             <button
               key={s.id ?? 'any'}
               type="button"
@@ -77,6 +81,16 @@ export function InlineSchedule({
                 s.id === staffId ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink/40'
               }`}
             >
+              {s.photo && (
+                <img
+                  src={s.photo}
+                  alt=""
+                  width={24}
+                  height={24}
+                  loading="lazy"
+                  className="-ms-2 me-2 inline-block size-6 rounded-full object-cover align-middle"
+                />
+              )}
               {s.name}
             </button>
           ))}
@@ -154,7 +168,7 @@ export function InlineSchedule({
           }}
         >
           {value ? 'המשך לפרטים' : tb.chooseTime}
-          <ArrowRight className="icon-dir size-5 text-accent" aria-hidden />
+          <ArrowForward className="size-5 text-accent" aria-hidden />
         </Button>
       </div>
     </section>

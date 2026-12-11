@@ -157,3 +157,25 @@ export function availableStarts(input: DayAvailabilityInput): number[] {
 export function isStartAvailable(input: DayAvailabilityInput, startsAt: number): boolean {
   return availableStarts(input).includes(startsAt);
 }
+
+/**
+ * Minutes of one resource's opening hours on a local date that are still unbooked from `now`
+ * onwards (bookings, buffers and blocked time all count as taken). Used for the owner's
+ * "free time today" figure; it does not depend on any one service's length.
+ */
+export function freeMinutes(input: {
+  timeZone: string;
+  date: LocalDate;
+  now: number;
+  hours: HoursRange[];
+  exceptions: ExceptionRange[];
+  busyTicks: ReadonlySet<number>;
+}): number {
+  let free = 0;
+  for (const i of openIntervalsForDate(input.date, input.timeZone, input.hours, input.exceptions)) {
+    const from = Math.ceil(Math.max(i.start, input.now) / TICK_MS);
+    const to = Math.floor(i.end / TICK_MS);
+    for (let t = from; t < to; t++) if (!input.busyTicks.has(t)) free += RESERVATION_TICK_MINUTES;
+  }
+  return free;
+}

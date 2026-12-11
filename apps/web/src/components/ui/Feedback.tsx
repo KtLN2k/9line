@@ -80,12 +80,14 @@ export function Badge({
   tone = 'neutral',
 }: {
   children: ReactNode;
-  tone?: 'neutral' | 'accent' | 'dark';
+  tone?: 'neutral' | 'accent' | 'dark' | 'success' | 'danger';
 }) {
   const tones = {
     neutral: 'bg-paper text-ink border border-line',
-    accent: 'bg-accent text-ink',
+    accent: 'bg-accent text-on-accent',
     dark: 'bg-ink text-white',
+    success: 'bg-white text-success border border-success/40',
+    danger: 'bg-white text-danger border border-danger/40',
   };
   return (
     <span

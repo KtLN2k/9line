@@ -3,23 +3,11 @@ import {
   formatPrice,
   type PublicBusiness,
   type PublicService,
+  SAMPLE_SLUG,
   themeCssVars,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import {
-  ArrowRight,
-  AtSign,
-  Check,
-  Clock,
-  Globe,
-  Info,
-  Mail,
-  MapPin,
-  MessageCircle,
-  Phone,
-  Plus,
-  X,
-} from 'lucide-react';
+import { AtSign, Check, Clock, Globe, Info, Mail, MapPin, MessageCircle, Phone, Plus, X } from 'lucide-react';
 import {
   type CSSProperties,
   createContext,
@@ -33,9 +21,11 @@ import {
 import { Link } from 'react-router';
 import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
+import { countPageEvent } from '../../lib/pageStats';
 import { AdSlot } from '../AdSlot';
 import { BookingFlow } from '../booking/BookingFlow';
 import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
+import { ArrowForward } from '../ui/DirIcons';
 import { Heading, HeadingOffset } from './heading';
 import { groupHours } from './hours';
 import { InlineSchedule } from './InlineSchedule';
@@ -225,6 +215,8 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
   const openBooking = (pick: { startsAt: number; staffId: string | null } | null = null) => {
     setBookingDone(false);
     setSlotsStale(false);
+    // Counted on the real page only, not in the editor preview or the landing demo.
+    if (!embedded && b.slug && b.slug !== SAMPLE_SLUG) countPageEvent(b.slug, 'booking_started');
     setBooking({ key: Date.now(), startsAt: pick?.startsAt ?? null, staffId: pick?.staffId ?? null });
   };
   const closeBooking = () => {
@@ -373,7 +365,7 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
                 data-demo="open-booking"
               >
                 בחירת מועד
-                <ArrowRight className="icon-dir size-5 text-accent" aria-hidden />
+                <ArrowForward className="size-5 text-accent" aria-hidden />
               </Button>
             </div>
           )}
@@ -632,7 +624,7 @@ function BusinessHero({
       style={
         photo
           ? {
-              backgroundImage: `linear-gradient(0deg, rgb(6 24 33 / 88%), rgb(6 24 33 / 55%)), url(${JSON.stringify(imageSrc(photo))})`,
+              backgroundImage: `linear-gradient(0deg, rgb(17 20 43 / 88%), rgb(17 20 43 / 55%)), url(${JSON.stringify(imageSrc(photo))})`,
             }
           : undefined
       }

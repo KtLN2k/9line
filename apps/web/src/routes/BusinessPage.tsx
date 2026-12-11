@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router';
 import { BusinessView } from '../components/business/BusinessView';
 import { Container, ErrorState, Logo, Skeleton, SkipLink } from '../components/ui';
 import { fetchPublicBusiness, type LoadResult } from '../lib/api';
+import { countPageEvent } from '../lib/pageStats';
 import { useTitle } from '../lib/useTitle';
 
 const t = he.business;
@@ -29,6 +30,11 @@ export function BusinessPage() {
     fetchPublicBusiness(slug, ctrl.signal).then(setResult, () => {});
     return () => ctrl.abort();
   }, [slug, attempt]);
+
+  const shown = result.state === 'ok' && slug !== SAMPLE_SLUG;
+  useEffect(() => {
+    if (shown) countPageEvent(slug, 'page_view');
+  }, [shown, slug]);
 
   useTitle(
     result.state === 'ok'

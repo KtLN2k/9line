@@ -159,7 +159,7 @@ export function DetailsForm({
         {input('website', tb.website, { type: 'url', inputMode: 'url', dir: 'ltr', placeholder: 'https://' })}
       </div>
       <div>
-        <Button type="submit" variant="dark" loading={busy}>
+        <Button type="submit" variant="primary" loading={busy}>
           {submitLabel ?? he.services.save}
         </Button>
       </div>
@@ -533,7 +533,7 @@ function ServiceDialog({
       title={service ? ts.edit : ts.add}
       footer={
         <>
-          <Button type="submit" form="service-form" variant="dark" loading={busy}>
+          <Button type="submit" form="service-form" variant="primary" loading={busy}>
             {ts.save}
           </Button>
           <Button variant="ghost" onClick={onClose}>
@@ -704,14 +704,14 @@ export function ServicesEditor({
     <div className="flex flex-col gap-3">
       {services.length === 0 ? (
         <EmptyState title={ts.empty} body={ts.emptyBody}>
-          <Button variant="dark" onClick={() => setEditing('new')}>
+          <Button variant="primary" onClick={() => setEditing('new')}>
             <Plus className="size-5" aria-hidden />
             {ts.add}
           </Button>
         </EmptyState>
       ) : (
         <>
-          <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+          <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
             {services.map((s, i) => (
               <li key={s.id} className="flex flex-wrap items-center gap-3 p-3 sm:p-4">
                 <div className="min-w-0 flex-1">
@@ -836,23 +836,31 @@ const DEFAULT_WEEK: Week = [0, 1, 2, 3, 4, 5, 6].map((d) =>
   d === 6 ? [] : d === 5 ? [{ start: '09:00', end: '14:00' }] : [{ start: '09:00', end: '19:00' }],
 );
 
+export interface HourRow {
+  weekday: number;
+  startMinute: number;
+  endMinute: number;
+}
+
 export function HoursEditor({
   bundle,
   onSaved,
   submitLabel,
+  source,
 }: {
   bundle: BusinessBundle;
   onSaved?: () => void;
   submitLabel?: string;
+  /** Edit another set of hours (e.g. one staff member's) instead of the business opening hours. */
+  source?: { initial: HourRow[]; save: (hours: HourRow[]) => Promise<unknown> };
 }) {
   const toast = useToast();
   const { data, error, loading, reload } = useLoad(
     (signal) =>
-      api<{ hours: { weekday: number; startMinute: number; endMinute: number }[] }>(
-        bizPath(bundle, '/hours'),
-        { signal },
-      ),
-    [bundle.business.id],
+      source
+        ? Promise.resolve({ hours: source.initial })
+        : api<{ hours: HourRow[] }>(bizPath(bundle, '/hours'), { signal }),
+    [bundle.business.id, !!source],
   );
   const [week, setWeek] = useState<Week | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -895,7 +903,8 @@ export function HoursEditor({
     setFormError(null);
     setBusy(true);
     try {
-      await api(bizPath(bundle, '/hours'), { method: 'PUT', json: { hours } });
+      if (source) await source.save(hours);
+      else await api(bizPath(bundle, '/hours'), { method: 'PUT', json: { hours } });
       toast(ta.saved);
       onSaved?.();
     } catch (err) {
@@ -908,7 +917,7 @@ export function HoursEditor({
   return (
     <form onSubmit={save} noValidate className="flex flex-col gap-4">
       <FormError message={formError} />
-      <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+      <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
         {current.map((ranges, d) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: weekdays are a fixed list
           <li key={d} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:gap-4 sm:p-4">
@@ -981,7 +990,7 @@ export function HoursEditor({
         כדי להגדיר הפסקה, פצלו את היום לשני טווחים (למשל 09:00–13:00 ו־14:00–19:00).
       </p>
       <div>
-        <Button type="submit" variant="dark" loading={busy}>
+        <Button type="submit" variant="primary" loading={busy}>
           {submitLabel ?? ta.save}
         </Button>
       </div>

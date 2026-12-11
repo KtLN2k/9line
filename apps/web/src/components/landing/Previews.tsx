@@ -1,8 +1,9 @@
 import { formatPrice } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarDays, ChevronLeft, ChevronRight, Menu, Plus, Scissors, Settings, Users } from 'lucide-react';
+import { CalendarDays, Menu, Plus, Scissors, Settings, Users } from 'lucide-react';
 import { type GridEvent, WeekGrid } from '../calendar/WeekGrid';
 import { Badge, Logo } from '../ui';
+import { ChevronBack, ChevronForward } from '../ui/DirIcons';
 
 const m = he.landing.mock;
 
@@ -120,9 +121,9 @@ export function CalendarPreview({ className = '' }: { className?: string }) {
               </span>
             </div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-lg border border-line px-2 py-1 text-[12px]">
-              <ChevronLeft className="icon-dir size-3.5" />
+              <ChevronBack className="size-3.5" />
               {m.calendarRange}
-              <ChevronRight className="icon-dir size-3.5" />
+              <ChevronForward className="size-3.5" />
             </div>
             <WeekGrid
               label={m.calendarTitle}
@@ -174,7 +175,7 @@ export function AgendaPreview({ className = '' }: { className?: string }) {
 
 export function DemoCaption({ children }: { children: string }) {
   return (
-    <p className="mt-3 flex items-center gap-2 text-[13px] text-muted">
+    <p className="mt-3 flex items-center gap-2 text-[13px] text-graphite">
       <Badge>{he.landing.mockDemoTag}</Badge>
       {children}
     </p>

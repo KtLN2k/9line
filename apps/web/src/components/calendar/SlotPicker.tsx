@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronBack, ChevronForward } from '../ui/DirIcons';
 
 export interface DayOption {
   key: string;
@@ -45,7 +45,7 @@ export function DayStrip({
             onClick={onPrev}
             className={navButton}
           >
-            <ChevronLeft className="icon-dir size-5" aria-hidden />
+            <ChevronBack className="size-5" aria-hidden />
           </button>
           <p className="text-[15px] font-bold" aria-live="polite">
             {caption}
@@ -57,7 +57,7 @@ export function DayStrip({
             onClick={onNext}
             className={navButton}
           >
-            <ChevronRight className="icon-dir size-5" aria-hidden />
+            <ChevronForward className="size-5" aria-hidden />
           </button>
         </div>
         <fieldset className="grid grid-cols-7 gap-1.5">
@@ -79,7 +79,7 @@ export function DayStrip({
           onClick={onPrev}
           className={navButton}
         >
-          <ChevronLeft className="icon-dir size-5" aria-hidden />
+          <ChevronBack className="size-5" aria-hidden />
         </button>
       )}
       <fieldset className="no-scrollbar relative flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
@@ -102,7 +102,7 @@ export function DayStrip({
           onClick={onNext}
           className={navButton}
         >
-          <ChevronRight className="icon-dir size-5" aria-hidden />
+          <ChevronForward className="size-5" aria-hidden />
         </button>
       )}
     </div>

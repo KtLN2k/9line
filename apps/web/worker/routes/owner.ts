@@ -29,6 +29,7 @@ import {
 } from '@9line/shared';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { summarize } from '../lib/analytics';
 import { auditStmt } from '../lib/audit';
 import {
   BOOKING_ROW_COLUMNS,
@@ -40,6 +41,7 @@ import {
   createBooking,
   eligibleStaff,
   eventStmt,
+  freeTimeOnDate,
   loadService,
   rescheduleBooking,
   upsertCustomer,
@@ -48,6 +50,7 @@ import {
 import { newId } from '../lib/crypto';
 import { ApiError } from '../lib/errors';
 import { body, defer } from '../lib/http';
+import { issueManageToken, manageLinksDerivable } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { authRequired, businessMember, requireOwner, requireUser } from '../lib/session';
@@ -157,7 +160,9 @@ owner.get('/:businessId', async (c) => {
          FROM notification_settings WHERE business_id = ?1`,
     ).bind(id),
     c.env.DB.prepare(
-      `SELECT id, display_name AS displayName, is_active AS isActive FROM staff WHERE business_id = ?1 AND archived_at IS NULL ORDER BY sort_order, created_at`,
+      `SELECT s.id, s.display_name AS displayName, s.is_active AS isActive, p.updated_at AS photoVersion
+         FROM staff s LEFT JOIN staff_photos p ON p.staff_id = s.id
+        WHERE s.business_id = ?1 AND s.archived_at IS NULL ORDER BY s.sort_order, s.created_at`,
     ).bind(id),
   ]);
   const b = biz?.results?.[0];
@@ -587,6 +592,176 @@ owner.patch('/:businessId/staff/:staffId', async (c) => {
   return c.json({ ok: true });
 });
 
+// ───────────── Staff schedule, services, time off and photo ─────────────
+async function staffRow(c: Context<AppEnv>) {
+  const s = await c.env.DB.prepare(
+    `SELECT s.id, s.display_name AS displayName, s.is_active AS isActive, p.updated_at AS photoVersion
+       FROM staff s LEFT JOIN staff_photos p ON p.staff_id = s.id
+      WHERE s.id = ?1 AND s.business_id = ?2 AND s.archived_at IS NULL`,
+  )
+    .bind(c.req.param('staffId'), bid(c))
+    .first<{ id: string; displayName: string; isActive: number; photoVersion: number | null }>();
+  if (!s) throw new ApiError('NOT_FOUND');
+  return s;
+}
+
+owner.get('/:businessId/staff/:staffId', async (c) => {
+  const s = await staffRow(c);
+  const [hours, services, timeOff] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT weekday, start_minute AS startMinute, end_minute AS endMinute FROM weekly_hours
+        WHERE business_id = ?1 AND staff_id = ?2 ORDER BY weekday, start_minute`,
+    ).bind(bid(c), s.id),
+    c.env.DB.prepare(
+      `SELECT x.service_id AS id FROM staff_services x JOIN services v ON v.id = x.service_id
+        WHERE x.business_id = ?1 AND x.staff_id = ?2 AND v.archived_at IS NULL`,
+    ).bind(bid(c), s.id),
+    c.env.DB.prepare(
+      `SELECT id, starts_at AS startsAt, ends_at AS endsAt, note FROM availability_exceptions
+        WHERE business_id = ?1 AND staff_id = ?2 AND kind = 'closed' AND ends_at > ?3 ORDER BY starts_at`,
+    ).bind(bid(c), s.id, Date.now()),
+  ]);
+  const h = hours?.results ?? [];
+  return c.json({
+    staff: { ...s, isActive: s.isActive === 1 },
+    // null = works the business opening hours; [] never happens (a day off is just a missing day).
+    hours: h.length ? h : null,
+    // [] = performs every service.
+    serviceIds: (services?.results ?? []).map((r) => r.id),
+    timeOff: timeOff?.results ?? [],
+  });
+});
+
+owner.put('/:businessId/staff/:staffId/hours', async (c) => {
+  requireOwner(c);
+  const s = await staffRow(c);
+  const input = await body(
+    c,
+    z.union([
+      z.object({ useBusinessHours: z.literal(true) }),
+      WeeklyHoursInput.extend({ useBusinessHours: z.literal(false) }),
+    ]),
+  );
+  const custom = input.useBusinessHours ? [] : input.hours;
+  if (!input.useBusinessHours && custom.length === 0)
+    throw new ApiError('VALIDATION_FAILED', undefined, { hours: 'required' });
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM weekly_hours WHERE business_id = ?1 AND staff_id = ?2').bind(bid(c), s.id),
+    ...custom.map((h) =>
+      c.env.DB.prepare(
+        'INSERT INTO weekly_hours (id, business_id, staff_id, weekday, start_minute, end_minute) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
+      ).bind(newId(), bid(c), s.id, h.weekday, h.startMinute, h.endMinute),
+    ),
+  ]);
+  return c.json({ ok: true });
+});
+
+owner.put('/:businessId/staff/:staffId/services', async (c) => {
+  requireOwner(c);
+  const s = await staffRow(c);
+  const { serviceIds } = await body(c, z.object({ serviceIds: z.array(z.string().max(64)).max(200) }));
+  const ids = [...new Set(serviceIds)];
+  if (ids.length) {
+    const placeholders = ids.map((_, i) => `?${i + 2}`).join(',');
+    const known = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM services WHERE business_id = ?1 AND archived_at IS NULL AND id IN (${placeholders})`,
+    )
+      .bind(bid(c), ...ids)
+      .first<{ n: number }>();
+    if ((known?.n ?? 0) !== ids.length)
+      throw new ApiError('VALIDATION_FAILED', undefined, { serviceIds: 'invalid' });
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM staff_services WHERE business_id = ?1 AND staff_id = ?2').bind(
+      bid(c),
+      s.id,
+    ),
+    ...ids.map((id) =>
+      c.env.DB.prepare(
+        'INSERT INTO staff_services (business_id, staff_id, service_id) VALUES (?1, ?2, ?3)',
+      ).bind(bid(c), s.id, id),
+    ),
+  ]);
+  return c.json({ ok: true });
+});
+
+owner.post('/:businessId/staff/:staffId/time-off', async (c) => {
+  requireOwner(c);
+  const s = await staffRow(c);
+  const input = await body(c, ExceptionInput.omit({ kind: true }));
+  const biz = await loadBusiness(c);
+  const from = parseIsoDate(input.fromDate);
+  const to = parseIsoDate(input.toDate);
+  if (!from || !to || toIsoDate(to) < toIsoDate(from))
+    throw new ApiError('VALIDATION_FAILED', undefined, { toDate: 'range' });
+  const partial = input.startMinute != null && input.endMinute != null;
+  if (
+    partial &&
+    (input.fromDate !== input.toDate || (input.endMinute as number) <= (input.startMinute as number))
+  )
+    throw new ApiError('VALIDATION_FAILED', undefined, { endMinute: 'range' });
+  const startsAt = partial
+    ? resolveLocal(from, input.startMinute as number, biz.timezone)
+    : startOfLocalDayUtc(from, biz.timezone);
+  const endsAt = partial
+    ? resolveLocal(from, input.endMinute as number, biz.timezone)
+    : startOfLocalDayUtc(addDays(to, 1), biz.timezone);
+  if (endsAt - startsAt > 366 * 86_400_000)
+    throw new ApiError('VALIDATION_FAILED', undefined, { toDate: 'range' });
+  const id = newId();
+  await c.env.DB.prepare(
+    `INSERT INTO availability_exceptions (id, business_id, staff_id, kind, starts_at, ends_at, note, created_at)
+     VALUES (?1, ?2, ?3, 'closed', ?4, ?5, ?6, ?7)`,
+  )
+    .bind(id, bid(c), s.id, startsAt, endsAt, input.note, Date.now())
+    .run();
+  return c.json({ id }, 201);
+});
+
+owner.delete('/:businessId/staff/:staffId/time-off/:exceptionId', async (c) => {
+  requireOwner(c);
+  const r = await c.env.DB.prepare(
+    'DELETE FROM availability_exceptions WHERE id = ?1 AND business_id = ?2 AND staff_id = ?3',
+  )
+    .bind(c.req.param('exceptionId'), bid(c), c.req.param('staffId'))
+    .run();
+  if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+const MAX_STAFF_PHOTO_BYTES = 300 * 1024;
+owner.put('/:businessId/staff/:staffId/photo', async (c) => {
+  requireOwner(c);
+  const user = requireUser(c);
+  await rateLimit(c, 'media-upload', { limit: 60, windowSeconds: 3600, key: user.id });
+  const s = await staffRow(c);
+  const len = Number(c.req.header('content-length') ?? 0);
+  if (len > MAX_STAFF_PHOTO_BYTES) throw new ApiError('VALIDATION_FAILED', undefined, { file: 'too_large' });
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_STAFF_PHOTO_BYTES)
+    throw new ApiError('VALIDATION_FAILED', undefined, { file: 'too_large' });
+  const mime = sniff(bytes);
+  if (!mime) throw new ApiError('VALIDATION_FAILED', undefined, { file: 'type' });
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `INSERT INTO staff_photos (staff_id, business_id, mime_type, byte_size, bytes, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT (staff_id) DO UPDATE SET mime_type = excluded.mime_type, byte_size = excluded.byte_size,
+       bytes = excluded.bytes, updated_at = excluded.updated_at`,
+  )
+    .bind(s.id, bid(c), mime, bytes.byteLength, bytes, now)
+    .run();
+  return c.json({ photoVersion: now });
+});
+
+owner.delete('/:businessId/staff/:staffId/photo', async (c) => {
+  requireOwner(c);
+  const s = await staffRow(c);
+  await c.env.DB.prepare('DELETE FROM staff_photos WHERE staff_id = ?1 AND business_id = ?2')
+    .bind(s.id, bid(c))
+    .run();
+  return c.json({ ok: true });
+});
+
 // ───────────── Media (stored in D1 until R2 is configured) ─────────────
 const MediaKind = z.enum(['logo', 'cover', 'gallery']);
 const ALLOWED_TYPES = ['image/webp', 'image/jpeg', 'image/png', 'image/avif'] as const;
@@ -820,6 +995,12 @@ owner.post('/:businessId/page-design/publish', async (c) => {
 });
 
 // ───────────── Overview ─────────────
+/** Page performance: anonymous daily counters only (see lib/analytics.ts). */
+owner.get('/:businessId/analytics', async (c) => {
+  const days = Number(c.req.query('days')) === 7 ? 7 : Number(c.req.query('days')) === 90 ? 90 : 30;
+  return c.json({ analytics: await summarize(c.env.DB, bid(c), days, Date.now()) });
+});
+
 owner.get('/:businessId/overview', async (c) => {
   const biz = await loadBusiness(c);
   const now = Date.now();
@@ -831,15 +1012,18 @@ owner.get('/:businessId/overview', async (c) => {
   const weekEnd = startOfLocalDayUtc(addDays(weekStartDate, 7), biz.timezone);
   const [todayRows, upcoming, week] = await c.env.DB.batch<Record<string, unknown>>([
     c.env.DB.prepare(
-      `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.service_name AS serviceName, c.name AS customerName
+      `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.service_name AS serviceName,
+              b.price_agorot AS priceAgorot, c.name AS customerName, c.phone_e164 AS customerPhone
          FROM bookings b JOIN customers c ON c.id = b.customer_id
         WHERE b.business_id = ?1 AND b.starts_at >= ?2 AND b.starts_at < ?3 ORDER BY b.starts_at`,
     ).bind(biz.id, todayStart, todayEnd),
     c.env.DB.prepare(
-      `SELECT b.id, b.starts_at AS startsAt, b.service_name AS serviceName, c.name AS customerName
+      `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.service_name AS serviceName,
+              c.name AS customerName, c.phone_e164 AS customerPhone
          FROM bookings b JOIN customers c ON c.id = b.customer_id
-        WHERE b.business_id = ?1 AND b.status = 'confirmed' AND b.starts_at >= ?2 ORDER BY b.starts_at LIMIT 6`,
-    ).bind(biz.id, now),
+        WHERE b.business_id = ?1 AND b.status = 'confirmed' AND b.ends_at > ?2 AND (b.starts_at < ?3 OR b.starts_at >= ?4)
+        ORDER BY b.starts_at LIMIT 6`,
+    ).bind(biz.id, now, todayStart, todayEnd),
     c.env.DB.prepare(
       `SELECT
          SUM(CASE WHEN status != 'canceled' THEN 1 ELSE 0 END) AS booked,
@@ -847,6 +1031,14 @@ owner.get('/:businessId/overview', async (c) => {
          SUM(CASE WHEN status IN ('confirmed','completed') THEN price_agorot ELSE 0 END) AS estimate
          FROM bookings WHERE business_id = ?1 AND starts_at >= ?2 AND starts_at < ?3`,
     ).bind(biz.id, weekStart, weekEnd),
+  ]);
+  const [free, counts] = await Promise.all([
+    freeTimeOnDate(c.env.DB, biz, today, now),
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM bookings WHERE business_id = ?1 AND status = 'confirmed' AND starts_at >= ?2`,
+    )
+      .bind(biz.id, now)
+      .first<{ n: number }>(),
   ]);
   const w = (week?.results?.[0] ?? {}) as {
     booked: number | null;
@@ -860,6 +1052,8 @@ owner.get('/:businessId/overview', async (c) => {
     today: todayRows?.results ?? [],
     upcoming: upcoming?.results ?? [],
     week: { booked: w.booked ?? 0, canceled: w.canceled ?? 0, estimateAgorot: w.estimate ?? 0 },
+    upcomingCount: counts?.n ?? 0,
+    free,
   });
 });
 
@@ -1054,7 +1248,8 @@ owner.post('/:businessId/bookings', async (c) => {
     note: input.note,
     idempotencyKey: null,
     actorUserId: user.id,
-    withManageToken: false,
+    // A customer with an email gets the confirmation with a manage link, when links can be derived.
+    manageToken: manageLinksDerivable(c.env) ? await issueManageToken(c.env) : null,
   });
   defer(c, processOutbox(c.env, 10));
   return c.json({ id: created.id, code: created.code }, 201);
@@ -1171,16 +1366,31 @@ owner.get('/:businessId/customers', async (c) => {
   const search = q ? `%${q.replace(/[%_]/g, '')}%` : null;
   const digits = q.replace(/\D/g, '');
   const phoneLike = digits.length >= 3 ? `%${digits.replace(/^0/, '')}%` : null;
+  const filter = z.enum(['all', 'upcoming', 'recent', 'inactive']).catch('all').parse(c.req.query('f'));
+  const now = Date.now();
+  const DAY = 86_400_000;
+  // upcoming: has a confirmed booking ahead · recent: visited in the last 60 days ·
+  // inactive: visited before, but not in 90 days and nothing booked.
   const { results } = await c.env.DB.prepare(
-    `SELECT c.id, c.name, c.phone_e164 AS phone, c.email,
-            (SELECT COUNT(*) FROM bookings b WHERE b.customer_id = c.id AND b.status != 'canceled') AS visits,
-            (SELECT MAX(starts_at) FROM bookings b WHERE b.customer_id = c.id AND b.status != 'canceled' AND b.starts_at < ?4) AS lastVisit
-       FROM customers c
-      WHERE c.business_id = ?1 AND c.deleted_at IS NULL
-        AND (?2 IS NULL OR c.name LIKE ?2 OR (?3 IS NOT NULL AND c.phone_e164 LIKE ?3) OR c.email LIKE ?2)
-      ORDER BY c.name LIMIT 200`,
+    `SELECT * FROM (
+       SELECT c.id, c.name, c.phone_e164 AS phone, c.email,
+              (SELECT COUNT(*) FROM bookings b WHERE b.customer_id = c.id AND b.business_id = c.business_id
+                 AND b.status IN ('confirmed','completed') AND b.starts_at < ?4) AS visits,
+              (SELECT MAX(starts_at) FROM bookings b WHERE b.customer_id = c.id AND b.business_id = c.business_id
+                 AND b.status IN ('confirmed','completed') AND b.starts_at < ?4) AS lastVisit,
+              (SELECT MIN(starts_at) FROM bookings b WHERE b.customer_id = c.id AND b.business_id = c.business_id
+                 AND b.status = 'confirmed' AND b.starts_at >= ?4) AS nextVisit
+         FROM customers c
+        WHERE c.business_id = ?1 AND c.deleted_at IS NULL
+          AND (?2 IS NULL OR c.name LIKE ?2 OR (?3 IS NOT NULL AND c.phone_e164 LIKE ?3) OR c.email LIKE ?2))
+      WHERE ?5 = 'all'
+         OR (?5 = 'upcoming' AND nextVisit IS NOT NULL)
+         OR (?5 = 'recent' AND lastVisit >= ?6)
+         OR (?5 = 'inactive' AND nextVisit IS NULL AND lastVisit IS NOT NULL AND lastVisit < ?7)
+      ORDER BY CASE WHEN ?5 = 'upcoming' THEN nextVisit END, CASE WHEN ?5 IN ('recent','inactive') THEN -lastVisit END, name
+      LIMIT 200`,
   )
-    .bind(bid(c), search, phoneLike, Date.now())
+    .bind(bid(c), search, phoneLike, now, filter, now - 60 * DAY, now - 90 * DAY)
     .all();
   return c.json({ customers: results });
 });
@@ -1191,7 +1401,7 @@ owner.get('/:businessId/customers/:customerId', async (c) => {
       `SELECT id, name, phone_e164 AS phone, email, notes, created_at AS createdAt FROM customers WHERE id = ?1 AND business_id = ?2 AND deleted_at IS NULL`,
     ).bind(c.req.param('customerId'), bid(c)),
     c.env.DB.prepare(
-      `SELECT id, starts_at AS startsAt, status, service_name AS serviceName, price_agorot AS priceAgorot FROM bookings
+      `SELECT id, starts_at AS startsAt, ends_at AS endsAt, status, service_name AS serviceName, price_agorot AS priceAgorot FROM bookings
         WHERE customer_id = ?1 AND business_id = ?2 ORDER BY starts_at DESC LIMIT 100`,
     ).bind(c.req.param('customerId'), bid(c)),
   ]);
@@ -1231,6 +1441,15 @@ owner.get('/:businessId/notifications', async (c) => {
     .bind(bid(c))
     .first<{ n: number }>();
   return c.json({ notifications: results, unread: unread?.n ?? 0 });
+});
+
+owner.post('/:businessId/notifications/:notificationId/read', async (c) => {
+  await c.env.DB.prepare(
+    'UPDATE notifications SET read_at = ?3 WHERE id = ?1 AND business_id = ?2 AND read_at IS NULL',
+  )
+    .bind(c.req.param('notificationId'), bid(c), Date.now())
+    .run();
+  return c.json({ ok: true });
 });
 
 owner.post('/:businessId/notifications/read', async (c) => {

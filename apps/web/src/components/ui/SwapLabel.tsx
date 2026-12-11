@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowForward } from './DirIcons';
 
 /**
  * A button label that, on hover with a mouse, slides up and out while `next` rises in with a
@@ -11,7 +11,7 @@ export function SwapLabel({ label, next }: { label: string; next: string }) {
       <span className="swap-now">{label}</span>
       <span className="swap-next" aria-hidden>
         {next}
-        <ArrowLeft className="swap-arrow size-[1.1em]" strokeWidth={2.25} />
+        <ArrowForward className="swap-arrow size-[1.1em]" strokeWidth={2.25} />
       </span>
     </span>
   );

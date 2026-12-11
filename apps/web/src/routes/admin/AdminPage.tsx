@@ -1,7 +1,8 @@
 import { he } from '@9line/shared/i18n';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import {
+  Badge,
   Button,
   Dialog,
   ErrorState,
@@ -58,6 +59,7 @@ export function AdminPage() {
           <h1 className="sr-only">{ta.nav[tab]}</h1>
           {tab === 'overview' && <Stats />}
           {tab === 'businesses' && <Businesses />}
+          {tab === 'health' && <SystemHealth />}
           {tab === 'reports' && <Reports />}
           {tab === 'categories' && <Categories />}
           {tab === 'ads' && <Ads />}
@@ -68,22 +70,209 @@ export function AdminPage() {
   );
 }
 
-function Stats() {
-  const { data, error, reload } = useLoad(
-    (signal) => api<{ stats: Record<string, number> }>('/admin/stats', { signal }),
-    [],
+interface AdminStats {
+  stats: Record<keyof typeof ta.stats, number>;
+  cancelRate: number | null;
+  analytics: {
+    totals: { page_view: number; booking_started: number; booking_completed: number };
+    byDevice: { mobile: { page_view: number } };
+    conversion: number | null;
+  };
+}
+
+const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 1000) / 10}%`);
+
+function Tile({
+  label,
+  value,
+  hint,
+  alert,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  alert?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-[var(--radius-card)] border bg-white p-4 ${alert ? 'border-danger/40' : 'border-line'}`}
+    >
+      <p className="text-[13px] text-muted">{label}</p>
+      <p className={`text-[1.5rem] font-extrabold tabular-nums ${alert ? 'text-danger' : ''}`}>{value}</p>
+      {hint && <p className="text-[12px] text-muted">{hint}</p>}
+    </div>
   );
+}
+
+function TileGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-6">
+      <h2 className="mb-2 text-[15px] font-extrabold">{title}</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{children}</div>
+    </section>
+  );
+}
+
+function Stats() {
+  const { data, error, reload } = useLoad((signal) => api<AdminStats>('/admin/stats', { signal }), []);
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
-  const keys = Object.keys(ta.stats) as (keyof typeof ta.stats)[];
+  const s = data.stats;
+  const tsx = ta.stats;
+  const a = data.analytics;
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-      {keys.map((k) => (
-        <div key={k} className="rounded-[var(--radius-card)] border border-line bg-white p-4">
-          <p className="text-[13px] text-muted">{ta.stats[k]}</p>
-          <p className="text-[1.5rem] font-extrabold tabular-nums">{data.stats[k] ?? 0}</p>
-        </div>
-      ))}
+    <>
+      <TileGroup title={ta.statGroups.businesses}>
+        <Tile label={tsx.businesses} value={s.businesses} />
+        <Tile label={tsx.publishedBusinesses} value={s.publishedBusinesses} />
+        <Tile label={tsx.activeBusinesses} value={s.activeBusinesses} hint={ta.activeHint} />
+        <Tile label={tsx.newBusinesses} value={s.newBusinesses} />
+        <Tile label={tsx.users} value={s.users} />
+      </TileGroup>
+      <TileGroup title={ta.statGroups.bookings}>
+        <Tile label={tsx.bookingsToday} value={s.bookingsToday} />
+        <Tile label={tsx.bookingsWeek} value={s.bookingsWeek} />
+        <Tile label={tsx.bookingsMonth} value={s.bookingsMonth} />
+        <Tile label={tsx.cancelRate} value={pct(data.cancelRate)} />
+      </TileGroup>
+      <TileGroup title={ta.statGroups.pages}>
+        <Tile label={ta.pages.views} value={a.totals.page_view} />
+        <Tile label={ta.pages.started} value={a.totals.booking_started} />
+        <Tile label={ta.pages.completed} value={a.totals.booking_completed} />
+        <Tile
+          label={ta.pages.conversion}
+          value={pct(a.conversion)}
+          hint={
+            a.totals.page_view
+              ? `${Math.round((a.byDevice.mobile.page_view / a.totals.page_view) * 100)}% ${ta.pages.mobile}`
+              : undefined
+          }
+        />
+      </TileGroup>
+      <TileGroup title={ta.statGroups.problems}>
+        <Tile label={tsx.integrationErrors} value={s.integrationErrors} alert={s.integrationErrors > 0} />
+        <Tile label={tsx.queueErrors} value={s.queueErrors} alert={s.queueErrors > 0} />
+        <Tile label={tsx.openReports} value={s.openReports} alert={s.openReports > 0} />
+      </TileGroup>
+    </>
+  );
+}
+
+interface Health {
+  services: Record<keyof typeof ta.health.serviceNames, boolean>;
+  queue: Record<string, number | null>;
+  cron: { lastRunAt: number; lastOkAt: number | null; lastError: string | null; runs: number } | null;
+  failing: { template: string; error: string | null; n: number }[];
+}
+
+function HealthRows({ title, rows }: { title: string; rows: [string, ReactNode, boolean?][] }) {
+  return (
+    <section className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4">
+      <h2 className="mb-2 text-[15px] font-extrabold">{title}</h2>
+      <dl className="divide-y divide-line text-[14px]">
+        {rows.map(([k, v, bad]) => (
+          <div key={k} className="flex items-center justify-between gap-3 py-2">
+            <dt className="text-muted">{k}</dt>
+            <dd className={`font-bold tabular-nums ${bad ? 'text-danger' : ''}`}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function SystemHealth() {
+  const { data, error, reload } = useLoad((signal) => api<Health>('/admin/health', { signal }), []);
+  if (error) return <ErrorState message={error.message} onRetry={reload} />;
+  if (!data) return <Skeleton className="h-64 w-full rounded-xl" />;
+  const th = ta.health;
+  const q = data.queue;
+  const n = (k: string) => q[k] ?? 0;
+  const now = Date.now();
+  const cron = data.cron;
+  const late = cron ? now - cron.lastRunAt > 30 * 60_000 : true;
+  const when = (t: number) => (
+    <>
+      {fmtShortDate(t)} <Ltr>{fmtTime(t)}</Ltr>
+    </>
+  );
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <section className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4">
+        <h2 className="mb-2 text-[15px] font-extrabold">{th.services}</h2>
+        <ul className="divide-y divide-line text-[14px]">
+          {(Object.keys(th.serviceNames) as (keyof typeof th.serviceNames)[]).map((k) => (
+            <li key={k} className="flex items-center justify-between gap-3 py-2">
+              <span className="text-muted">{th.serviceNames[k]}</span>
+              <Badge tone={data.services[k] ? 'success' : 'neutral'}>
+                {data.services[k] ? th.configured : th.notConfigured}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <HealthRows
+        title={th.cron}
+        rows={[
+          [th.cronLastRun, cron ? when(cron.lastRunAt) : th.cronNever, !cron],
+          ...(cron && late ? ([[th.cronLate, '!', true]] as [string, ReactNode, boolean][]) : []),
+          ...(cron?.lastError
+            ? ([[th.cronError, cron.lastError, true]] as [string, ReactNode, boolean][])
+            : []),
+        ]}
+      />
+      <HealthRows
+        title={th.emails}
+        rows={[
+          [th.sentDay, n('emailsSentDay')],
+          [th.sentWeek, n('emailsSentWeek')],
+          [th.failedDay, n('emailsFailedDay'), n('emailsFailedDay') > 0],
+          [th.failedWeek, n('emailsFailedWeek'), n('emailsFailedWeek') > 0],
+          [th.notConfiguredWeek, n('emailsNotConfiguredWeek')],
+        ]}
+      />
+      <HealthRows
+        title={th.queue}
+        rows={[
+          [th.due, n('outboxDue'), n('outboxDue') > 50],
+          [th.scheduled, n('outboxScheduled')],
+          [th.sending, n('outboxSending')],
+          [th.retrying, n('outboxRetrying'), n('outboxRetrying') > 0],
+          [
+            th.oldestDue,
+            q.oldestDueAt ? when(q.oldestDueAt) : th.none,
+            Boolean(q.oldestDueAt && now - q.oldestDueAt > 30 * 60_000),
+          ],
+        ]}
+      />
+      <HealthRows
+        title={th.calendar}
+        rows={[
+          [th.calendarActive, n('calendarActive')],
+          [th.calendarReauth, n('calendarReauth'), n('calendarReauth') > 0],
+          [th.calendarUnavailable, n('calendarUnavailable'), n('calendarUnavailable') > 0],
+          [th.calendarRetrying, n('calendarRetrying')],
+          [th.calendarFailedWeek, n('calendarFailedWeek'), n('calendarFailedWeek') > 0],
+          [th.feedsActive, n('feedsActive')],
+        ]}
+      />
+      <section className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4">
+        <h2 className="mb-2 text-[15px] font-extrabold">{th.failing}</h2>
+        {data.failing.length === 0 ? (
+          <p className="text-[14px] text-muted">{th.noFailures}</p>
+        ) : (
+          <ul className="divide-y divide-line text-[14px]">
+            {data.failing.map((f) => (
+              <li key={`${f.template}:${f.error}`} className="flex items-center justify-between gap-3 py-2">
+                <Ltr className="text-muted">
+                  {f.template} · {f.error ?? '—'}
+                </Ltr>
+                <span className="font-bold tabular-nums">{f.n}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
@@ -96,6 +285,8 @@ interface AdminBusiness {
   isDemo: number;
   createdAt: number;
   bookings: number;
+  bookingsMonth: number;
+  lastActivityAt: number;
   openReports: number;
   suspendedReason: string | null;
 }
@@ -104,10 +295,14 @@ function Businesses() {
   const toast = useToast();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
+  const [status, setStatus] = useState<keyof typeof ta.filters>('all');
   const { data, error, loading, reload } = useLoad(
     (signal) =>
-      api<{ businesses: AdminBusiness[] }>(`/admin/businesses?q=${encodeURIComponent(query)}`, { signal }),
-    [query],
+      api<{ businesses: AdminBusiness[] }>(
+        `/admin/businesses?q=${encodeURIComponent(query)}&status=${status}`,
+        { signal },
+      ),
+    [query, status],
   );
   const [suspending, setSuspending] = useState<AdminBusiness | null>(null);
   const [reason, setReason] = useState('');
@@ -153,30 +348,47 @@ function Businesses() {
           חיפוש
         </Button>
       </form>
+      <fieldset className="mb-4 flex flex-wrap gap-2">
+        <legend className="sr-only">{ta.filterLabel}</legend>
+        {(Object.keys(ta.filters) as (keyof typeof ta.filters)[]).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={status === k}
+            onClick={() => setStatus(k)}
+            className={`min-h-9 rounded-full border px-3 text-[13px] font-bold ${status === k ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink/40'}`}
+          >
+            {ta.filters[k]}
+          </button>
+        ))}
+      </fieldset>
       {error && <ErrorState message={error.message} onRetry={reload} />}
       {loading && !data && <Skeleton className="h-64 w-full rounded-xl" />}
       {data && (
-        <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
-          <table className="w-full min-w-[40rem] text-[14px]">
+        <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
+          <table className="w-full min-w-[52rem] text-[14px]">
             <thead className="bg-paper text-start text-muted">
               <tr>
                 <th scope="col" className="p-3 text-start">
-                  עסק
+                  {ta.columns.business}
                 </th>
                 <th scope="col" className="p-3 text-start">
-                  סטטוס
+                  {ta.columns.status}
                 </th>
                 <th scope="col" className="p-3 text-start">
-                  תורים
+                  {ta.columns.bookings}
                 </th>
                 <th scope="col" className="p-3 text-start">
                   דיווחים
                 </th>
                 <th scope="col" className="p-3 text-start">
-                  נוצר
+                  {ta.columns.activity}
                 </th>
                 <th scope="col" className="p-3 text-start">
-                  <span className="sr-only">פעולות</span>
+                  {ta.columns.joined}
+                </th>
+                <th scope="col" className="p-3 text-start">
+                  <span className="sr-only">{ta.columns.actions}</span>
                 </th>
               </tr>
             </thead>
@@ -185,7 +397,18 @@ function Businesses() {
                 <tr key={b.id}>
                   <td className="p-3">
                     <span className="block font-bold">{b.name}</span>
-                    <Ltr className="text-muted">/b/{b.slug}</Ltr>
+                    {b.status === 'published' ? (
+                      <a
+                        href={`/b/${b.slug}`}
+                        target="_blank"
+                        rel="noopener"
+                        className="text-muted underline"
+                      >
+                        <Ltr>/b/{b.slug}</Ltr>
+                      </a>
+                    ) : (
+                      <Ltr className="text-muted">/b/{b.slug}</Ltr>
+                    )}
                     {b.isDemo === 1 && <span className="ms-2 rounded bg-paper px-1 text-[12px]">demo</span>}
                   </td>
                   <td className="p-3">
@@ -194,8 +417,11 @@ function Businesses() {
                       <span className="block text-[12px] text-muted">{b.suspendedReason}</span>
                     )}
                   </td>
-                  <td className="p-3 tabular-nums">{b.bookings}</td>
+                  <td className="p-3 tabular-nums">
+                    {b.bookingsMonth} / {b.bookings}
+                  </td>
                   <td className="p-3 tabular-nums">{b.openReports}</td>
+                  <td className="p-3">{fmtShortDate(b.lastActivityAt)}</td>
                   <td className="p-3">{fmtShortDate(b.createdAt)}</td>
                   <td className="p-3 text-end">
                     {b.status === 'suspended' ? (
@@ -275,7 +501,7 @@ function Reports() {
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   if (data.reports.length === 0) return <p className="text-muted">{ta.noReports}</p>;
   return (
-    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
       {data.reports.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center gap-3 p-3">
           <div className="min-w-0 flex-1">
@@ -289,7 +515,7 @@ function Reports() {
           </div>
           {r.status === 'open' && (
             <div className="flex gap-2">
-              <Button size="sm" variant="dark" onClick={() => void act(r.id, 'resolved')}>
+              <Button size="sm" variant="primary" onClick={() => void act(r.id, 'resolved')}>
                 {ta.resolve}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => void act(r.id, 'dismissed')}>
@@ -327,7 +553,7 @@ function Categories() {
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   return (
-    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
       {data.categories.map((c) => (
         <li key={c.key} className="flex items-center gap-3 p-3">
           <span className="flex-1">
@@ -405,7 +631,7 @@ function Audit() {
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   return (
-    <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
+    <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
       <table className="w-full min-w-[36rem] text-[13px]">
         <thead className="bg-paper text-muted">
           <tr>

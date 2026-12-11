@@ -49,20 +49,18 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await page.getByRole('textbox', { name: /^עיר/ }).fill('חיפה');
   await page.getByRole('textbox', { name: /^טלפון העסק/ }).fill('04-8123456');
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'איך העמוד שלכם ייראה?' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'מתי אפשר לקבוע תור?' })).toBeVisible();
   await shot(page, 'onboarding-2', isMobile);
   await expectNoHorizontalScroll(page);
 
-  // 2 · Logo, cover and a gallery photo.
-  // Onboarding uploads straight away (resized in the browser); cropping lives in the page editor.
-  const pickFile = async (button: string, after: RegExp) => {
-    await page.getByRole('button', { name: button }).setInputFiles('e2e/assets/studio.webp');
-    await expect(page.getByRole('button', { name: after })).toBeVisible();
-  };
-  await pickFile('העלאת לוגו', /^הסרת התמונה: הלוגו/);
-  await pickFile('העלאת תמונת שער', /^הסרת התמונה: תמונת שער/);
-  await pickFile('הוספת תמונה לגלריה', /^הסרת התמונה: עבודה של .* · תמונה 1$/);
-  await expect(page.getByRole('heading', { name: 'גלריה (1/5)' })).toBeVisible();
+  // 2 · Hours: Friday is short, and a vacation day is blocked.
+  await page.getByLabel('שישי עד').selectOption('14:00');
+  await page.getByText('חופשות וימים מיוחדים').click();
+  const vacation = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+  await page.getByLabel('מתאריך').fill(vacation);
+  await page.getByRole('textbox', { name: /^הערה/ }).fill('חופשה משפחתית');
+  await page.getByRole('button', { name: 'הוספת חופשה' }).click();
+  await expect(page.getByText('חופשה משפחתית')).toBeVisible();
   await shot(page, 'onboarding-2-done', isMobile);
   await expectNoHorizontalScroll(page);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
@@ -86,18 +84,20 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await shot(page, 'onboarding-3-done', isMobile);
   await expectNoHorizontalScroll(page);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'מתי אפשר לקבוע תור?' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'איך העמוד שלכם ייראה?' })).toBeVisible();
   await shot(page, 'onboarding-4', isMobile);
   await expectNoHorizontalScroll(page);
 
-  // 4 · Hours: Friday is short, and a vacation day is blocked.
-  await page.getByLabel('שישי עד').selectOption('14:00');
-  await page.getByText('חופשות וימים מיוחדים').click();
-  const vacation = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
-  await page.getByLabel('מתאריך').fill(vacation);
-  await page.getByRole('textbox', { name: /^הערה/ }).fill('חופשה משפחתית');
-  await page.getByRole('button', { name: 'הוספת חופשה' }).click();
-  await expect(page.getByText('חופשה משפחתית')).toBeVisible();
+  // 4 · Logo, cover and a gallery photo.
+  // Onboarding uploads straight away (resized in the browser); cropping lives in the page editor.
+  const pickFile = async (button: string, after: RegExp) => {
+    await page.getByRole('button', { name: button }).setInputFiles('e2e/assets/studio.webp');
+    await expect(page.getByRole('button', { name: after })).toBeVisible();
+  };
+  await pickFile('העלאת לוגו', /^הסרת התמונה: הלוגו/);
+  await pickFile('העלאת תמונת שער', /^הסרת התמונה: תמונת שער/);
+  await pickFile('הוספת תמונה לגלריה', /^הסרת התמונה: עבודה של .* · תמונה 1$/);
+  await expect(page.getByRole('heading', { name: 'גלריה (1/5)' })).toBeVisible();
   await shot(page, 'onboarding-4-done', isMobile);
   await expectNoHorizontalScroll(page);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();

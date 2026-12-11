@@ -11,6 +11,8 @@ export interface EmailContent {
   /** Label/value rows, e.g. service, date, time, address. */
   details?: { label: string; value: string }[];
   action?: { label: string; url: string };
+  /** Secondary links in a row under the button (e.g. add to calendar, change, cancel). */
+  links?: { label: string; url: string }[];
   /** Smaller text under the button. */
   notes?: string[];
   /** Why the recipient got this email. */
@@ -30,6 +32,8 @@ export function emailConfigured(env: AppEnv['Bindings']): boolean {
 
 const INK = '#111111';
 const ORANGE = '#FF701F';
+/** The deeper action orange: white text on it passes WCAG AA (4.6:1), like the site's buttons. */
+const CTA = '#CC4A0A';
 const MUTED = '#5C5C5C';
 const LINE = '#E5E5E5';
 const PAPER = '#F4F4F4';
@@ -52,7 +56,15 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
         .join('')}</table>`
     : '';
   const button = c.action
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr><td style="border-radius:10px;background:${ORANGE}"><a href="${e(c.action.url)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:16px;font-weight:700;color:${INK};text-decoration:none;border-radius:10px">${e(c.action.label)}</a></td></tr></table>`
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr><td style="border-radius:10px;background:${CTA}"><a href="${e(c.action.url)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px">${e(c.action.label)}</a></td></tr></table>`
+    : '';
+  const links = c.links?.length
+    ? `<p style="margin:-8px 0 20px;font-size:15px;line-height:2;text-align:right">${c.links
+        .map(
+          (l) =>
+            `<a href="${e(l.url)}" style="color:${INK};font-weight:700;text-decoration:underline">${e(l.label)}</a>`,
+        )
+        .join(`<span style="color:${LINE}">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`)}</p>`
     : '';
   const notes = (c.notes ?? [])
     .map(
@@ -71,7 +83,7 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
 </td></tr>
 <tr><td style="background:#FFFFFF;border:1px solid ${LINE};border-top:0;border-radius:0 0 16px 16px;padding:28px 24px 12px;text-align:right">
 <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:800;color:${INK};text-align:right"><span style="color:${ORANGE};font-weight:800">/</span>&nbsp;${e(c.heading)}</h1>
-${c.paragraphs.map(p).join('')}${details}${button}${notes}
+${c.paragraphs.map(p).join('')}${details}${button}${links}${notes}
 </td></tr>
 <tr><td style="padding:18px 8px;text-align:right">
 <p style="margin:0 0 6px;font-size:12px;line-height:1.6;color:${MUTED}">${e(c.footer)}</p>
@@ -84,6 +96,7 @@ ${c.paragraphs.map(p).join('')}${details}${button}${notes}
     ...c.paragraphs,
     ...(c.details?.length ? ['', ...c.details.map((d) => `${d.label}: ${d.value}`)] : []),
     ...(c.action ? ['', `${c.action.label}: ${c.action.url}`] : []),
+    ...(c.links ?? []).map((l) => `${l.label}: ${l.url}`),
     ...(c.notes?.length ? ['', ...c.notes] : []),
     '',
     '—',

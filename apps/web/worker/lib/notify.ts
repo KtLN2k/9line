@@ -12,6 +12,8 @@ import {
   welcomeEmail,
 } from './email-templates';
 import { syncBookingToGoogle } from './google-calendar';
+import { inboxAlertStmt } from './inbox';
+import { manageTokenFor, manageUrls } from './manage-link';
 import type { AppEnv } from './types';
 
 interface OutboxRow {
@@ -26,6 +28,7 @@ interface OutboxRow {
 interface BookingContext {
   id: string;
   starts_at: number;
+  duration_minutes: number;
   status: string;
   service_name: string;
   price_agorot: number;
@@ -38,6 +41,8 @@ interface BookingContext {
   address: string | null;
   city: string | null;
   public_email: string | null;
+  business_phone: string | null;
+  cancel_window_minutes: number;
   email_new_booking: number | null;
   email_canceled: number | null;
   email_rescheduled: number | null;
@@ -81,6 +86,9 @@ export async function processOutbox(env: AppEnv['Bindings'], limit = 20): Promis
             ? 'dead'
             : 'canceled';
     if (outcome === 'sent') sent++;
+    // Retries are used up: the owner should know this booking is missing from Google Calendar.
+    if (status === 'dead' && row.channel === 'calendar' && row.business_id)
+      await inboxAlertStmt(env.DB, row.business_id, 'calendar_sync_failed', now).run();
     await env.DB.prepare(
       `UPDATE notification_outbox SET status = ?2, last_error = ?3, run_at = ?4, updated_at = ?5 WHERE id = ?1`,
     )
@@ -137,9 +145,10 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
 
   if (!payload.bookingId) return 'stale';
   const b = await env.DB.prepare(
-    `SELECT bk.id, bk.starts_at, bk.status, bk.service_name, bk.price_agorot, c.name AS customer_name,
+    `SELECT bk.id, bk.starts_at, bk.duration_minutes, bk.status, bk.service_name, bk.price_agorot, c.name AS customer_name,
             c.email AS customer_email, c.phone_e164 AS customer_phone,
-            biz.name AS business_name, biz.slug, biz.timezone, p.address, p.city, p.public_email,
+            biz.name AS business_name, biz.slug, biz.timezone, biz.cancel_window_minutes, p.address, p.city, p.public_email,
+            p.phone AS business_phone,
             ns.email_new_booking, ns.email_canceled, ns.email_rescheduled
        FROM bookings bk
        JOIN customers c ON c.id = bk.customer_id
@@ -178,6 +187,9 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
     bookingId: b.id,
     origin,
     previousStartsAt,
+    durationMinutes: b.duration_minutes,
+    businessPhone: b.business_phone,
+    changeDeadline: b.starts_at - b.cancel_window_minutes * 60_000,
   };
 
   if (row.template.startsWith('owner_')) {
@@ -206,6 +218,11 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
   }
 
   if (!b.customer_email) return 'no_recipient';
+  // Re-derived on every attempt, so a retry sends the identical message (see manage-link.ts).
+  if (row.template !== 'customer_booking_canceled' && b.status === 'confirmed') {
+    const token = await manageTokenFor(env, b.id);
+    data.manage = token ? manageUrls(origin, token) : null;
+  }
   let content: EmailContent;
   switch (row.template) {
     case 'customer_booking_created':

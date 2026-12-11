@@ -11,7 +11,7 @@ import {
   weekdayOf,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarPlus, Check, ChevronLeft, Copy, Download, Info, Link2 } from 'lucide-react';
+import { CalendarPlus, Check, Copy, Download, Info, Link2 } from 'lucide-react';
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
@@ -20,6 +20,7 @@ import { AdSlot } from '../AdSlot';
 import { Heading } from '../business/heading';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
 import { Button, buttonClass, Field, FormError, Input, Ltr, Skeleton, Textarea } from '../ui';
+import { ChevronBack } from '../ui/DirIcons';
 import { bookingBackend, type CreatedBooking, type DaySlots } from './backend';
 
 const tb = he.booking;
@@ -190,7 +191,7 @@ export function BookingFlow({
               className="press -ms-2 flex size-10 items-center justify-center rounded-full hover:bg-ink/5"
               aria-label={tb.back}
             >
-              <ChevronLeft className="icon-dir size-5" aria-hidden />
+              <ChevronBack className="size-5" aria-hidden />
             </button>
           )}
           <div className="flex flex-1 gap-1" aria-hidden>
