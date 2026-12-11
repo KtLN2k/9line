@@ -1,0 +1,29 @@
+{
+  "name": "@9line/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:web": "pnpm --filter @9line/web build",
+    "sync": "pnpm build:web && cap sync",
+    "assets": "capacitor-assets generate --ios --android --assetPath assets --iconBackgroundColor '#ffffff' --splashBackgroundColor '#f3f5fd' --iconBackgroundColorDark '#ffffff' --splashBackgroundColorDark '#f3f5fd'",
+    "android:debug": "pnpm sync && cd android && ./gradlew assembleDebug",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/browser": "9.0.2",
+    "@capacitor/core": "9.1.1",
+    "@capacitor/ios": "9.1.1",
+    "@capacitor/preferences": "9.0.2",
+    "@capacitor/share": "9.0.2",
+    "@capacitor/splash-screen": "9.0.2",
+    "@capacitor/status-bar": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.1.1",
+    "typescript": "7.0.2"
+  }
+}

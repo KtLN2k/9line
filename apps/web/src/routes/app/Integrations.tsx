@@ -6,6 +6,7 @@ import { type SimpleIcon, siApple, siGooglecalendar, siResend } from 'simple-ico
 import { Button, Dialog, ErrorState, Skeleton } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtShortDate, fmtTime } from '../../lib/format';
+import { isNativeApp, openExternal, SITE_ORIGIN } from '../../lib/native';
 import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
 import { useTitle } from '../../lib/useTitle';
@@ -154,6 +155,13 @@ function GoogleCard({ status: g, reload }: { status: IntegrationsStatus['google'
     }
   }
   async function connect() {
+    // Google's consent screen needs the website session, which the app's browser sheet does not
+    // have yet. Until the app can hand its session over, connecting is done on the website.
+    if (isNativeApp()) {
+      toast('את החיבור ליומן Google עושים כרגע מהאתר. פתחנו לך אותו.');
+      void openExternal(`${SITE_ORIGIN}/app/integrations`);
+      return;
+    }
     setBusy('connect');
     try {
       const { url } = await api<{ url: string }>(bizPath(bundle, '/integrations/google/start'), {

@@ -8,7 +8,9 @@
       "!**/worker-configuration.d.ts",
       "!docs/screenshots",
       "!assets",
-      "!apps/web/public/*.svg"
+      "!apps/web/public/*.svg",
+      "!apps/mobile/android",
+      "!apps/mobile/ios"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },

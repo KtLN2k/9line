@@ -6,6 +6,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { siApple } from 'simple-icons';
 import { Button, Field, FormError, Input, LinkButton, Skeleton } from '../../components/ui';
 import { ApiFailure, api } from '../../lib/api';
+import { isNativeApp } from '../../lib/native';
 import { useSession } from '../../lib/session';
 import { useTitle } from '../../lib/useTitle';
 import { AuthFrame, AuthLayout } from './AuthLayout';
@@ -103,6 +104,12 @@ function AppleMark() {
  * its credentials; otherwise its button stays visibly off and a line under them says so plainly.
  */
 function OAuthButtons({ next }: { next: string }) {
+  // Inside the app, Google and Apple use the phone's own sign-in (stage 3), not these web redirects.
+  if (isNativeApp()) return null;
+  return <WebOAuthButtons next={next} />;
+}
+
+function WebOAuthButtons({ next }: { next: string }) {
   const [providers, setProviders] = useState<{ google: boolean; apple: boolean } | null>(null);
   useEffect(() => {
     api<{ google: boolean; apple: boolean }>('/auth/providers').then(setProviders, () =>

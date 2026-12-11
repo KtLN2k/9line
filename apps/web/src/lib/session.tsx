@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
+import { storeSessionToken } from './native';
 
 export interface SessionUser {
   id: string;
@@ -51,6 +52,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const me = await api<MeResponse>('/auth/me');
+      // The app's stored token was revoked or expired: forget it.
+      if (!me.user) await storeSessionToken(null);
       setState({
         user: me.user,
         businesses: me.businesses,
@@ -64,6 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
+    await storeSessionToken(null);
     setState({ user: null, businesses: [], emailConfigured: false, loading: false });
   }, []);
 

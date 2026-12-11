@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { deepLinkPath, externalTarget } from '../src/lib/nativeLinks';
+
+const SITE = 'https://9line.co.il';
+
+describe('links inside the iOS and Android apps', () => {
+  for (const app of ['capacitor://localhost', 'https://localhost']) {
+    it(`keeps in-app paths in the app and sends the rest out (${app})`, () => {
+      expect(externalTarget('/app/calendar', false, app, SITE)).toBeNull();
+      expect(externalTarget('#services', false, app, SITE)).toBeNull();
+      // "Open in a new tab" for our own pages: the website, so the app keeps its place.
+      expect(externalTarget('/privacy', true, app, SITE)).toBe(`${SITE}/privacy`);
+      expect(externalTarget('/b/rotem?x=1#top', true, app, SITE)).toBe(`${SITE}/b/rotem?x=1#top`);
+      // Other sites always open in the browser sheet.
+      expect(externalTarget('https://wa.me/?text=hi', true, app, SITE)).toBe('https://wa.me/?text=hi');
+      expect(externalTarget('https://instagram.com/x', false, app, SITE)).toBe('https://instagram.com/x');
+      // Phone, mail and app schemes are left to the system.
+      expect(externalTarget('tel:+972500000000', false, app, SITE)).toBeNull();
+      expect(externalTarget('mailto:a@example.test', true, app, SITE)).toBeNull();
+      expect(externalTarget('waze://?ll=1,2', false, app, SITE)).toBeNull();
+    });
+  }
+
+  it('opens only our own https links as in-app pages', () => {
+    expect(deepLinkPath('https://9line.co.il/reset-password#token=abc', SITE)).toBe(
+      '/reset-password#token=abc',
+    );
+    expect(deepLinkPath('https://www.9line.co.il/app/calendar?d=1', SITE)).toBe('/app/calendar?d=1');
+    expect(deepLinkPath('https://9line.co.il', SITE)).toBe('/');
+    expect(deepLinkPath('http://9line.co.il/app', SITE)).toBeNull();
+    expect(deepLinkPath('https://9line.co.il.evil.test/app', SITE)).toBeNull();
+    expect(deepLinkPath('https://evil.test/app', SITE)).toBeNull();
+    expect(deepLinkPath('not a url', SITE)).toBeNull();
+  });
+});

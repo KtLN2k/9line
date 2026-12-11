@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
 import { OfflineBanner } from './components/OfflineBanner';
+import { loadSessionToken, setupNativeApp } from './lib/native';
 import { setupPwa } from './lib/pwa';
 import { SessionProvider } from './lib/session';
 import { ToastProvider } from './lib/toast';
@@ -106,8 +107,14 @@ const router = createBrowserRouter([
 const root = document.getElementById('root');
 if (!root) throw new Error('#root missing');
 setupPwa();
-createRoot(root).render(
-  <StrictMode>
-    <RouterProvider router={router} />
-  </StrictMode>,
-);
+// In the iOS/Android app, read the stored session token before the first API call.
+void loadSessionToken()
+  .catch(() => {})
+  .then(() => {
+    createRoot(root).render(
+      <StrictMode>
+        <RouterProvider router={router} />
+      </StrictMode>,
+    );
+    void setupNativeApp(router);
+  });
