@@ -22,10 +22,11 @@ export function sessionCookieName(c: Context<AppEnv>): string {
 export async function createSession(c: Context<AppEnv>, userId: string): Promise<string> {
   const token = randomToken();
   const now = Date.now();
-  await c.env.DB.batch([
+  const [session] = await c.env.DB.batch([
     c.env.DB.prepare(
       `INSERT INTO sessions (id, user_id, token_hash, expires_at, user_agent, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)`,
+       SELECT ?1, id, ?3, ?4, ?5, ?6, ?6 FROM users
+        WHERE id = ?2 AND deleted_at IS NULL AND blocked_at IS NULL`,
     ).bind(
       newId(),
       userId,
@@ -34,8 +35,11 @@ export async function createSession(c: Context<AppEnv>, userId: string): Promise
       (c.req.header('user-agent') ?? '').slice(0, 200),
       now,
     ),
-    c.env.DB.prepare('UPDATE users SET last_login_at = ?2 WHERE id = ?1').bind(userId, now),
+    c.env.DB.prepare(
+      'UPDATE users SET last_login_at = ?2 WHERE id = ?1 AND deleted_at IS NULL AND blocked_at IS NULL',
+    ).bind(userId, now),
   ]);
+  if (!session?.meta.changes) throw new ApiError('UNAUTHENTICATED');
   if (c.get('client') !== 'native') {
     setCookie(c, sessionCookieName(c), token, {
       httpOnly: true,
@@ -99,7 +103,7 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
     const row = await c.env.DB.prepare(
       `SELECT s.id AS session_id, s.expires_at, u.id, u.email, u.name, u.email_verified, u.is_super_admin
          FROM sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.token_hash = ?1 AND u.deleted_at IS NULL`,
+        WHERE s.token_hash = ?1 AND u.deleted_at IS NULL AND u.blocked_at IS NULL`,
     )
       .bind(await sha256(token))
       .first<SessionRow>();

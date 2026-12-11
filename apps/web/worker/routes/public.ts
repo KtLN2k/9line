@@ -406,8 +406,12 @@ publicApi.get('/manage/:token/ics', async (c) => {
   });
 });
 
-// ───────────── Ads: house ads, then Google AdSense on the business page only ─────────────
-const Placement = z.enum(['business_after_services', 'booking_confirmation', 'landing_page']);
+const Placement = z.enum([
+  'business_after_services',
+  'booking_confirmation',
+  'landing_page',
+  'search_results',
+]);
 
 /**
  * Returns at most one approved house creative for a placement, chosen by business CATEGORY only.
@@ -432,7 +436,11 @@ publicApi.get('/ads', async (c) => {
   // confirmation, which is part of booking. The page itself only loads them when its policy allows
   // (see public-pages).
   const fallback = async () => {
-    if (placement.data === 'booking_confirmation' || c.get('client') === 'native')
+    // The search results spot takes house ads only for now: /search has no Google policy.
+    if (
+      (placement.data !== 'business_after_services' && placement.data !== 'landing_page') ||
+      c.get('client') === 'native'
+    )
       return c.json({ ad: null });
     const adsense = await externalAdsOn(c.env, placement.data);
     return c.json(adsense ? { ad: null, adsense } : { ad: null });

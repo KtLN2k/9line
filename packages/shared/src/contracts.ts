@@ -59,6 +59,8 @@ export const PublicBusiness = z.object({
   slug: z.string(),
   name: z.string(),
   category: BusinessCategory,
+  /** Label of a category the platform admin added later (stored as 'other'); null for the fixed ones. */
+  categoryLabel: z.string().nullable().default(null),
   description: z.string().nullable(),
   timezone: z.string(),
   address: z.string().nullable(),

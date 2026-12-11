@@ -21,6 +21,7 @@ import { useToast } from '../../lib/toast';
 import { useLoad } from '../../lib/useLoad';
 import { useTitle } from '../../lib/useTitle';
 import { describeFailure, Section, Toggle } from '../app/kit';
+import { Categories, SearchSwitch, ServiceTypes, Signups, Suggestions } from './AdminDirectory';
 
 const ta = he.admin;
 const tabs = { ...ta.nav, contact: 'פניות תמיכה' };
@@ -64,7 +65,11 @@ export function AdminPage() {
           {tab === 'health' && <SystemHealth />}
           {tab === 'reports' && <Reports />}
           {tab === 'contact' && <ContactInbox />}
+          {tab === 'signups' && <Signups />}
           {tab === 'categories' && <Categories />}
+          {tab === 'serviceTypes' && <ServiceTypes />}
+          {tab === 'suggestions' && <Suggestions />}
+          {tab === 'search' && <SearchSwitch />}
           {tab === 'ads' && <Ads />}
           {tab === 'audit' && <Audit />}
         </main>
@@ -584,44 +589,6 @@ function Reports() {
               </Button>
             </div>
           )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Categories() {
-  const toast = useToast();
-  const { data, error, reload } = useLoad(
-    (signal) =>
-      api<{ categories: { key: string; label: string; isActive: number; businesses: number }[] }>(
-        '/admin/categories',
-        { signal },
-      ),
-    [],
-  );
-  async function toggle(c: { key: string; label: string; isActive: number }) {
-    try {
-      await api(`/admin/categories/${c.key}`, {
-        method: 'PATCH',
-        json: { label: c.label, isActive: c.isActive !== 1 },
-      });
-      reload();
-    } catch (err) {
-      toast(describeFailure(err).form, 'error');
-    }
-  }
-  if (error) return <ErrorState message={error.message} onRetry={reload} />;
-  if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
-  return (
-    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
-      {data.categories.map((c) => (
-        <li key={c.key} className="flex items-center gap-3 p-3">
-          <span className="flex-1">
-            <span className="font-bold">{c.label}</span> <Ltr className="text-[13px] text-muted">{c.key}</Ltr>
-            <span className="text-[13px] text-muted"> · {c.businesses} עסקים</span>
-          </span>
-          <Toggle checked={c.isActive === 1} onChange={() => void toggle(c)} label={ta.active} />
         </li>
       ))}
     </ul>

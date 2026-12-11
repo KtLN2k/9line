@@ -758,7 +758,7 @@ function BusinessHero({
       }
     >
       <p className="mb-2 text-sm font-semibold">
-        {[he.categories[b.category], b.city].filter(Boolean).join(' · ')}
+        {[b.categoryLabel ?? he.categories[b.category], b.city].filter(Boolean).join(' · ')}
       </p>
       <Heading level={1} className="business-hero-name">
         {b.name}
@@ -1222,7 +1222,7 @@ function BusinessFooter({ business: b, onBook }: { business: PublicBusiness; onB
       <Wrap className="flex flex-col gap-6 py-8 @3xl:flex-row @3xl:items-center @3xl:justify-between">
         <div>
           <BusinessMark business={b} small />
-          <p className="mt-1.5 text-[13px] text-muted">{he.categories[b.category]}</p>
+          <p className="mt-1.5 text-[13px] text-muted">{b.categoryLabel ?? he.categories[b.category]}</p>
         </div>
         <nav aria-label="קישורים בעמוד" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px]">
           <a

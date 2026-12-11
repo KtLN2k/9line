@@ -7,6 +7,10 @@ export interface OwnerBusiness {
   slug: string;
   name: string;
   category: string;
+  /** The search category: one of the eight built-in ones, or one the platform admin added. */
+  categoryKey: string;
+  searchListed: boolean;
+  area: string | null;
   timezone: string;
   status: 'draft' | 'published' | 'suspended' | 'closed';
   bookingEnabled: boolean;

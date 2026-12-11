@@ -14,6 +14,7 @@ import { auth } from './auth';
 import { integrationsPublic } from './integrations';
 import { owner } from './owner';
 import { publicApi } from './public';
+import { search } from './search';
 
 export const api = new Hono<AppEnv>();
 
@@ -111,6 +112,7 @@ api.get('/staff-photo/:staffId', async (c) => {
 
 api.route('/auth', auth);
 api.route('/biz', owner);
+api.route('/public', search);
 api.route('/public', publicApi);
 api.route('/admin', admin);
 api.route('/', integrationsPublic);

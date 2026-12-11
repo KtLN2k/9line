@@ -30,6 +30,7 @@ import { Landing } from './routes/Landing';
 import { ManagePage } from './routes/ManagePage';
 import { OnboardingPage } from './routes/onboarding/Onboarding';
 import { RequireAuth } from './routes/RequireAuth';
+import { SearchPage } from './routes/Search';
 import { AccessibilityPage, ContactPage, NotFoundPage, PrivacyPage, TermsPage } from './routes/StaticPages';
 
 function Root() {
@@ -75,6 +76,7 @@ const router = createBrowserRouter([
       { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/b/:slug', element: <BusinessPage /> },
       { path: '/m/:token', element: <ManagePage /> },
+      { path: '/search', element: <SearchPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },
       { path: '/accessibility', element: <AccessibilityPage /> },

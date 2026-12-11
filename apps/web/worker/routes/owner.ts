@@ -57,6 +57,7 @@ import { issueManageToken, manageLinksDerivable } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { authRequired, businessMember, requireOwner, requireUser } from '../lib/session';
+import { checkServiceType, resolveCategory } from '../lib/taxonomy';
 import type { AppEnv } from '../lib/types';
 import { registerIntegrations } from './integrations';
 
@@ -90,6 +91,7 @@ owner.post('/', async (c) => {
   const user = requireUser(c);
   await rateLimit(c, 'biz-create', { limit: 10, windowSeconds: 3600, key: user.id });
   const input = await body(c, BusinessDetailsInput);
+  const cat = await resolveCategory(c.env.DB, input);
   const count = await c.env.DB.prepare(
     `SELECT COUNT(*) AS n FROM memberships WHERE user_id = ?1 AND role = 'business_owner'`,
   )
@@ -100,12 +102,21 @@ owner.post('/', async (c) => {
   const now = Date.now();
   await c.env.DB.batch([
     c.env.DB.prepare(
-      `INSERT INTO businesses (id, slug, name, category, status, booking_enabled, onboarding_step, created_by, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, 'draft', 0, 1, ?5, ?6, ?6)`,
-    ).bind(id, slugCandidate(), input.name, input.category, user.id, now),
+      `INSERT INTO businesses (id, slug, name, category, status, booking_enabled, onboarding_step, created_by, created_at, updated_at, category_key, search_listed)
+       VALUES (?1, ?2, ?3, ?4, 'draft', 0, 1, ?5, ?6, ?6, ?7, ?8)`,
+    ).bind(
+      id,
+      slugCandidate(),
+      input.name,
+      cat.category,
+      user.id,
+      now,
+      cat.categoryKey,
+      input.searchListed === true ? 1 : 0,
+    ),
     c.env.DB.prepare(
-      `INSERT INTO business_profiles (business_id, description, address, city, phone, whatsapp, public_email, instagram, website, updated_at, facebook, tiktok)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+      `INSERT INTO business_profiles (business_id, description, address, city, phone, whatsapp, public_email, instagram, website, updated_at, facebook, tiktok, area)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`,
     ).bind(
       id,
       input.description,
@@ -119,6 +130,7 @@ owner.post('/', async (c) => {
       now,
       input.facebook,
       input.tiktok,
+      input.area ?? null,
     ),
     c.env.DB.prepare(
       `INSERT INTO memberships (id, business_id, user_id, role, created_at) VALUES (?1, ?2, ?3, 'business_owner', ?4)`,
@@ -150,7 +162,8 @@ owner.get('/:businessId', async (c) => {
   const id = bid(c);
   const [biz, media, settings, staff] = await c.env.DB.batch<Record<string, unknown>>([
     c.env.DB.prepare(
-      `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.booking_enabled AS bookingEnabled, b.onboarding_step AS onboardingStep,
+      `SELECT b.id, b.slug, b.name, b.category, COALESCE(b.category_key, b.category) AS categoryKey, b.search_listed AS searchListed, p.area,
+              b.timezone, b.status, b.booking_enabled AS bookingEnabled, b.onboarding_step AS onboardingStep,
               b.slot_interval_minutes AS slotIntervalMinutes, b.min_lead_minutes AS minLeadMinutes, b.horizon_days AS horizonDays,
               b.cancel_window_minutes AS cancelWindowMinutes, b.published_at AS publishedAt, b.suspended_reason AS suspendedReason,
               p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email AS publicEmail, p.instagram, p.facebook, p.tiktok, p.website,
@@ -180,6 +193,7 @@ owner.get('/:businessId', async (c) => {
       ...business,
       pageAccent: parseTheme(typeof themeJson === 'string' ? themeJson : null).accent,
       bookingEnabled: b.bookingEnabled === 1,
+      searchListed: b.searchListed === 1,
       role: c.get('membership').role,
     },
     media: ((media?.results ?? []) as Record<string, unknown>[]).map((m) => ({ ...m, shown: m.shown === 1 })),
@@ -201,17 +215,24 @@ owner.get('/:businessId', async (c) => {
 owner.patch('/:businessId/details', async (c) => {
   requireOwner(c);
   const input = await body(c, BusinessDetailsInput);
+  const cat = await resolveCategory(c.env.DB, input, bid(c));
   const now = Date.now();
   await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE businesses SET name = ?2, category = ?3, updated_at = ?4 WHERE id = ?1').bind(
+    c.env.DB.prepare(
+      `UPDATE businesses SET name = ?2, category = ?3, updated_at = ?4, category_key = ?5,
+              search_listed = COALESCE(?6, search_listed) WHERE id = ?1`,
+    ).bind(
       bid(c),
       input.name,
-      input.category,
+      cat.category,
       now,
+      cat.categoryKey,
+      input.searchListed === undefined ? null : input.searchListed ? 1 : 0,
     ),
     c.env.DB.prepare(
       `UPDATE business_profiles SET description = ?2, address = ?3, city = ?4, phone = ?5, whatsapp = ?6, public_email = ?7,
-              instagram = ?8, website = ?9, updated_at = ?10, facebook = ?11, tiktok = ?12 WHERE business_id = ?1`,
+              instagram = ?8, website = ?9, updated_at = ?10, facebook = ?11, tiktok = ?12,
+              area = CASE WHEN ?13 = 1 THEN area ELSE ?14 END WHERE business_id = ?1`,
     ).bind(
       bid(c),
       input.description,
@@ -225,6 +246,8 @@ owner.patch('/:businessId/details', async (c) => {
       now,
       input.facebook,
       input.tiktok,
+      input.area === undefined ? 1 : 0,
+      input.area ?? null,
     ),
   ]);
   return c.json({ ok: true });
@@ -395,7 +418,7 @@ owner.post('/:businessId/booking-enabled', async (c) => {
 // ───────────── Services ─────────────
 const SERVICE_SELECT = `SELECT id, name, description, duration_minutes AS durationMinutes, buffer_after_minutes AS bufferAfterMinutes,
   price_agorot AS priceAgorot, price_is_from AS priceIsFrom, is_active AS isActive, sort_order AS sortOrder, image_media_id AS imageMediaId,
-  combinable
+  combinable, service_type_key AS serviceTypeKey
   FROM services`;
 
 function mapService(s: Record<string, unknown>) {
@@ -438,11 +461,12 @@ owner.post('/:businessId/services', async (c) => {
     .first<{ n: number; m: number }>();
   if ((count?.n ?? 0) >= 100) throw new ApiError('BUSINESS_RULE');
   const image = await serviceImage(c, s.imageMediaId);
+  const serviceType = await checkServiceType(c.env.DB, bid(c), s.serviceTypeKey);
   const id = newId();
   const now = Date.now();
   await c.env.DB.prepare(
-    `INSERT INTO services (id, business_id, name, description, duration_minutes, buffer_after_minutes, price_agorot, price_is_from, is_active, sort_order, created_at, updated_at, image_media_id, combinable)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13)`,
+    `INSERT INTO services (id, business_id, name, description, duration_minutes, buffer_after_minutes, price_agorot, price_is_from, is_active, sort_order, created_at, updated_at, image_media_id, combinable, service_type_key)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13, ?14)`,
   )
     .bind(
       id,
@@ -458,6 +482,7 @@ owner.post('/:businessId/services', async (c) => {
       now,
       image,
       s.combinable ? 1 : 0,
+      serviceType,
     )
     .run();
   return c.json({ id }, 201);
@@ -468,9 +493,12 @@ owner.patch('/:businessId/services/:serviceId', async (c) => {
   const s = await body(c, ServiceInput);
   const keepImage = s.imageMediaId === undefined;
   const image = keepImage ? null : await serviceImage(c, s.imageMediaId);
+  const keepType = s.serviceTypeKey === undefined;
+  const serviceType = keepType ? null : await checkServiceType(c.env.DB, bid(c), s.serviceTypeKey);
   const r = await c.env.DB.prepare(
     `UPDATE services SET name = ?3, description = ?4, duration_minutes = ?5, buffer_after_minutes = ?6, price_agorot = ?7, price_is_from = ?8,
-            is_active = ?9, updated_at = ?10, image_media_id = CASE WHEN ?11 = 1 THEN image_media_id ELSE ?12 END, combinable = ?13
+            is_active = ?9, updated_at = ?10, image_media_id = CASE WHEN ?11 = 1 THEN image_media_id ELSE ?12 END, combinable = ?13,
+            service_type_key = CASE WHEN ?14 = 1 THEN service_type_key ELSE ?15 END
       WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL`,
   )
     .bind(
@@ -487,6 +515,8 @@ owner.patch('/:businessId/services/:serviceId', async (c) => {
       keepImage ? 1 : 0,
       image,
       s.combinable ? 1 : 0,
+      keepType ? 1 : 0,
+      serviceType,
     )
     .run();
   if (!r.meta.changes) throw new ApiError('NOT_FOUND');
