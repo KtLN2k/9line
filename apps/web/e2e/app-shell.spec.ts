@@ -31,8 +31,8 @@ test.describe('owner app shell', () => {
         data: { serviceId, startsAt, name, phone: uniquePhone().input, allowOutsideHours: true },
       });
       expect(res.ok(), await res.text()).toBeTruthy();
-      const { booking } = (await res.json()) as { booking: { id: string } };
-      return booking.id;
+      const { id } = (await res.json()) as { id: string };
+      return id;
     };
     const first = await book('נועה בסניף השני', starts);
     const next = await book('דנה בסניף השני', starts + 3_600_000);

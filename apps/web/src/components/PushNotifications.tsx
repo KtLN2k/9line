@@ -13,6 +13,7 @@ const T = {
   hint: 'נשלחת לטלפון הזה בלבד. על שינויים שעשיתם בעצמכם לא תגיע התראה.',
   blocked: 'ההתראות חסומות בהגדרות הטלפון. כדי לקבל אותן, מאפשרים התראות ל־9line בהגדרות הטלפון.',
   failed: 'לא הצלחנו להפעיל התראות. כדאי לנסות שוב בעוד רגע.',
+  failedOff: 'לא הצלחנו לכבות התראות. כדאי לנסות שוב בעוד רגע.',
   promptTitle: 'לדעת על כל תור ברגע שנקבע',
   promptBody: 'התראה לטלפון על תור חדש, ביטול או שינוי מועד.',
   promptCta: 'להפעלת התראות',
@@ -54,7 +55,7 @@ export function PushToggle() {
         setState('off');
       }
     } catch {
-      toast(T.failed, 'error');
+      toast(on ? T.failed : T.failedOff, 'error');
     } finally {
       setBusy(false);
     }
