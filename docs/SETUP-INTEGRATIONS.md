@@ -262,6 +262,7 @@ These are public ids, not secrets; either a variable or a secret works. Finally,
 admin → Ads: turn on **"פרסומות Google (AdSense)"** and the placements you want: **"עמוד עסק — אחרי
 השירותים"** and/or **"עמוד הבית של האתר — לפני השאלות הנפוצות"**.
 Turning the first switch off is the kill switch: the next page load has no Google script.
+The home-page spot shows Google ads only (no house ads), and while it is off the home page sends no ad request at all.
 
 How it is kept to those pages: a business page or the home page is served with its own security
 policy (nonce-based, as Google requires) only while all three switches for that page are on; every
