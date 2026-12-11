@@ -41,7 +41,7 @@ const OWNER_PATHS = [
 test.describe('every width from 320 to 1920', () => {
   test.skip(({ isMobile }) => !!isMobile, 'viewport is set explicitly; one project is enough');
 
-  for (const path of ['/', '/b/demo-mila']) {
+  for (const path of ['/', '/b/demo-mila', '/terms', '/privacy', '/accessibility', '/contact']) {
     test(`${path} has no horizontal scroll`, async ({ page }) => {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
@@ -50,7 +50,7 @@ test.describe('every width from 320 to 1920', () => {
         await expectNoHorizontalScroll(page);
         expect(await offscreenControls(page), `${path} at ${width}`).toEqual([]);
         // The booking action is always reachable.
-        if (path !== '/')
+        if (path === '/b/demo-mila')
           await expect(
             page.locator('[data-demo=open-booking]:visible, [data-demo=inline-next]:visible').first(),
           ).toBeVisible();

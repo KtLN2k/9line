@@ -1,7 +1,11 @@
-import type { HealthResponse } from '@9line/shared';
+import { ContactInput, type HealthResponse } from '@9line/shared';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { newId } from '../lib/crypto';
 import { errorResponse } from '../lib/errors';
+import { body } from '../lib/http';
 import { log } from '../lib/log';
+import { rateLimit } from '../lib/ratelimit';
 import { csrfGuard, loadSession } from '../lib/session';
 import type { AppEnv } from '../lib/types';
 import { admin } from './admin';
@@ -41,6 +45,22 @@ api.get('/health', async (c) => {
   c.header('Cache-Control', 'no-store');
   return c.json(body, database === 'ok' ? 200 : 503);
 });
+
+api.post(
+  '/contact',
+  bodyLimit({ maxSize: 12_000, onError: (c) => errorResponse(c, 'VALIDATION_FAILED') }),
+  async (c) => {
+    await rateLimit(c, 'contact', { limit: 6, windowSeconds: 3600 });
+    const input = await body(c, ContactInput);
+    const reference = newId();
+    await c.env.DB.prepare(
+      'INSERT INTO contact_requests (id, topic, email, message, created_at) VALUES (?1, ?2, ?3, ?4, ?5)',
+    )
+      .bind(reference, input.topic, input.email, input.message, Date.now())
+      .run();
+    return c.json({ reference }, 201);
+  },
+);
 
 /** Business images. Ids are random UUIDs and change on replacement, so responses are immutable. */
 api.get('/media/:id', async (c) => {

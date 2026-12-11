@@ -1,4 +1,4 @@
-import { getZonedParts, startOfLocalDayUtc } from '@9line/shared';
+import { type ContactRequest, getZonedParts, startOfLocalDayUtc } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -17,6 +17,24 @@ import type { AppEnv } from '../lib/types';
 /** 9line platform administration. Every route checks is_super_admin server-side. */
 export const admin = new Hono<AppEnv>();
 admin.use('*', adminRequired);
+
+admin.get('/contact', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, topic, email, message, created_at AS createdAt, resolved_at AS resolvedAt
+       FROM contact_requests ORDER BY resolved_at IS NOT NULL, created_at DESC LIMIT 100`,
+  ).all<ContactRequest>();
+  return c.json({ requests: results });
+});
+
+admin.post('/contact/:id/resolve', async (c) => {
+  const result = await c.env.DB.prepare(
+    'UPDATE contact_requests SET resolved_at = COALESCE(resolved_at, ?2) WHERE id = ?1',
+  )
+    .bind(c.req.param('id'), Date.now())
+    .run();
+  if (!result.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
 
 admin.get('/stats', async (c) => {
   const now = Date.now();

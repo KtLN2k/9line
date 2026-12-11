@@ -30,6 +30,7 @@ export interface OwnerBusiness {
   cancellationPolicy: string | null;
   logoMediaId: string | null;
   coverMediaId: string | null;
+  pageAccent: string | null;
   role: 'business_owner' | 'staff';
 }
 

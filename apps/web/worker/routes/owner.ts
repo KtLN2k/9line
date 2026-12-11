@@ -6,6 +6,7 @@ import {
   ExceptionInput,
   GALLERY_LIMIT,
   getZonedParts,
+  HEX_COLOR,
   type LocalDate,
   ManualBookingInput,
   NotificationSettingsInput,
@@ -153,7 +154,8 @@ owner.get('/:businessId', async (c) => {
               b.slot_interval_minutes AS slotIntervalMinutes, b.min_lead_minutes AS minLeadMinutes, b.horizon_days AS horizonDays,
               b.cancel_window_minutes AS cancelWindowMinutes, b.published_at AS publishedAt, b.suspended_reason AS suspendedReason,
               p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email AS publicEmail, p.instagram, p.facebook, p.tiktok, p.website,
-              p.cancellation_policy AS cancellationPolicy, p.logo_media_id AS logoMediaId, p.cover_media_id AS coverMediaId
+              p.cancellation_policy AS cancellationPolicy, p.logo_media_id AS logoMediaId, p.cover_media_id AS coverMediaId,
+              p.theme_json AS themeJson
          FROM businesses b LEFT JOIN business_profiles p ON p.business_id = b.id WHERE b.id = ?1`,
     ).bind(id),
     c.env.DB.prepare(
@@ -171,9 +173,15 @@ owner.get('/:businessId', async (c) => {
   ]);
   const b = biz?.results?.[0];
   if (!b) throw new ApiError('NOT_FOUND');
+  const { themeJson, ...business } = b;
   const s = settings?.results?.[0] as Record<string, number> | undefined;
   return c.json({
-    business: { ...b, bookingEnabled: b.bookingEnabled === 1, role: c.get('membership').role },
+    business: {
+      ...business,
+      pageAccent: parseTheme(typeof themeJson === 'string' ? themeJson : null).accent,
+      bookingEnabled: b.bookingEnabled === 1,
+      role: c.get('membership').role,
+    },
     media: ((media?.results ?? []) as Record<string, unknown>[]).map((m) => ({ ...m, shown: m.shown === 1 })),
     notificationSettings: s
       ? {
@@ -267,11 +275,34 @@ owner.patch('/:businessId/notification-settings', async (c) => {
 
 owner.post('/:businessId/onboarding-step', async (c) => {
   requireOwner(c);
-  const { step } = await body(c, z.object({ step: z.number().int().min(1).max(4) }));
+  const { step, accent } = await body(
+    c,
+    z.object({
+      step: z.number().int().min(1).max(4),
+      accent: z.string().trim().toLowerCase().regex(HEX_COLOR).nullable().optional(),
+    }),
+  );
+  const now = Date.now();
+  if (accent !== undefined) {
+    if (step !== 4) throw new ApiError('VALIDATION_FAILED');
+    const [profile] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE business_profiles
+            SET theme_json = json_set(CASE WHEN json_valid(theme_json) THEN theme_json ELSE '{}' END, '$.accent', ?2), updated_at = ?3
+          WHERE business_id = ?1 AND EXISTS (SELECT 1 FROM businesses WHERE id = ?1 AND status = 'draft')`,
+      ).bind(bid(c), accent, now),
+      c.env.DB.prepare(
+        "UPDATE businesses SET onboarding_step = MAX(onboarding_step, 4), updated_at = ?2 WHERE id = ?1 AND status = 'draft'",
+      ).bind(bid(c), now),
+    ]);
+    if (!profile?.meta.changes)
+      throw new ApiError('BUSINESS_RULE', 'לעמוד שפורסם אפשר לשנות צבע בעורך העמוד.');
+    return c.json({ ok: true });
+  }
   await c.env.DB.prepare(
     'UPDATE businesses SET onboarding_step = MAX(onboarding_step, ?2), updated_at = ?3 WHERE id = ?1',
   )
-    .bind(bid(c), step, Date.now())
+    .bind(bid(c), step, now)
     .run();
   return c.json({ ok: true });
 });
