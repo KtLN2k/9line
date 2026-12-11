@@ -180,10 +180,16 @@ async function redeemCode(
   if (typeof claims.exp !== 'number' || claims.exp * 1000 < Date.now()) return null;
   if (opts.nonce !== undefined && claims.nonce !== opts.nonce) return null;
   if (typeof claims.sub !== 'string' || typeof claims.email !== 'string') return null;
+  const email = claims.email.toLowerCase();
+  const verified = claims.email_verified === true || claims.email_verified === 'true';
+  // Google is authoritative for Gmail and managed Workspace addresses. For another mail
+  // provider, Google's earlier verification isn't proof of current mailbox ownership.
+  const workspace = typeof claims.hd === 'string' && claims.hd.length > 0;
+  const authoritative = p !== 'google' || email.endsWith('@gmail.com') || workspace;
   return {
     subject: claims.sub,
-    email: claims.email.toLowerCase(),
-    emailVerified: claims.email_verified === true || claims.email_verified === 'true',
+    email,
+    emailVerified: verified && authoritative,
     name: typeof claims.name === 'string' ? claims.name : null,
     clientId,
     refreshToken: p === 'apple' && typeof json.refresh_token === 'string' ? json.refresh_token : null,

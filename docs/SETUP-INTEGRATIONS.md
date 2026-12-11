@@ -43,6 +43,9 @@ a pull request. For local development, copy `apps/web/.dev.vars.example` to `app
 One OAuth client serves both. They are separate flows with separate scopes. Sign-in asks only for
 `openid email profile`. Connecting a calendar asks for calendar scopes, and only when an owner
 presses "חיבור ליומן Google".
+Google can verify Gmail and managed Workspace addresses for 9line. A new account created with a
+third-party email address must verify it during onboarding. If a 9line account already exists at
+that address, use its existing sign-in method.
 
 ### Google Cloud Console
 
