@@ -21,7 +21,11 @@ test.describe('sandbox: sample page and landing phone demo', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'MILA סטודיו לציפורניים' })).toBeVisible();
     await expect(page.getByRole('note').first()).toContainText('שום תור לא נקבע');
 
-    await page.locator('label').filter({ hasText: 'מניקור' }).locator('visible=true').click();
+    await page
+      .locator('label:has(input[type=radio])')
+      .filter({ hasText: 'מניקור' })
+      .locator('visible=true')
+      .click();
     if (isMobile) {
       await page.locator('#booking-bar').getByRole('button', { name: 'בחירת מועד' }).click();
       const sheet = page.getByRole('dialog');

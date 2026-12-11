@@ -5,6 +5,7 @@ import {
   freeMinutes,
   type HoursRange,
   type LocalDate,
+  MAX_COMBINED_SERVICES,
   occupiedTicks,
   startOfLocalDayUtc,
   TICK_MS,
@@ -52,6 +53,71 @@ export async function loadService(db: D1Database, businessId: string, serviceId:
     .first<BookingService>();
   if (!s) throw new ApiError('NOT_FOUND');
   return s;
+}
+
+/**
+ * The service a customer books, possibly with add-ons (e.g. gel polish + manicure) as one visit.
+ * Every service must be active and, when there is more than one, marked combinable by the owner.
+ * The result is a single snapshot: names joined in the order chosen, durations and prices added,
+ * the main service's buffer before and the longest buffer after. Its id is the main service's.
+ */
+export async function loadCombinedService(
+  db: D1Database,
+  businessId: string,
+  serviceId: string,
+  addOnIds: readonly string[],
+): Promise<{ service: BookingService; ids: string[] }> {
+  const ids = [serviceId, ...addOnIds];
+  if (addOnIds.length === 0) return { service: await loadService(db, businessId, serviceId), ids };
+  const invalid = () => new ApiError('VALIDATION_FAILED', undefined, { addOnIds: 'invalid' });
+  if (new Set(ids).size !== ids.length || ids.length > MAX_COMBINED_SERVICES) throw invalid();
+  const placeholders = ids.map((_, i) => `?${i + 2}`).join(',');
+  const { results } = await db
+    .prepare(
+      `SELECT id, name, duration_minutes, buffer_before_minutes, buffer_after_minutes, price_agorot, combinable
+         FROM services WHERE business_id = ?1 AND archived_at IS NULL AND is_active = 1 AND id IN (${placeholders})`,
+    )
+    .bind(businessId, ...ids)
+    .all<BookingService & { combinable: number }>();
+  const byId = new Map(results.map((r) => [r.id, r]));
+  const list = ids.map((id) => byId.get(id));
+  const [main] = list;
+  if (!main) throw new ApiError('NOT_FOUND');
+  const all = list.filter((x): x is BookingService & { combinable: number } => !!x);
+  if (all.length !== ids.length || all.some((x) => x.combinable !== 1)) throw invalid();
+  const duration = all.reduce((n, x) => n + x.duration_minutes, 0);
+  if (duration > MAX_VISIT_MINUTES) throw invalid();
+  return {
+    ids,
+    service: {
+      id: main.id,
+      name: all.map((x) => x.name).join(' + '),
+      duration_minutes: duration,
+      buffer_before_minutes: main.buffer_before_minutes,
+      buffer_after_minutes: Math.max(...all.map((x) => x.buffer_after_minutes)),
+      price_agorot: all.reduce((n, x) => n + x.price_agorot, 0),
+    },
+  };
+}
+
+/** A combined visit is at most as long as the longest single service may be. */
+const MAX_VISIT_MINUTES = 720;
+
+/** Staff who can perform every one of the services (one person does the whole visit). */
+export async function eligibleStaffForAll(
+  db: D1Database,
+  businessId: string,
+  serviceIds: readonly string[],
+  staffId?: string | null,
+) {
+  const [first, ...rest] = serviceIds;
+  if (!first) return [];
+  let staff = await eligibleStaff(db, businessId, first, staffId);
+  for (const id of rest) {
+    const can = new Set((await eligibleStaff(db, businessId, id, staffId)).map((s) => s.id));
+    staff = staff.filter((s) => can.has(s.id));
+  }
+  return staff;
 }
 
 /** Active staff able to perform a service. No staff_services rows for a staff member = all services. */

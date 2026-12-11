@@ -1,5 +1,6 @@
 import {
   addDays,
+  addOnCandidates,
   CustomerContactInput,
   fieldErrors,
   formatPrice,
@@ -21,7 +22,8 @@ import { Heading } from '../business/heading';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
 import { Button, buttonClass, Field, FormError, Input, Ltr, Skeleton, Textarea } from '../ui';
 import { ChevronBack } from '../ui/DirIcons';
-import { bookingBackend, type CreatedBooking, type DaySlots } from './backend';
+import { AddOnPicker } from './AddOnPicker';
+import { bookingBackend, type CreatedBooking, type DaySlots, pickServices } from './backend';
 
 const tb = he.booking;
 type Step = 'service' | 'staff' | 'time' | 'details' | 'confirm' | 'success';
@@ -53,12 +55,15 @@ export function calendarLinks(b: PublicBusiness, c: Created['booking'], manageUr
 export function BookingFlow({
   business: b,
   initialServiceId,
+  initialAddOnIds = [],
   initialStaffId = null,
   initialStartsAt = null,
   onStepChange,
 }: {
   business: PublicBusiness;
   initialServiceId?: string | null;
+  /** Services added to the main one on the page (a combined visit). */
+  initialAddOnIds?: readonly string[];
   /** Set together with initialStartsAt when the time was already chosen on the page. */
   initialStaffId?: string | null;
   initialStartsAt?: number | null;
@@ -75,6 +80,7 @@ export function BookingFlow({
         : 'service',
   );
   const [serviceId, setServiceId] = useState<string | null>(initialServiceId ?? null);
+  const [addOnIds, setAddOnIds] = useState<string[]>(() => [...initialAddOnIds]);
   const [staffId, setStaffId] = useState<string | null>(initialStaffId);
   const [startsAt, setStartsAt] = useState<number | null>(initialStartsAt);
   const [details, setDetails] = useState({ name: '', phone: '', email: '', note: '', consent: false });
@@ -84,7 +90,10 @@ export function BookingFlow({
   const [created, setCreated] = useState<Created | null>(null);
   const idem = useRef(newKey());
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const service = b.services.find((s) => s.id === serviceId) ?? null;
+  const serviceIds = serviceId ? [serviceId, ...addOnIds] : [];
+  // The visit as one service: the main one plus any add-ons (names joined, time and price added).
+  const service = pickServices(b, serviceIds);
+  const candidates = addOnCandidates(b.services, serviceId);
   const staffName = staffId ? b.staff.find((s) => s.id === staffId)?.name : null;
 
   const forwardRef = useRef(true);
@@ -117,6 +126,7 @@ export function BookingFlow({
     try {
       const r = await bookingBackend(b).create(b, {
         serviceId: service.id,
+        addOnIds,
         staffId,
         startsAt,
         name: details.name,
@@ -222,33 +232,55 @@ export function BookingFlow({
         {formError && step !== 'details' && <FormError message={formError} />}
 
         {step === 'service' && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="sr-only">{tb.chooseService}</legend>
-            {b.services.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-pressed={s.id === serviceId}
-                onClick={() => {
-                  setServiceId(s.id);
-                  setStartsAt(null);
-                  setStep(multiStaff ? 'staff' : 'time');
-                }}
-                className={`press flex items-start justify-between gap-3 rounded-xl border p-3.5 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${s.id === serviceId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
-              >
-                <span className="min-w-0">
-                  <span className="block font-bold">{s.name}</span>
-                  <span className="block text-[14px] text-muted">{fmtMinutes(s.durationMinutes)}</span>
-                </span>
-                <span className="shrink-0 font-bold">
-                  {s.priceIsFrom && (
-                    <span className="text-[13px] font-medium text-muted">{he.business.priceFrom}</span>
-                  )}
-                  {formatPrice(s.priceAgorot)}
-                </span>
-              </button>
-            ))}
-          </fieldset>
+          <div className="flex flex-col gap-4">
+            <fieldset className="flex flex-col gap-2">
+              <legend className="sr-only">{tb.chooseService}</legend>
+              {b.services.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={s.id === serviceId}
+                  onClick={() => {
+                    setServiceId(s.id);
+                    setAddOnIds([]);
+                    setStartsAt(null);
+                    // A combinable service stays on this step so others can be added to the visit.
+                    if (addOnCandidates(b.services, s.id).length === 0)
+                      setStep(multiStaff ? 'staff' : 'time');
+                  }}
+                  className={`press flex items-start justify-between gap-3 rounded-xl border p-3.5 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${s.id === serviceId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-bold">{s.name}</span>
+                    <span className="block text-[14px] text-muted">{fmtMinutes(s.durationMinutes)}</span>
+                  </span>
+                  <span className="shrink-0 font-bold">
+                    {s.priceIsFrom && (
+                      <span className="text-[13px] font-medium text-muted">{he.business.priceFrom}</span>
+                    )}
+                    {formatPrice(s.priceAgorot)}
+                  </span>
+                </button>
+              ))}
+            </fieldset>
+            {service && candidates.length > 0 && (
+              <>
+                <AddOnPicker
+                  main={b.services.find((s) => s.id === serviceId)?.name ?? ''}
+                  candidates={candidates}
+                  value={addOnIds}
+                  onChange={(ids) => {
+                    setAddOnIds(ids);
+                    setStartsAt(null);
+                  }}
+                  total={service}
+                />
+                <Button size="lg" className="w-full" onClick={() => setStep(multiStaff ? 'staff' : 'time')}>
+                  {tb.next}
+                </Button>
+              </>
+            )}
+          </div>
         )}
 
         {step === 'staff' && (
@@ -284,7 +316,7 @@ export function BookingFlow({
         {step === 'time' && service && (
           <TimeStep
             business={b}
-            serviceId={service.id}
+            serviceIds={serviceIds}
             staffId={staffId}
             value={startsAt}
             onChange={(ms) => {
@@ -436,7 +468,7 @@ export function BookingFlow({
 /** One week of availability at a time, with the selected day kept across pages and refreshes. */
 export function useWeekSlots(
   b: PublicBusiness,
-  serviceId: string | null,
+  serviceIds: readonly string[],
   staffId: string | null,
   refreshKey = 0,
 ) {
@@ -450,14 +482,16 @@ export function useWeekSlots(
   const [attempt, setAttempt] = useState(0);
   const start = addDays(today, page * 7);
 
+  // One key for the whole visit, so a new add-on refetches like a new service does.
+  const serviceKey = serviceIds.join(',');
   // biome-ignore lint/correctness/useExhaustiveDependencies: refetch per page / service / staff / refresh
   useEffect(() => {
-    if (!serviceId) return;
+    if (!serviceKey) return;
     const ctrl = new AbortController();
     setDays(null);
     setError(null);
     bookingBackend(b)
-      .weekSlots(b, { serviceId, staffId, from: start, days: 7 }, ctrl.signal)
+      .weekSlots(b, { serviceIds: serviceKey.split(','), staffId, from: start, days: 7 }, ctrl.signal)
       .then(
         (rd) => {
           setDays(rd);
@@ -477,7 +511,7 @@ export function useWeekSlots(
         },
       );
     return () => ctrl.abort();
-  }, [page, serviceId, staffId, b.slug, refreshKey, attempt]);
+  }, [page, serviceKey, staffId, b.slug, refreshKey, attempt]);
 
   const dayOptions = Array.from({ length: 7 }, (_, i) => {
     const d: LocalDate = addDays(start, i);
@@ -542,20 +576,20 @@ export function SlotsNotice({ w }: { w: ReturnType<typeof useWeekSlots> }) {
 
 function TimeStep({
   business: b,
-  serviceId,
+  serviceIds,
   staffId,
   value,
   onChange,
   onNext,
 }: {
   business: PublicBusiness;
-  serviceId: string;
+  serviceIds: readonly string[];
   staffId: string | null;
   value: number | null;
   onChange: (ms: number) => void;
   onNext: () => void;
 }) {
-  const w = useWeekSlots(b, serviceId, staffId);
+  const w = useWeekSlots(b, serviceIds, staffId);
   const { page, setPage, days, error, selectedDay, setSelectedDay, dayOptions, slots, anyThisWeek } = w;
   const sel = selectedDay ? parseIsoDate(selectedDay) : null;
 

@@ -14,13 +14,17 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
   slug: SAMPLE_SLUG,
   name: 'MILA סטודיו לציפורניים',
   category: 'nails',
-  description: 'סטודיו בוטיק לציפורניים בתל אביב, עם דגש על תוצאה מדויקת, בריאה ומוקפדת.',
+  description:
+    'סטודיו בוטיק לציפורניים בתל אביב, עם דגש על תוצאה מדויקת, בריאה ומוקפדת.\nעובדים עם חומרים איכותיים, כלים מעוקרים לכל לקוחה ואווירה שקטה — כדי שתצאי עם ציפורניים שמחזיקות ומרגישות טוב.',
   timezone: 'Asia/Jerusalem',
   address: null,
   city: 'תל אביב',
   // Not a callable number (Israeli subscriber numbers never start with 1); sandbox buttons never dial.
   phone: '+97231234567',
-  instagram: null,
+  // Sandbox pages never link out: these buttons only explain what they would open.
+  instagram: 'mila.studio.sample',
+  facebook: 'mila.studio.sample',
+  tiktok: 'mila.studio.sample',
   website: null,
   isDemo: true,
   whatsapp: '+97231234567',
@@ -43,6 +47,7 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
       priceAgorot: 12000,
       priceIsFrom: false,
       image: img('svc-gel', ''),
+      combinable: true,
     },
     {
       id: 'sample-manicure',
@@ -52,6 +57,7 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
       priceAgorot: 8000,
       priceIsFrom: false,
       image: img('svc-manicure', ''),
+      combinable: true,
     },
     {
       id: 'sample-builder',

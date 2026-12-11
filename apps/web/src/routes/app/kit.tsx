@@ -105,6 +105,8 @@ const FIELD_MESSAGES: Record<string, string> = {
   email: he.booking.errors.email,
   url: 'כתובת חייבת להתחיל ב־https://',
   instagram: 'שם משתמש לא תקין.',
+  facebook: 'שם העמוד או הקישור לא תקינים.',
+  tiktok: 'שם משתמש לא תקין.',
   multiple_of_5: 'בכפולות של 5 דקות.',
   range: he.availability.invalidRange,
   overlap: he.availability.overlap,

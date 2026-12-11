@@ -1,6 +1,6 @@
 import { addDays, formatPrice, type PublicBusiness, type PublicService } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { fmtTime } from '../../lib/format';
 import { SlotsNotice, useWeekSlots } from '../booking/BookingFlow';
@@ -32,12 +32,16 @@ function monthCaption(start: { year: number; month: number; day: number }) {
 export function InlineSchedule({
   business: b,
   service,
+  serviceIds,
   refreshKey,
   ids = { section: 'booking', title: 'schedule-title' },
   onContinue,
 }: {
   business: PublicBusiness;
+  /** The visit as one service (main + add-ons combined), for the summary. */
   service: PublicService;
+  /** The main service first, then any add-ons. */
+  serviceIds: readonly string[];
   refreshKey: number;
   ids?: { section: string; title: string };
   onContinue: (pick: { startsAt: number; staffId: string | null }) => void;
@@ -45,10 +49,10 @@ export function InlineSchedule({
   const multiStaff = b.staff.length > 1;
   const [staffId, setStaffId] = useState<string | null>(null);
   const [value, setValue] = useState<number | null>(null);
-  const w = useWeekSlots(b, service.id, staffId, refreshKey);
-  // A new service or staff choice invalidates the chosen time.
-  const [forKey, setForKey] = useState(`${service.id}:${staffId}:${refreshKey}`);
-  const key = `${service.id}:${staffId}:${refreshKey}`;
+  const w = useWeekSlots(b, serviceIds, staffId, refreshKey);
+  // A new service, add-on or staff choice invalidates the chosen time.
+  const key = `${serviceIds.join(',')}:${staffId}:${refreshKey}`;
+  const [forKey, setForKey] = useState(key);
   if (key !== forKey) {
     setForKey(key);
     setValue(null);
@@ -170,6 +174,10 @@ export function InlineSchedule({
           {value ? 'המשך לפרטים' : tb.chooseTime}
           <ArrowForward className="size-5 text-accent" aria-hidden />
         </Button>
+        <p className="flex items-center justify-center gap-1.5 text-[13px] font-semibold text-muted">
+          <ShieldCheck className="size-4 text-accent-ink" aria-hidden />
+          {tb.noPrepay}
+        </p>
       </div>
     </section>
   );

@@ -42,6 +42,8 @@ export const PublicService = z.object({
   priceIsFrom: z.boolean(),
   /** Optional photo, one of the business's own uploaded images. */
   image: MediaRef.nullable().default(null),
+  /** Can be booked together with other combinable services in one visit. */
+  combinable: z.boolean().default(false),
 });
 export type PublicService = z.infer<typeof PublicService>;
 
@@ -63,6 +65,8 @@ export const PublicBusiness = z.object({
   city: z.string().nullable(),
   phone: z.string().nullable(),
   instagram: z.string().nullable(),
+  facebook: z.string().nullable().default(null),
+  tiktok: z.string().nullable().default(null),
   website: z.string().nullable(),
   isDemo: z.boolean(),
   whatsapp: z.string().nullable(),

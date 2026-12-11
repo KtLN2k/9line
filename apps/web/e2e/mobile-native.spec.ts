@@ -229,6 +229,8 @@ test.describe('native app feel on mobile', () => {
     await createOwner(page);
     await page.goto('/app/availability');
     await page.locator('h1').waitFor();
+    // Start once the screen's data is in: content that loads later would push a focused field down.
+    await page.waitForLoadState('networkidle');
     const hidden: string[] = [];
     for (let i = 0; i < 45; i++) {
       await page.keyboard.press('Tab');

@@ -345,28 +345,280 @@
   box-shadow: 0 10px 32px rgb(21 25 54 / 10%);
   overflow: hidden;
 }
-.landing-benefits li {
-  border-color: var(--color-line);
+/* Benefits: icon chip, title and a short line; soft dividers that float inside the card. */
+.benefit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.95rem;
+  padding: 1.15rem 1.5rem;
+  direction: rtl;
 }
-.landing-how {
-  background: #e6e9fb;
-  margin-top: -3rem;
-  padding: 4.3rem 0 1.6rem;
+.benefit + .benefit::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, #d3d6f1 25%, #d3d6f1 75%, transparent);
 }
-.landing-how li + li {
-  border-top: 1px solid #c9cdee;
-}
-.step-number {
+.benefit-icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 2.35rem;
-  height: 2.35rem;
-  border-radius: 50%;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 1rem;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+}
+@media (min-width: 640px) {
+  .landing-benefits ul {
+    direction: ltr;
+  }
+  .benefit {
+    padding: 1.6rem 1.25rem;
+    justify-content: flex-start;
+    padding-inline-start: clamp(1.25rem, 4vw, 3rem);
+  }
+  .benefit + .benefit::before {
+    inset-inline-start: auto;
+    left: 0;
+  }
+}
+
+/* How it works: a full-width band with three cards, each with an original 3D illustration. */
+.landing-how {
+  position: relative;
+  margin-top: -3rem;
+  padding: 6.5rem 0 5rem;
+  background: linear-gradient(180deg, #e9ebf6, #eef0f8 60%, #f3f5fd);
+}
+.how-wrap {
+  position: relative;
+  margin-inline: auto;
+  max-width: 1520px;
+  padding-inline: clamp(1.25rem, 4vw, 4rem);
+}
+.how-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.how-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background: white;
+  color: var(--color-accent-ink);
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: var(--shadow-card);
+}
+.how-title {
+  margin-top: 0.9rem;
+  font-size: clamp(2rem, 4.2vw, 3.4rem);
+  line-height: 1.08;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.how-subtitle {
+  margin-top: 0.8rem;
+  max-width: 46ch;
+  color: var(--color-muted);
+  font-size: 1.1rem;
+}
+/* Desktop: three cards side by side, the middle one raised, a glass object in each. */
+.how-cards {
+  margin-top: 3.5rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.25rem, 2vw, 2rem);
+  align-items: start;
+}
+.how-cards > :nth-child(2) {
+  margin-top: -1.75rem;
+}
+.how-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 2rem;
+  background: white;
+  box-shadow:
+    0 1px 0 rgb(21 25 54 / 4%),
+    0 30px 60px -38px rgb(39 44 120 / 38%);
+  overflow: hidden;
+  isolation: isolate;
+}
+.how-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.9rem 2rem 0;
+}
+.how-card h3 {
+  font-size: clamp(1.45rem, 1.9vw, 1.95rem);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.how-num {
+  flex: none;
+  font-size: clamp(1.45rem, 1.9vw, 1.95rem);
+  line-height: 1.15;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.how-card p {
+  padding: 0.55rem 2rem 0;
+  max-width: 34ch;
+  color: var(--color-muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.how-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 4;
+  margin-top: auto;
+  object-fit: cover;
+  transition: transform 700ms var(--ease-out);
+}
+@media (hover: hover) {
+  .how-card:hover .how-art {
+    transform: translateY(-6px) scale(1.025);
+  }
+}
+
+/* Phones and tablets: the step numbers stand in a column beside one card that changes. */
+.how-tabs {
+  margin-top: 2.25rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: stretch;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+.how-tablist {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-block: 0.5rem;
+}
+/* The thread that joins 1, 2 and 3. */
+.how-tablist::before {
+  content: "";
+  position: absolute;
+  inset-block: 1.75rem;
+  inset-inline-start: 50%;
+  width: 2px;
+  translate: 50% 0;
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgb(76 81 230 / 22%) 12%,
+    rgb(76 81 230 / 22%) 88%,
+    transparent
+  );
+}
+.how-tab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 999px;
+  background: white;
+  color: var(--color-ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 10px 22px -16px rgb(39 44 120 / 60%);
+  transition:
+    background-color 300ms,
+    color 300ms,
+    transform 300ms var(--ease-out);
+}
+.how-tab[aria-selected="true"] {
   background: var(--color-accent);
   color: white;
-  font-weight: 700;
-  font-size: 1.25rem;
+  transform: scale(1.08);
+}
+/* While the steps change by themselves, a ring fills around the current number. */
+.how-tab[aria-selected="true"][data-auto]::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: inherit;
+  background: conic-gradient(var(--color-accent) calc(var(--fill) * 1turn), rgb(76 81 230 / 16%) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), black calc(100% - 2px));
+  animation: how-fill var(--how-ms) linear forwards;
+}
+@property --fill {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes how-fill {
+  to {
+    --fill: 1;
+  }
+}
+.how-panels {
+  display: grid;
+  touch-action: pan-y;
+}
+.how-panels > .how-card {
+  grid-area: 1 / 1;
+  transition:
+    opacity 450ms var(--ease-out),
+    transform 450ms var(--ease-out),
+    visibility 0s linear 0s;
+}
+.how-panels > .how-card[data-active="false"] {
+  opacity: 0;
+  transform: translateY(0.9rem) scale(0.98);
+  visibility: hidden;
+  transition:
+    opacity 300ms,
+    transform 300ms,
+    visibility 0s linear 300ms;
+}
+.how-panels .how-card-head {
+  padding: 1.35rem 1.4rem 0;
+}
+.how-panels .how-card h3,
+.how-panels .how-num {
+  font-size: 1.3rem;
+}
+.how-panels .how-card p {
+  padding: 0.4rem 1.4rem 0;
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .how-art,
+  .how-tab,
+  .how-panels > .how-card {
+    transition: none;
+  }
+  .how-tab[data-auto]::after {
+    animation: none;
+  }
 }
 .laptop-frame {
   position: relative;
@@ -511,24 +763,28 @@
   .landing-benefits ul {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .landing-benefits li {
+  .benefit {
     flex-direction: column;
-    text-align: center;
     justify-content: flex-start;
-    gap: 0.3rem;
-    padding: 0.85rem 0.3rem;
-    border: 0;
+    text-align: center;
+    gap: 0.45rem;
+    padding: 0.95rem 0.35rem 1rem;
   }
-  .landing-benefits li + li {
-    border-inline-start: 1px solid var(--color-line);
+  .benefit-icon {
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 0.8rem;
   }
-  .landing-benefits li p:first-child {
-    font-size: 0.9rem;
-    line-height: 1.25;
+  .benefit-icon svg {
+    width: 1.25rem;
+    height: 1.25rem;
   }
-  .landing-benefits li svg {
-    width: 1.5rem;
-    height: 1.5rem;
+  .benefit p:first-child {
+    font-size: 0.92rem;
+  }
+  .benefit p:not(:first-child) {
+    font-size: 11.5px;
+    margin-top: 0.2rem;
   }
 }
 @media (min-width: 768px) {
@@ -550,12 +806,6 @@
   }
   .landing-hero-photo {
     object-position: 45% 13%;
-  }
-  .landing-benefits ul {
-    direction: ltr;
-  }
-  .landing-benefits li {
-    direction: rtl;
   }
 }
 /* Selecting a day or time: a short, quiet confirmation. */
@@ -1404,4 +1654,480 @@ summary.list-none::-webkit-details-marker {
     radial-gradient(circle at 100% 0%, rgb(255 255 255 / 0.14) 0 18%, transparent 18.5%),
     linear-gradient(155deg, #5d62f0, #4045d6);
   box-shadow: 0 18px 32px -22px rgb(59 63 204 / 0.9);
+}
+
+/* ───────────── Business page: about, social, team, scroll reveal ───────────── */
+/* A section that took focus from an in-page link: focus moves there, no ring around the whole block. */
+[data-business-page] section[tabindex="-1"]:focus {
+  outline: none;
+}
+.reveal-pending {
+  opacity: 0;
+  transform: translateY(26px);
+  transition:
+    opacity 650ms var(--ease-out),
+    transform 650ms var(--ease-out);
+}
+.reveal-pending.is-in {
+  opacity: 1;
+  transform: none;
+}
+.biz-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.1rem;
+}
+.biz-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  background: white;
+  box-shadow:
+    0 1px 2px rgb(21 25 54 / 6%),
+    0 0 0 1px rgb(21 25 54 / 6%);
+  font-size: 14px;
+  font-weight: 600;
+}
+/* "Follow us": story bubbles in the networks' own colours. */
+.biz-follow {
+  margin-top: 1.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(
+      18rem 9rem at 100% 0%,
+      color-mix(in srgb, var(--color-accent) 9%, transparent),
+      transparent 70%
+    ),
+    var(--color-paper);
+}
+.biz-follow-text {
+  min-width: 0;
+}
+.biz-stories {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.biz-stories > li {
+  flex: 0 1 6rem;
+  min-width: 0;
+}
+.biz-story {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0.25rem 0.1rem;
+  border-radius: 1rem;
+  text-align: center;
+  color: var(--color-ink);
+}
+.biz-story-ring {
+  --ring: conic-gradient(from 210deg, #8b95a8, #c9d0dc, #8b95a8);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 50%;
+  padding: 3px;
+  isolation: isolate;
+}
+.biz-story-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--ring);
+  transition: rotate 900ms var(--ease-out);
+}
+.biz-story-ring[data-kind="instagram"] {
+  --ring: conic-gradient(from 210deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75);
+  --face: radial-gradient(circle at 30% 110%, #fdc468 0%, #fa7e1e 25%, #d62976 55%, #962fbf 80%, #4f5bd5);
+}
+.biz-story-ring[data-kind="facebook"] {
+  --ring: conic-gradient(from 210deg, #8fc1ff, #1877f2, #0b4fb3, #8fc1ff);
+  --face: linear-gradient(160deg, #3b8cff, #1263d6);
+}
+.biz-story-ring[data-kind="tiktok"] {
+  --ring: conic-gradient(from 210deg, #25f4ee, #121212 30%, #fe2c55 55%, #121212 80%, #25f4ee);
+  --face: #121212;
+}
+.biz-story-face {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 3px solid var(--color-paper);
+  background: var(--face, var(--color-ink));
+  color: white;
+  transition: transform 300ms var(--ease-out);
+}
+.biz-story-ring[data-kind="tiktok"] svg {
+  filter: drop-shadow(-1.2px -1px 0 #25f4ee) drop-shadow(1.2px 1px 0 #fe2c55);
+}
+.biz-story-name {
+  margin-top: 0.4rem;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.biz-story-handle {
+  /* A long handle is cut with "…" instead of widening the column it sits in. */
+  contain: inline-size;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+.biz-story:focus-visible .biz-story-ring::before {
+  rotate: 180deg;
+}
+a.biz-story:hover .biz-story-ring::before,
+button.biz-story:hover .biz-story-ring::before {
+  rotate: 180deg;
+}
+a.biz-story:hover .biz-story-face,
+button.biz-story:hover .biz-story-face {
+  transform: scale(0.94);
+}
+@media (prefers-reduced-motion: reduce) {
+  .biz-story-ring::before,
+  .biz-story-face {
+    transition: none;
+  }
+}
+.biz-team {
+  margin-top: 2.5rem;
+}
+.biz-team-card {
+  flex: none;
+  width: 8.5rem;
+  text-align: center;
+}
+.biz-team-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 22px;
+  object-fit: cover;
+  background: var(--color-accent-soft);
+}
+.biz-team-initial {
+  display: grid;
+  place-items: center;
+  font-size: 2.4rem;
+  font-weight: 900;
+  color: var(--color-accent-ink);
+}
+
+/* Photos open in the viewer: a soft zoom and an expand hint on hover. */
+.photo-zoom:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+.photo-zoom-hint {
+  position: absolute;
+  top: 0.75rem;
+  inset-inline-end: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 92%);
+  color: var(--color-ink);
+  opacity: 0;
+  transform: scale(0.85);
+  transition:
+    opacity 200ms,
+    transform 200ms var(--ease-out);
+  box-shadow: 0 6px 16px -8px rgb(0 0 0 / 45%);
+}
+.photo-zoom:hover .photo-zoom-hint,
+.photo-zoom:focus-visible .photo-zoom-hint {
+  opacity: 1;
+  transform: none;
+}
+
+/* Full-screen photo viewer. */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(9 11 26 / 90%);
+  -webkit-backdrop-filter: blur(18px) saturate(0.8);
+  backdrop-filter: blur(18px) saturate(0.8);
+  color: white;
+  overscroll-behavior: contain;
+}
+.lightbox::backdrop {
+  background: transparent;
+}
+.lightbox[open] {
+  animation: lb-in 240ms var(--ease-out);
+}
+.lightbox-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+}
+.lightbox-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lightbox-count {
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  font-weight: 700;
+  font-size: 14px;
+}
+.lightbox-btn {
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 13%);
+  color: white;
+  transition: background-color 150ms;
+}
+.lightbox-btn:hover {
+  background: rgb(255 255 255 / 24%);
+}
+.lightbox-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 0.75rem 0;
+  touch-action: pan-y;
+}
+.lightbox-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: min(100%, 76rem);
+  animation: lb-photo 320ms var(--ease-out);
+}
+.lightbox-figure[data-dir="-1"] {
+  animation-name: lb-photo-back;
+}
+.lightbox-img {
+  max-width: 100%;
+  max-height: calc(100dvh - 13rem);
+  object-fit: contain;
+  border-radius: 14px;
+  box-shadow: 0 30px 80px -30px #000;
+  user-select: none;
+}
+.lightbox-caption {
+  max-width: 60ch;
+  text-align: center;
+  font-size: 14px;
+  color: rgb(255 255 255 / 82%);
+}
+.lightbox-prev,
+.lightbox-next {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  background: rgb(9 11 26 / 45%);
+}
+.lightbox-prev {
+  inset-inline-start: 0.25rem;
+}
+.lightbox-next {
+  inset-inline-end: 0.25rem;
+}
+.lightbox-thumbs {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.5rem 0.25rem 0.25rem;
+}
+.lightbox-thumbs button {
+  display: block;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 12px;
+  overflow: hidden;
+  opacity: 0.5;
+  transition:
+    opacity 150ms,
+    box-shadow 150ms;
+}
+.lightbox-thumbs button:hover {
+  opacity: 0.85;
+}
+.lightbox-thumbs button[aria-current] {
+  opacity: 1;
+  box-shadow: 0 0 0 2px white;
+}
+.lightbox .lightbox-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lightbox-btn:focus-visible,
+.lightbox-thumbs button:focus-visible {
+  outline: 3px solid #a5a9ff;
+  outline-offset: 2px;
+}
+@keyframes lb-in {
+  from {
+    opacity: 0;
+  }
+}
+/* RTL: the next photo comes in from the left, the previous one from the right. */
+@keyframes lb-photo {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.985);
+  }
+}
+@keyframes lb-photo-back {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.985);
+  }
+}
+@media (min-width: 768px) {
+  .lightbox-body {
+    padding: 1.25rem 1.5rem;
+  }
+  .lightbox-prev {
+    inset-inline-start: 1rem;
+  }
+  .lightbox-next {
+    inset-inline-end: 1rem;
+  }
+}
+
+/* Photo tiles zoom softly on hover (after the viewer's own img rules). */
+.photo-zoom.group img {
+  transition: transform 700ms var(--ease-out);
+}
+.photo-zoom.group:hover img {
+  transform: scale(1.045);
+}
+
+/* "Add to the same visit": combinable services as toggle chips. */
+.addon {
+  border-radius: 20px;
+  background: var(--color-accent-soft);
+  padding: 1rem 1.1rem 1.1rem;
+}
+.addon-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  float: inline-start;
+  width: 100%;
+  font-weight: 800;
+  font-size: 16px;
+}
+.addon-hint {
+  clear: both;
+  padding-top: 0.2rem;
+  font-size: 13.5px;
+  color: var(--color-muted);
+}
+.addon-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.addon-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.95rem 0.3rem 0.35rem;
+  padding-inline: 0.35rem 0.95rem;
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 0 0 1px rgb(76 81 230 / 18%);
+  cursor: pointer;
+  font-size: 14.5px;
+  transition:
+    background-color 160ms,
+    box-shadow 160ms,
+    color 160ms;
+}
+.addon-chip:hover {
+  box-shadow: 0 0 0 1.5px var(--color-accent);
+}
+.addon-chip:has(:focus-visible) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.addon-chip:has(:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.addon-mark {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+  transition:
+    background-color 160ms,
+    color 160ms;
+}
+.addon-meta {
+  color: var(--color-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.addon-chip[data-on="true"] {
+  background: var(--color-accent);
+  color: white;
+  box-shadow: 0 8px 18px -10px rgb(76 81 230 / 70%);
+}
+.addon-chip[data-on="true"] .addon-mark {
+  background: white;
+  color: var(--color-accent-ink);
+}
+.addon-chip[data-on="true"] .addon-meta {
+  color: rgb(255 255 255 / 86%);
+}
+.addon-total {
+  margin-top: 0.7rem;
+  font-size: 14.5px;
+}
+.addon-total:empty {
+  display: none;
 }

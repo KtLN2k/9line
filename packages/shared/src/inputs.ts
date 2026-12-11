@@ -57,6 +57,27 @@ const httpsUrl = z
   .transform((v) => (v ? v : null))
   .refine((v) => v === null || /^https:\/\/[^\s<>"']+$/.test(v), { message: 'url' });
 
+/**
+ * A social profile, typed as a handle ("@studio"), a bare name or a pasted profile link. Stored as
+ * the handle only, so the page always builds the link itself (never an arbitrary URL).
+ */
+const socialHandle = (site: RegExp, handle: RegExp, message: string) =>
+  z
+    .string()
+    .trim()
+    .max(200)
+    .nullish()
+    .transform((v) => {
+      if (!v) return null;
+      const bare = v
+        .replace(site, '')
+        .replace(/[?#].*$/, '')
+        .replace(/\/+$/, '')
+        .replace(/^@/, '');
+      return bare || null;
+    })
+    .refine((v) => v === null || handle.test(v), { message });
+
 export const BusinessDetailsInput = z.object({
   name: trimmed(80).min(2),
   category: BusinessCategory,
@@ -72,13 +93,17 @@ export const BusinessDetailsInput = z.object({
     .nullish()
     .transform((v) => (v ? v.toLowerCase() : null))
     .refine((v) => v === null || z.email().safeParse(v).success, { message: 'email' }),
-  instagram: z
-    .string()
-    .trim()
-    .max(60)
-    .nullish()
-    .transform((v) => (v ? v.replace(/^@/, '') : null))
-    .refine((v) => v === null || /^[A-Za-z0-9._]{1,30}$/.test(v), { message: 'instagram' }),
+  instagram: socialHandle(
+    /^(?:https?:\/\/)?(?:www\.)?instagram\.com\//i,
+    /^[A-Za-z0-9._]{1,30}$/,
+    'instagram',
+  ),
+  facebook: socialHandle(
+    /^(?:https?:\/\/)?(?:www\.|m\.|he-il\.)?(?:facebook|fb)\.com\//i,
+    /^[A-Za-z0-9.-]{2,80}$/,
+    'facebook',
+  ),
+  tiktok: socialHandle(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\//i, /^[A-Za-z0-9._]{2,24}$/, 'tiktok'),
   website: httpsUrl,
 });
 export type BusinessDetailsInput = z.infer<typeof BusinessDetailsInput>;
@@ -99,6 +124,8 @@ export const ServiceInput = z.object({
   priceAgorot: z.number().int().min(0).max(10_000_000),
   priceIsFrom: z.boolean().default(false),
   isActive: z.boolean().default(true),
+  /** Customers may book it together with other combinable services in one visit. */
+  combinable: z.boolean().default(false),
   /** A photo the business already uploaded (gallery or cover). Omit to keep, null to remove. */
   imageMediaId: z.string().max(64).nullable().optional(),
 });
@@ -186,8 +213,16 @@ export const CustomerContactInput = z.object({
   note: optionalText(300),
 });
 
+/** Most services one combined booking may hold (the main one included). */
+export const MAX_COMBINED_SERVICES = 4;
+
 export const PublicBookingInput = CustomerContactInput.extend({
   serviceId: z.string().max(64),
+  /** Further combinable services booked in the same visit, in the order chosen. */
+  addOnIds: z
+    .array(z.string().max(64))
+    .max(MAX_COMBINED_SERVICES - 1)
+    .default([]),
   staffId: z.string().max(64).nullish(),
   startsAt: z.number().int(),
   idempotencyKey: z.string().min(8).max(64),
