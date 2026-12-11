@@ -21,6 +21,12 @@ const config: CapacitorConfig = {
       backgroundColor: '#f3f5fd',
       showSpinner: false,
     },
+    // Native Google and Apple sign-in (stage 3). Facebook and X are left out of the build, so their
+    // SDKs and the advertising-ID permission the Facebook SDK adds never ship. Apple is used on iOS only.
+    SocialLogin: {
+      providers: { google: true, apple: true, facebook: false, twitter: false },
+      logLevel: 1,
+    },
   },
 };
 

@@ -130,6 +130,11 @@ auth.get('/providers', (c) =>
     apple: providerConfigured(c.env, 'apple'),
     /** Sign in with Apple from the iOS app (needs APPLE_BUNDLE_ID too). Google in the app needs nothing extra. */
     appleNative: appleNativeConfigured(c.env),
+    // The app's Google sign-in asks Google for a code issued to our web client (the server redeems it),
+    // so the app needs that client's id. Client ids are public; it is sent to the app only.
+    ...(c.get('client') === 'native' && providerConfigured(c.env, 'google')
+      ? { googleWebClientId: c.env.GOOGLE_CLIENT_ID }
+      : {}),
   }),
 );
 

@@ -7,6 +7,13 @@
  * Plugins are imported only inside the app, so the website's bundle does not load them.
  */
 
+import {
+  type NativeCredential,
+  type NativeProvider,
+  nativeCredential,
+  validIosGoogleClientId,
+  withAndroidGoogleCancellation,
+} from './nativeAuth';
 import { deepLinkPath, externalTarget } from './nativeLinks';
 
 interface CapacitorGlobal {
@@ -17,6 +24,13 @@ interface CapacitorGlobal {
 /** The website's address. The app talks to it; the browser uses its own origin. */
 const PREVIEW_ORIGIN = 'https://9line-preview.versus-magazine.workers.dev';
 export const SITE_ORIGIN = new URL(import.meta.env.VITE_SITE_ORIGIN || PREVIEW_ORIGIN).origin;
+
+/** "ios" or "android" inside the app, "web" in a browser. */
+export function nativePlatform(): string {
+  if (typeof window === 'undefined') return 'web';
+  const cap = (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor;
+  return cap?.getPlatform?.() ?? 'web';
+}
 
 export function isNativeApp(): boolean {
   if (typeof window === 'undefined') return false;
@@ -79,6 +93,44 @@ export async function storeSessionToken(token: string | null): Promise<void> {
       console.warn('9line could not update native session storage.');
     });
   await sessionWrites;
+}
+
+// --- Google and Apple sign-in (app only) ---------------------------------------------------
+
+/** The app's own Google iOS client id. Built in, because iOS also needs its reversed form as a URL scheme. */
+const iosClientId = import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID ?? '';
+export const GOOGLE_IOS_CLIENT_ID = validIosGoogleClientId(iosClientId) ? iosClientId : '';
+
+/**
+ * Shows the phone's own Google or Apple sign-in and returns the one-time code for the server, or
+ * null when the answer held no code. Closing the sign-in screen rejects with USER_CANCELLED.
+ */
+export async function nativeSignIn(
+  provider: NativeProvider,
+  googleWebClientId: string | undefined,
+): Promise<NativeCredential | null> {
+  const { SocialLogin } = await import('@capgo/capacitor-social-login');
+  if (provider === 'google') {
+    // Offline mode: Google returns a "server auth code" issued to our web client, which only the
+    // server can redeem. Android finds the client by package name and signing key; iOS by its own id.
+    await SocialLogin.initialize({
+      google: {
+        webClientId: googleWebClientId,
+        iOSClientId: GOOGLE_IOS_CLIENT_ID || undefined,
+        iOSServerClientId: googleWebClientId,
+        mode: 'offline',
+      },
+    });
+    const login = () => SocialLogin.login({ provider: 'google', options: {} });
+    const res =
+      nativePlatform() === 'android' ? await withAndroidGoogleCancellation(window, login) : await login();
+    return nativeCredential('google', res);
+  }
+  // iOS only. useProperTokenExchange returns Apple's raw authorization code; an empty redirectUrl keeps
+  // the plugin from posting it anywhere itself.
+  await SocialLogin.initialize({ apple: { redirectUrl: '', useProperTokenExchange: true } });
+  const res = await SocialLogin.login({ provider: 'apple', options: { scopes: ['email', 'name'] } });
+  return nativeCredential('apple', res);
 }
 
 // --- Opening things outside the app ---------------------------------------------------------

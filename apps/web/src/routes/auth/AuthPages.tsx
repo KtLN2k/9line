@@ -6,7 +6,13 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { siApple } from 'simple-icons';
 import { Button, Field, FormError, Input, LinkButton, Skeleton } from '../../components/ui';
 import { ApiFailure, api } from '../../lib/api';
-import { isNativeApp } from '../../lib/native';
+import { GOOGLE_IOS_CLIENT_ID, isNativeApp, nativePlatform, nativeSignIn } from '../../lib/native';
+import {
+  isSignInCancelled,
+  type NativeProvider,
+  type NativeProviderInfo,
+  nativeSignInProviders,
+} from '../../lib/nativeAuth';
 import { useSession } from '../../lib/session';
 import { useTitle } from '../../lib/useTitle';
 import { AuthFrame, AuthLayout } from './AuthLayout';
@@ -104,9 +110,79 @@ function AppleMark() {
  * its credentials; otherwise its button stays visibly off and a line under them says so plainly.
  */
 function OAuthButtons({ next }: { next: string }) {
-  // Inside the app, Google and Apple use the phone's own sign-in (stage 3), not these web redirects.
-  if (isNativeApp()) return null;
+  // Inside the app, Google and Apple use the phone's own sign-in screens, not the web redirects.
+  if (isNativeApp()) return <NativeOAuthButtons next={next} />;
   return <WebOAuthButtons next={next} />;
+}
+
+/**
+ * The app's Google and Apple buttons. Only providers that work on this phone are shown (nothing
+ * greyed out, see nativeSignInProviders). The phone's sign-in returns a one-time code; the server
+ * redeems it and answers with the app's session.
+ */
+function NativeOAuthButtons({ next }: { next: string }) {
+  const { refresh } = useSession();
+  const navigate = useNavigate();
+  const [info, setInfo] = useState<NativeProviderInfo | null>(null);
+  const [busy, setBusy] = useState<NativeProvider | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<NativeProviderInfo>('/auth/providers').then(setInfo, () => setInfo({}));
+  }, []);
+  if (!info) return null;
+  const shown = nativeSignInProviders(nativePlatform(), info, GOOGLE_IOS_CLIENT_ID);
+  if (shown.length === 0) return null;
+
+  async function signIn(provider: NativeProvider) {
+    setError(null);
+    setBusy(provider);
+    try {
+      const credential = await nativeSignIn(provider, info?.googleWebClientId);
+      if (!credential) {
+        setError(a.oauthErrors.failed);
+        return;
+      }
+      await api(`/auth/native/${provider}`, { method: 'POST', json: credential });
+      await refresh();
+      navigate(next, { replace: true });
+    } catch (err) {
+      if (isSignInCancelled(err)) return;
+      setError(err instanceof ApiFailure ? err.message : a.oauthErrors.failed);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const buttons = {
+    google: {
+      label: a.withGoogle,
+      icon: <GoogleG />,
+      className: 'border border-ink/15 bg-white text-ink hover:border-ink/40',
+    },
+    // Apple's own button style for Sign in with Apple: black, white mark and text.
+    apple: { label: a.withApple, icon: <AppleMark />, className: 'bg-black text-white hover:bg-black/85' },
+  } as const;
+  return (
+    <div className="mt-5 flex flex-col gap-2.5">
+      <p className="flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+        {a.or}
+      </p>
+      <FormError message={error} />
+      {shown.map((p) => (
+        <button
+          key={p}
+          type="button"
+          onClick={() => void signIn(p)}
+          disabled={busy !== null}
+          aria-busy={busy === p || undefined}
+          className={`${providerButton} ${buttons[p].className} disabled:opacity-60`}
+        >
+          {buttons[p].icon}
+          {buttons[p].label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function WebOAuthButtons({ next }: { next: string }) {
