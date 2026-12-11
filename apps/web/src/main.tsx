@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
 import { OfflineBanner } from './components/OfflineBanner';
 import { loadSessionToken, setupNativeApp } from './lib/native';
+import { listenForPushTaps } from './lib/push';
 import { setupPwa } from './lib/pwa';
 import { SessionProvider } from './lib/session';
 import { ToastProvider } from './lib/toast';
@@ -117,4 +118,5 @@ void loadSessionToken()
       </StrictMode>,
     );
     void setupNativeApp(router);
+    void listenForPushTaps((path) => void router.navigate(path)).catch(() => {});
   });

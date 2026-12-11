@@ -16,6 +16,14 @@ export interface OptionalConfig {
   /** Android application id and its signing certificate SHA-256 fingerprint(s), comma-separated. App Links. */
   ANDROID_PACKAGE_NAME?: string;
   ANDROID_CERT_SHA256?: string;
+  /**
+   * Phone notifications on iPhone: Key ID and .p8 private key of an Apple key with the Apple Push
+   * Notifications service enabled. Also needs APPLE_TEAM_ID and APPLE_BUNDLE_ID.
+   */
+  APNS_KEY_ID?: string;
+  APNS_PRIVATE_KEY?: string;
+  /** Phone notifications on Android: a Firebase service account's JSON key, used only to send. */
+  FCM_SERVICE_ACCOUNT?: string;
   /** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts calendar and Apple OAuth tokens at rest. */
   TOKEN_ENCRYPTION_KEY?: string;
 }

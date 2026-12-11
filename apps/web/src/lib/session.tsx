@@ -1,6 +1,8 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router';
 import { api } from './api';
 import { currentSessionToken, isNativeApp, storeSessionToken } from './native';
+import { preparePushLogout } from './push';
 
 export interface SessionUser {
   id: string;
@@ -69,7 +71,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await api('/auth/logout', { method: 'POST' }).catch(() => {});
+    const pushToken = isNativeApp() ? await preparePushLogout() : null;
+    await api('/auth/logout', { method: 'POST', json: pushToken ? { pushToken } : undefined }).catch(
+      () => {},
+    );
     await storeSessionToken(null);
     setState({ user: null, businesses: [], emailConfigured: false, loading: false });
   }, []);
@@ -93,8 +98,15 @@ const CURRENT_KEY = '9line.business';
 /** The business the owner is working on (first one unless they switched). */
 export function useCurrentBusiness(): SessionBusiness | null {
   const { businesses } = useSession();
+  const { pathname, search } = useLocation();
+  const linked = pathname === '/app/bookings' ? new URLSearchParams(search).get('business') : null;
   const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(CURRENT_KEY) : null;
-  return businesses.find((b) => b.id === stored) ?? businesses[0] ?? null;
+  return (
+    businesses.find((b) => b.id === linked) ??
+    businesses.find((b) => b.id === stored) ??
+    businesses[0] ??
+    null
+  );
 }
 
 export function setCurrentBusiness(id: string) {

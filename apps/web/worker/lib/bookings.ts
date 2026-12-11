@@ -441,7 +441,7 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
       eventStmt(db, a.business.id, id, 'created', a.actorUserId ? 'user' : 'customer', a.actorUserId, {
         source: a.source,
       }),
-      ...notificationStmts(db, a.business.id, id, 'booking_created', a.startsAt, now),
+      ...notificationStmts(db, a.business.id, id, 'booking_created', a.startsAt, now, a.actorUserId),
     ];
     if (a.manageToken) {
       stmts.push(
@@ -562,6 +562,8 @@ export function notificationStmts(
   kind: NotificationKind,
   startsAt: number,
   now: number,
+  /** Who made the change, when it was someone signed in. They get no phone notification about it. */
+  actorUserId: string | null = null,
 ): D1PreparedStatement[] {
   const version = `${now}`;
   const outbox = (template: string, runAt: number, key: string) =>
@@ -582,6 +584,25 @@ export function notificationStmts(
     outbox(`owner_${kind}`, now, `${bookingId}:owner:${kind}:${version}`),
     outbox(`customer_${kind}`, now, `${bookingId}:customer:${kind}:${version}`),
     calendarSyncStmt(db, businessId, bookingId, now),
+    // A phone notification, only when an owner other than the one who made the change has the app.
+    db
+      .prepare(
+        `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, booking_id, created_at, updated_at)
+         SELECT ?1, ?2, 'push', ?3, ?4, ?5, ?6, ?7, ?6, ?6
+          WHERE EXISTS (SELECT 1 FROM push_devices pd JOIN memberships m ON m.user_id = pd.user_id
+                         WHERE m.business_id = ?2 AND m.role = 'business_owner' AND pd.user_id IS NOT ?8)
+         ON CONFLICT (dedupe_key) DO NOTHING`,
+      )
+      .bind(
+        newId(),
+        businessId,
+        `owner_${kind}`,
+        JSON.stringify({ bookingId, actorUserId, startsAt }),
+        `${bookingId}:push:${kind}:${version}`,
+        now,
+        bookingId,
+        actorUserId,
+      ),
   ];
   // Any earlier reminder for this booking is superseded (cancel/reschedule).
   stmts.push(
@@ -685,7 +706,15 @@ export async function rescheduleBooking(
         from: booking.starts_at,
         to: startsAt,
       }),
-      ...notificationStmts(db, booking.business_id, booking.id, 'booking_rescheduled', startsAt, now),
+      ...notificationStmts(
+        db,
+        booking.business_id,
+        booking.id,
+        'booking_rescheduled',
+        startsAt,
+        now,
+        actor.userId,
+      ),
     ]);
   } catch (err) {
     if (isStale(err)) throw new ApiError('BUSINESS_RULE');
@@ -718,7 +747,15 @@ export async function cancelBooking(
       by === 'customer' ? 'customer' : 'user',
       actorUserId,
     ),
-    ...notificationStmts(db, booking.business_id, booking.id, 'booking_canceled', booking.starts_at, now),
+    ...notificationStmts(
+      db,
+      booking.business_id,
+      booking.id,
+      'booking_canceled',
+      booking.starts_at,
+      now,
+      actorUserId,
+    ),
   ];
   try {
     await db.batch(batch);

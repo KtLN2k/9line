@@ -21,6 +21,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { InstallApp } from '../../components/InstallApp';
 import { Dialog, ErrorState, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
+import { refreshPush } from '../../lib/push';
 import { useInstall } from '../../lib/pwa';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { DATA_CHANGED } from '../../lib/useLoad';
@@ -123,11 +124,20 @@ function useUnread(businessId: string | null) {
 export function AppLayout() {
   const session = useSession();
   const current = useCurrentBusiness();
+  const { pathname, search } = useLocation();
   const { data: bundle, error, reload } = useBusinessLoader(current?.id ?? null);
   const unread = useUnread(current?.id ?? null);
+  // Refresh the phone token at start-up, independently of which business is open.
+  useEffect(() => {
+    void refreshPush().catch(() => {});
+  }, []);
+  useEffect(() => {
+    const linked = pathname === '/app/bookings' ? new URLSearchParams(search).get('business') : null;
+    if (linked && linked === current?.id) setCurrentBusiness(linked);
+  }, [current?.id, pathname, search]);
   if (session.loading) return <FullPageSpinner />;
   if (!current) return <Navigate replace to="/onboarding" />;
-  if (!bundle) {
+  if (!bundle || bundle.business.id !== current.id) {
     if (error)
       return (
         <div className="flex min-h-dvh items-center justify-center bg-paper p-6">
@@ -137,7 +147,7 @@ export function AppLayout() {
     return <FullPageSpinner />;
   }
   return (
-    <BusinessProvider value={{ bundle, reload }}>
+    <BusinessProvider key={current.id} value={{ bundle, reload }}>
       <Shell unread={unread} />
     </BusinessProvider>
   );

@@ -86,6 +86,64 @@ Not yet checked on a phone: Google offline mode on Android sends the code with t
 callback address as `redirect_uri`, as Google documents for apps that also have a website. If
 Google rejects it, the server should send an empty `redirect_uri` for Android codes.
 
+## Phone notifications
+
+Owners get a notification on their phone for a new booking, a cancellation or a new time, unless
+they made the change themselves. Tapping it opens the booking. In the app, the dashboard offers to
+turn them on once, and Settings has a switch; the phone's own permission prompt only appears after
+that tap. Signing out stops notifications to that phone.
+
+The Worker sends them itself, with no extra service in between (`apps/web/worker/lib/push.ts`):
+
+- **iPhone:** straight to Apple's push service (APNs) with a `.p8` key. Apps installed from Xcode
+  get "sandbox" tokens and TestFlight or App Store installs get production ones; the server tries
+  both.
+- **Android:** Firebase Cloud Messaging (HTTP v1). The Firebase project is used only for this: no
+  Analytics or other Firebase products are added. Sending is free of charge.
+
+A platform whose keys are not set is skipped: nothing is sent and bookings work as before. A phone
+that uninstalled the app is removed when Apple or Google reports it gone.
+
+### Settings only the account owner can make
+
+**Firebase (Android):**
+
+1. In the [Firebase console](https://console.firebase.google.com/), create a project (Google
+   Analytics can stay off). It can be the Google Cloud project that already holds the sign-in
+   clients.
+2. Add an Android app with package name `il.co.nineline.app` and download `google-services.json`.
+   For GitHub builds, save its whole content as the repository **secret**
+   `ANDROID_GOOGLE_SERVICES_JSON`. For local builds, put the file in `apps/mobile/android/app/`
+   (it is git-ignored). Without it the APK still builds, and the app simply doesn't offer
+   notifications on Android.
+3. Make a key that can only send notifications: in Google Cloud, IAM, Service accounts, create a
+   service account with the role **Firebase Cloud Messaging API Admin**, then Keys, Add key, JSON.
+   (The console's own "Generate new private key" also works, but that account can do much more.)
+   Store the file's content as the Worker secret `FCM_SERVICE_ACCOUNT`
+   (`wrangler secret put FCM_SERVICE_ACCOUNT --env preview`, paste the JSON).
+   Check that **Firebase Cloud Messaging API (V1)** is enabled under Project settings, Cloud
+   Messaging.
+
+**Apple (iPhone):**
+
+4. In Certificates, Identifiers & Profiles, turn on **Push Notifications** for the App ID
+   `il.co.nineline.app` (the project already carries the entitlement).
+5. Under Keys, create a key with **Apple Push Notifications service (APNs)**. Download the `.p8`
+   (Apple offers it only once) and set the Worker secrets `APNS_KEY_ID` (the key's 10-character id)
+   and `APNS_PRIVATE_KEY` (the whole file). The existing `APPLE_TEAM_ID` and `APPLE_BUNDLE_ID` are
+   reused.
+6. In Xcode, pick the team under Signing & Capabilities and run the app on an iPhone (a simulator
+   cannot receive notifications).
+
+**To test:** sign in to the app as an owner, turn notifications on, then book from another device
+on the business's public page.
+
+Not yet checked against the real services: whether Cloudflare Workers reach Apple's push service
+(Apple requires HTTP/2). If iPhone notifications fail with a connection error in the Worker logs
+while Android works, the fallback is to send iPhone notifications through Firebase as well: upload
+the same `.p8` key in Firebase, Cloud Messaging, Apple app configuration, and add Firebase
+Messaging to the iOS app.
+
 ## Icons and splash screen
 
 Sources are in `assets/` (drawn from the logo in `apps/web/public/favicon.svg`). After changing

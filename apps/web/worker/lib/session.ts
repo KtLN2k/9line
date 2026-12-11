@@ -54,9 +54,23 @@ function bearerToken(c: Context<AppEnv>): string | null {
   return m?.[1] ?? null;
 }
 
-export async function destroySession(c: Context<AppEnv>): Promise<void> {
+export async function destroySession(c: Context<AppEnv>, pushToken?: string): Promise<void> {
   const id = c.get('sessionId');
-  if (id) await c.env.DB.prepare('DELETE FROM sessions WHERE id = ?1').bind(id).run();
+  const user = c.get('user');
+  if (id) {
+    const session = c.env.DB.prepare('DELETE FROM sessions WHERE id = ?1').bind(id);
+    if (pushToken && user) {
+      await c.env.DB.batch([
+        c.env.DB.prepare('DELETE FROM push_devices WHERE user_id = ?1 AND token = ?2').bind(
+          user.id,
+          pushToken,
+        ),
+        session,
+      ]);
+    } else {
+      await session.run();
+    }
+  }
   deleteCookie(c, sessionCookieName(c), { path: '/', secure: !isLocalEnv(c) });
 }
 

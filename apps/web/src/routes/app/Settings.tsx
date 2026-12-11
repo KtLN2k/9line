@@ -3,6 +3,7 @@ import { ChevronDown, Plug } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { InstallApp } from '../../components/InstallApp';
+import { PUSH_SECTION_TITLE, PushToggle } from '../../components/PushNotifications';
 import {
   Badge,
   Button,
@@ -16,6 +17,7 @@ import {
 } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtWindow } from '../../lib/format';
+import { pushAvailable } from '../../lib/push';
 import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
 import { useTitle } from '../../lib/useTitle';
@@ -343,6 +345,11 @@ export function SettingsPage() {
         >
           <p className="text-[14px] text-muted">9line נשאר המקור לכל התורים: היומנים רק מציגים אותם.</p>
         </Section>
+        {pushAvailable() && (
+          <Section title={PUSH_SECTION_TITLE}>
+            <PushToggle />
+          </Section>
+        )}
         <Section
           title="התראות"
           description={

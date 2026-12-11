@@ -126,9 +126,19 @@ export function BookingsPage() {
     },
     [scope, status, dq, pages],
   );
-  // Calendar events link here with ?booking=<id> to open that booking.
-  const [params] = useSearchParams();
-  const [open, setOpen] = useState<string | null>(() => params.get('booking'));
+  // Calendar links and phone notifications also open the booking when this page is already visible.
+  const [params, setParams] = useSearchParams();
+  const open = params.get('booking');
+  const setOpen = (bookingId: string | null) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (bookingId) next.set('booking', bookingId);
+        else next.delete('booking');
+        return next;
+      },
+      { replace: true },
+    );
   const [creating, setCreating] = useState(false);
 
   return (

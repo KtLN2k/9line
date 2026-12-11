@@ -440,6 +440,28 @@ describe('push devices', () => {
     await app.post('/api/v1/auth/account/delete', { confirmEmail: email });
     expect(await count(userId)).toBe(0);
   });
+
+  it('replaces a rotated token and removes only the signed-out device', async () => {
+    const { app, userId } = await signedIn();
+    const previousToken = `fcm-${crypto.randomUUID()}`;
+    const token = `fcm-${crypto.randomUUID()}`;
+    const otherToken = `fcm-${crypto.randomUUID()}`;
+    for (const value of [previousToken, otherToken])
+      expect(
+        (await app.post('/api/v1/auth/push-devices', { platform: 'android', token: value })).status,
+      ).toBe(200);
+    expect(
+      (await app.post('/api/v1/auth/push-devices', { platform: 'android', token, previousToken })).status,
+    ).toBe(200);
+    expect(await count(userId)).toBe(2);
+
+    expect((await app.post('/api/v1/auth/logout', { pushToken: token })).status).toBe(200);
+    expect(await me(app)).toBeNull();
+    const remaining = await env.DB.prepare('SELECT token FROM push_devices WHERE user_id = ?1')
+      .bind(userId)
+      .all<{ token: string }>();
+    expect(remaining.results).toEqual([{ token: otherToken }]);
+  });
 });
 
 describe('deep-link association files', () => {

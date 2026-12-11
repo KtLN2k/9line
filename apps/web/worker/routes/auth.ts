@@ -31,6 +31,8 @@ export const auth = new Hono<AppEnv>();
 
 const VERIFY_TTL = 48 * 3_600_000;
 const RESET_TTL = 3_600_000;
+const PushToken = z.string().trim().min(16).max(4096);
+const LogoutInput = z.object({ pushToken: PushToken.optional() });
 
 function origin(c: Context<AppEnv>): string {
   return c.env.APP_ENV === 'development' || (c.env.APP_ENV as string) === 'test'
@@ -212,7 +214,10 @@ auth.post('/login', async (c) => {
 });
 
 auth.post('/logout', async (c) => {
-  await destroySession(c);
+  // Older clients send an empty body. Only the native session can remove its notification token.
+  const input =
+    c.get('client') === 'native' ? LogoutInput.safeParse(await c.req.json().catch(() => null)) : null;
+  await destroySession(c, input?.data?.pushToken);
   return c.json({ ok: true });
 });
 
@@ -523,10 +528,11 @@ auth.post('/native/:provider', async (c) => {
   });
 });
 
-// ───────────── Push notification devices (sending comes in stage 4) ─────────────
+// ───────────── Push notification devices ─────────────
 const PushDevice = z.object({
   platform: z.enum(['ios', 'android']),
-  token: z.string().trim().min(16).max(4096),
+  token: PushToken,
+  previousToken: PushToken.optional(),
 });
 const MAX_DEVICES_PER_USER = 10;
 
@@ -541,6 +547,10 @@ auth.post('/push-devices', async (c) => {
       `INSERT INTO push_devices (id, user_id, platform, token, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
        ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform, updated_at = excluded.updated_at`,
     ).bind(newId(), user.id, input.platform, input.token, now),
+    // Token rotation keeps a single registration for this phone and leaves other accounts alone.
+    c.env.DB.prepare(
+      'DELETE FROM push_devices WHERE user_id = ?1 AND platform = ?2 AND token = ?3 AND token != ?4',
+    ).bind(user.id, input.platform, input.previousToken ?? null, input.token),
     // Keep only the newest few devices per person.
     c.env.DB.prepare(
       `DELETE FROM push_devices WHERE user_id = ?1 AND id NOT IN
