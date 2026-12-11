@@ -164,7 +164,7 @@ for (const { w, h, mobile } of widths.filter((x) => [390, 1440].includes(x.w))) 
         .filter({ hasText: /^\d\d:\d\d$/ })
         .nth(2);
     if (mobile) {
-      await page.getByRole('button', { name: 'בחירת מועד' }).click();
+      await page.locator('[data-demo=open-booking-phone]').click();
       await slotIn(d).click();
       await page.screenshot({ path: `${OUT}booking-time-${w}.png` });
       await d.getByRole('button', { name: /^המשך ·/ }).click();

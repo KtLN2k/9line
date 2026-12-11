@@ -11,6 +11,41 @@ import type { AppEnv } from '../lib/types';
  */
 export const publicPages = new Hono<AppEnv>();
 
+/**
+ * A business page's own web app manifest: "Add to home screen" on /b/:slug opens that business
+ * page, not the owner's dashboard (the site's one manifest used to send everyone to /app).
+ * Only public facts go in: the business name and its page address.
+ */
+publicPages.get('/b/:slug/manifest.webmanifest', async (c) => {
+  const slug = c.req.param('slug');
+  const business = slug === SAMPLE_SLUG ? SAMPLE_BUSINESS : await getPublishedBusiness(c.env.DB, slug);
+  if (!business) return c.json({ error: 'NOT_FOUND' }, 404, { 'Cache-Control': 'no-store' });
+  const page = `/b/${encodeURIComponent(business.slug)}`;
+  const manifest = {
+    id: page,
+    name: business.name,
+    short_name: business.name.length <= 12 ? business.name : business.name.slice(0, 12).trim(),
+    description: `${business.name} · ${he.meta.bookOnline}`,
+    lang: 'he',
+    dir: 'rtl',
+    start_url: page,
+    scope: '/',
+    display: 'standalone',
+    background_color: '#ffffff',
+    theme_color: '#ffffff',
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  };
+  return new Response(JSON.stringify(manifest), {
+    headers: {
+      'Content-Type': 'application/manifest+json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+    },
+  });
+});
 publicPages.get('/b/:slug/*', (c) => renderBusinessShell(c.req.param('slug'), c));
 publicPages.get('/b/:slug', (c) => renderBusinessShell(c.req.param('slug'), c));
 
@@ -41,15 +76,33 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
       `<meta name="twitter:card" content="summary">`,
       business.isDemo ? '<meta name="robots" content="noindex, nofollow">' : '',
     ].join('');
-    return rewrite(shell, title, description, head, 200);
+    return rewrite(shell, title, description, head, 200, {
+      manifest: `/b/${encodeURIComponent(business.slug)}/manifest.webmanifest`,
+      // HTMLRewriter escapes only quotes in attributes; escape the rest as the head tags do.
+      homeScreenTitle: escapeHtml(business.name.slice(0, 30)),
+    });
   }
 
   head = '<meta name="robots" content="noindex, nofollow">';
   return rewrite(shell, `${he.business.notFoundTitle} · 9line`, he.business.notFoundBody, head, 404);
 }
 
-function rewrite(shell: Response, title: string, description: string, headHtml: string, status: number) {
-  const out = new HTMLRewriter()
+function rewrite(
+  shell: Response,
+  title: string,
+  description: string,
+  headHtml: string,
+  status: number,
+  app?: { manifest: string; homeScreenTitle: string },
+) {
+  let rw = new HTMLRewriter();
+  if (app)
+    rw = rw
+      .on('link[rel="manifest"]', { element: (el) => void el.setAttribute('href', app.manifest) })
+      .on('meta[name="apple-mobile-web-app-title"]', {
+        element: (el) => void el.setAttribute('content', app.homeScreenTitle),
+      });
+  const out = rw
     .on('title', { element: (el) => void el.setInnerContent(title) })
     .on('meta[name="description"]', { element: (el) => void el.setAttribute('content', description) })
     .on('head', { element: (el) => void el.append(headHtml, { html: true }) })

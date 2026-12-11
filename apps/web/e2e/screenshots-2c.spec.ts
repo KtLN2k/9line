@@ -172,7 +172,7 @@ for (const { w, h, mobile } of WIDTHS.filter((x) => [390, 1440].includes(x.w))) 
     await settle(page);
     const d = page.getByRole('dialog');
     if (mobile) {
-      await page.locator('[data-demo=open-booking]').click();
+      await page.locator('[data-demo=open-booking-phone]').click();
       await d.locator('[data-demo=slot]').nth(3).click();
       await page.screenshot({ path: `${OUT}booking-time-${w}.png` });
       await d.locator('[data-demo=time-next]').click();

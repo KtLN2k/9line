@@ -27,7 +27,7 @@ test.describe('sandbox: sample page and landing phone demo', () => {
       .locator('visible=true')
       .click();
     if (isMobile) {
-      await page.locator('#booking-bar').getByRole('button', { name: 'בחירת מועד' }).click();
+      await page.locator('[data-demo=open-booking-phone]').click();
       const sheet = page.getByRole('dialog');
       await sheet.locator('[data-demo=day]:not([disabled])').nth(1).click();
       await sheet.locator('[data-demo=slot]').first().click();

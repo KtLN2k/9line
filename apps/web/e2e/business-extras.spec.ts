@@ -69,9 +69,9 @@ test.describe('combined visit, social links and photo viewer', () => {
 
     const phone = uniquePhone();
     if (isMobile) {
-      await expect(c.locator('#booking-bar')).toContainText('לק ג׳ל + מניקור');
-      await expect(c.locator('#booking-bar')).toContainText(/200\W*₪/);
-      await c.locator('#booking-bar').getByRole('button', { name: 'בחירת מועד' }).click();
+      // Phones: the tab bar's centre button books what was picked on the page.
+      await expect(c.locator('[data-demo=open-booking-phone]')).toHaveAccessibleName(/לק ג׳ל \+ מניקור/);
+      await c.locator('[data-demo=open-booking-phone]').click();
       const sheet = c.getByRole('dialog');
       await sheet.locator('[data-demo=slot]').first().click();
       await sheet.locator('[data-demo=time-next]').click();

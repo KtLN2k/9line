@@ -24,6 +24,7 @@ test.describe('public business page', () => {
     // Not bookable: services are a plain list and there is no booking bar.
     await expect(page.getByRole('radio')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'בחירת מועד' })).toHaveCount(0);
+    await expect(page.locator('[data-demo=open-booking-phone]')).toHaveCount(0);
   });
 
   test('photos, services with images, and the reference layout', async ({ page, isMobile }) => {
@@ -37,8 +38,10 @@ test.describe('public business page', () => {
     await expect(page.getByRole('radio', { name: /מניקור/ })).toBeChecked();
     if (isMobile) {
       await expect(page.getByRole('list', { name: 'תמונות העסק' }).getByRole('img')).toHaveCount(6);
-      await expect(page.getByText(/מניקור\s*·/)).toBeVisible();
-      await expect(page.getByRole('button', { name: 'בחירת מועד' })).toBeInViewport();
+      // Phones: the tab bar's centre button books the chosen service.
+      const book = page.locator('[data-demo=open-booking-phone]');
+      await expect(book).toHaveAccessibleName('קביעת תור: מניקור');
+      await expect(book).toBeInViewport();
     } else {
       await expect(page.getByRole('img', { name: 'הסטודיו: שולחנות עבודה ומדף לקים' })).toBeVisible();
       const card = page.locator('#booking');

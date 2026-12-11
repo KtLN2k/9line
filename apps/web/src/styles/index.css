@@ -1432,6 +1432,30 @@ dialog.nav-drawer[data-closing]::backdrop {
   outline: 3px solid var(--color-accent);
   outline-offset: 4px;
 }
+/* A centre button that books or opens doesn't spin; it just presses in. */
+.bottom-nav-add-slot[data-caption] .bottom-nav-add:active {
+  transform: scale(0.92);
+}
+/* A label under the raised button, for actions that need a word (e.g. "קביעת תור"). */
+.bottom-nav-add-slot[data-caption] {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.125rem;
+}
+.bottom-nav-caption {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-accent-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+/* Room at the end of a public page for the floating bar (phones only). */
+.bottom-nav-spacer {
+  height: calc(var(--app-bottom-inset) + 2rem);
+}
 @keyframes nav-pop {
   0% {
     transform: translateY(2px) scale(0.86);
@@ -2130,4 +2154,21 @@ button.biz-story:hover .biz-story-face {
 }
 .addon-total:empty {
   display: none;
+}
+
+/* The "save this page to your phone" card on a business page: above the tab bar and its raised button. */
+.save-prompt {
+  bottom: calc(var(--app-bottom-inset) + 2.25rem);
+  animation: save-prompt-in 320ms var(--ease-out) both;
+}
+@keyframes save-prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .save-prompt {
+    animation: none;
+  }
 }

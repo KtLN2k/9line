@@ -52,7 +52,11 @@ test.describe('every width from 320 to 1920', () => {
         // The booking action is always reachable.
         if (path === '/b/demo-mila')
           await expect(
-            page.locator('[data-demo=open-booking]:visible, [data-demo=inline-next]:visible').first(),
+            page
+              .locator(
+                '[data-demo=open-booking]:visible, [data-demo=open-booking-phone]:visible, [data-demo=inline-next]:visible',
+              )
+              .first(),
           ).toBeVisible();
       }
     });

@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router';
 import { BusinessView } from '../components/business/BusinessView';
 import { Container, ErrorState, Logo, Skeleton, SkipLink } from '../components/ui';
 import { fetchPublicBusiness, type LoadResult } from '../lib/api';
+import { setHomeScreenTitle } from '../lib/manifest';
 import { countPageEvent } from '../lib/pageStats';
 import { useTitle } from '../lib/useTitle';
 
@@ -35,6 +36,12 @@ export function BusinessPage() {
   useEffect(() => {
     if (shown) countPageEvent(slug, 'page_view');
   }, [shown, slug]);
+
+  // The name iPhone suggests when this page is added to the home screen.
+  const loadedName = result.state === 'ok' ? result.data.name : null;
+  useEffect(() => {
+    if (loadedName) setHomeScreenTitle(loadedName);
+  }, [loadedName]);
 
   useTitle(
     result.state === 'ok'
