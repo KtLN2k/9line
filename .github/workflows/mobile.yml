@@ -1,0 +1,83 @@
+name: Mobile apps
+
+# Builds the iOS and Android apps from apps/web's build (apps/mobile). Unsigned: a debug APK to
+# install on an Android phone, and an iOS simulator build that proves the Xcode project compiles.
+# Signing and store uploads are not done here (docs/APP-PLAN.md, stages 6-7).
+
+on:
+  push:
+    paths:
+      - apps/mobile/**
+      - apps/web/src/**
+      - apps/web/index.html
+      - apps/web/public/**
+      - apps/web/package.json
+      - packages/shared/**
+      - pnpm-lock.yaml
+      - .github/workflows/mobile.yml
+  workflow_dispatch:
+    inputs:
+      site_origin:
+        description: HTTPS API origin for this test build
+        default: https://9line-preview.versus-magazine.workers.dev
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Stage 2 artifacts target the deployed Preview Worker. Release builds set the production origin.
+  VITE_SITE_ORIGIN: ${{ inputs.site_origin || 'https://9line-preview.versus-magazine.workers.dev' }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          # The Capacitor CLI needs Node 24.
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @9line/mobile typecheck
+      - run: pnpm --filter @9line/web build
+      - run: pnpm --filter @9line/mobile exec cap sync android
+      - name: Build debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 9line-debug-apk
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @9line/web build
+      - run: pnpm --filter @9line/mobile exec cap sync ios
+      - name: Build for the iOS simulator (no signing)
+        working-directory: apps/mobile/ios/App
+        run: >
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build CODE_SIGNING_ALLOWED=NO build

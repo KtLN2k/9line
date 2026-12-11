@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">9line</string>
+    <string name="title_activity_main">9line</string>
+    <string name="package_name">il.co.nineline.app</string>
+    <string name="custom_url_scheme">il.co.nineline.app</string>
+</resources>

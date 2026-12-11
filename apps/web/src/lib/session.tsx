@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
+import { currentSessionToken, isNativeApp, storeSessionToken } from './native';
 
 export interface SessionUser {
   id: string;
@@ -49,8 +50,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   });
 
   const refresh = useCallback(async () => {
+    const token = currentSessionToken();
     try {
       const me = await api<MeResponse>('/auth/me');
+      // A response from a previous session must not replace a newer native sign-in or sign-out.
+      if (isNativeApp() && token !== currentSessionToken()) return;
+      // The app's stored token was revoked or expired: forget it.
+      if (!me.user) await storeSessionToken(null);
       setState({
         user: me.user,
         businesses: me.businesses,
@@ -64,6 +70,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
+    await storeSessionToken(null);
     setState({ user: null, businesses: [], emailConfigured: false, loading: false });
   }, []);
 

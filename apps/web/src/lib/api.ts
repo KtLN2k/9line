@@ -1,5 +1,6 @@
 import { type ApiErrorBody, type ErrorCode, PublicBusiness } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
+import { apiBase, currentSessionToken, isNativeApp, storeSessionToken } from './native';
 
 export type LoadResult<T> =
   | { state: 'ok'; data: T }
@@ -27,6 +28,10 @@ export async function api<T>(
     throw new ApiFailure(0, 'OFFLINE', he.booking.offline);
   }
   const headers: Record<string, string> = { accept: 'application/json' };
+  // In the iOS/Android app the session is a Bearer token, never a cookie (ADR-0005).
+  const native = isNativeApp();
+  const token = currentSessionToken();
+  if (token) headers.authorization = `Bearer ${token}`;
   let body = init.body;
   if (init.json !== undefined) {
     headers['content-type'] = 'application/json';
@@ -38,18 +43,24 @@ export async function api<T>(
   }
   let res: Response;
   try {
-    res = await fetch(`/api/v1${path}`, {
+    res = await fetch(`${apiBase()}/api/v1${path}`, {
       method: init.method ?? 'GET',
       headers,
       body,
-      credentials: 'same-origin',
+      credentials: native ? 'omit' : 'same-origin',
       signal: init.signal,
     });
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;
     throw new ApiFailure(0, 'OFFLINE', he.booking.offline);
   }
-  if (res.ok) return (await res.json()) as T;
+  if (res.ok) {
+    const json = (await res.json()) as T;
+    // Sign-in, sign-up and password reset hand the app its token in the body.
+    const issued = native ? (json as { sessionToken?: unknown } | null)?.sessionToken : undefined;
+    if (typeof issued === 'string') await storeSessionToken(issued);
+    return json;
+  }
   let parsed: ApiErrorBody | null = null;
   try {
     parsed = (await res.json()) as ApiErrorBody;
@@ -88,7 +99,7 @@ export async function fetchPublicBusiness(
 }
 
 export function mediaUrl(id: string): string {
-  return `/api/v1/media/${encodeURIComponent(id)}`;
+  return `${apiBase()}/api/v1/media/${encodeURIComponent(id)}`;
 }
 
 /** Image URL for a media reference: a bundled static asset, or the media endpoint. */

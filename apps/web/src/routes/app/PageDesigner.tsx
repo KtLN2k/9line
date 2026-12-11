@@ -41,6 +41,7 @@ import { PhoneMockup } from '../../components/landing/PhoneMockup';
 import { Button, Dialog, Skeleton } from '../../components/ui';
 import { api, fetchPublicBusiness, mediaUrl } from '../../lib/api';
 import { loadFont } from '../../lib/fonts';
+import { siteOrigin } from '../../lib/native';
 import { useToast } from '../../lib/toast';
 import { type BusinessBundle, bizPath, type OwnerMedia } from './BusinessContext';
 import { describeFailure } from './kit';
@@ -361,7 +362,7 @@ export function PageDesigner({
               </PhoneMockup>
             ) : (
               <div className="w-full">
-                <ScaledPage address={`${window.location.host}/b/${bundle.business.slug}`} height={600}>
+                <ScaledPage address={`${new URL(siteOrigin()).host}/b/${bundle.business.slug}`} height={600}>
                   <BusinessView business={preview} embedded headingOffset={2} />
                 </ScaledPage>
               </div>

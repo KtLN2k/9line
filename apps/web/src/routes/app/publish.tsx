@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { QrCode, qrSvgString } from '../../components/QrCode';
 import { Button, buttonClass, Field, FormError, Ltr } from '../../components/ui';
 import { api } from '../../lib/api';
+import { isNativeApp, shareNative, siteOrigin } from '../../lib/native';
 import { useToast } from '../../lib/toast';
 import { type BusinessBundle, bizPath } from './BusinessContext';
 import { describeFailure, fieldMessage } from './kit';
@@ -12,7 +13,7 @@ import { describeFailure, fieldMessage } from './kit';
 const tp = he.onboarding.publish;
 
 export function publicUrl(slug: string): string {
-  return `${window.location.origin}/b/${slug}`;
+  return `${siteOrigin()}/b/${slug}`;
 }
 
 /** Link sharing: copy, WhatsApp, QR (on-screen + SVG download for print). */
@@ -27,8 +28,13 @@ export function ShareLink({ slug }: { slug: string }) {
       toast('לא הצלחנו להעתיק. סמנו את הקישור והעתיקו ידנית.', 'error');
     }
   }
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const native = isNativeApp();
+  const canShare = native || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   async function share() {
+    if (native) {
+      await shareNative('לקביעת תור', url);
+      return;
+    }
     try {
       await navigator.share({ title: 'לקביעת תור', url });
     } catch {

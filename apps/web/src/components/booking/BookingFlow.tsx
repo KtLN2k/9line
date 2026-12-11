@@ -17,6 +17,7 @@ import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
+import { siteOrigin } from '../../lib/native';
 import { AdSlot } from '../AdSlot';
 import { Heading } from '../business/heading';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
@@ -653,7 +654,7 @@ function TimeStep({
 
 function Success({ business: b, created }: { business: PublicBusiness; created: Created }) {
   const c = created.booking;
-  const manageUrl = created.manageToken ? `${window.location.origin}/m/${created.manageToken}` : null;
+  const manageUrl = created.manageToken ? `${siteOrigin()}/m/${created.manageToken}` : null;
   const links = calendarLinks(b, c, manageUrl);
   const [copied, setCopied] = useState(false);
   return (

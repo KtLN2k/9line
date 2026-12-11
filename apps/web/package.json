@@ -17,6 +17,12 @@
   },
   "dependencies": {
     "@9line/shared": "workspace:*",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/browser": "9.0.2",
+    "@capacitor/core": "9.1.1",
+    "@capacitor/share": "9.0.2",
+    "@capacitor/splash-screen": "9.0.2",
+    "@capacitor/status-bar": "9.0.2",
     "@fontsource/alef": "5.3.1",
     "@fontsource/assistant": "5.3.1",
     "@fontsource/frank-ruhl-libre": "5.3.1",

@@ -5,6 +5,8 @@
  */
 export type PageEvent = 'page_view' | 'booking_started';
 
+import { apiBase } from './native';
+
 const sent = new Set<string>();
 
 export function countPageEvent(slug: string, event: PageEvent, once = true): void {
@@ -12,11 +14,11 @@ export function countPageEvent(slug: string, event: PageEvent, once = true): voi
   const key = `${slug}:${event}`;
   if (once && sent.has(key)) return;
   sent.add(key);
-  void fetch(`/api/v1/public/businesses/${encodeURIComponent(slug)}/events`, {
+  void fetch(`${apiBase()}/api/v1/public/businesses/${encodeURIComponent(slug)}/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ event }),
-    credentials: 'same-origin',
+    credentials: apiBase() ? 'omit' : 'same-origin',
     keepalive: true,
   }).catch(() => {});
 }

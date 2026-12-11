@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { isNativeApp } from './native';
 
 /** Chromium's install prompt event (not in the DOM typings). */
 interface BeforeInstallPromptEvent extends Event {
@@ -18,7 +19,8 @@ const notify = () => {
  * so an early `beforeinstallprompt` is not missed.
  */
 export function setupPwa() {
-  if (typeof window === 'undefined') return;
+  // The iOS/Android app is already installed and bundles its files: no service worker, no prompt.
+  if (typeof window === 'undefined' || isNativeApp()) return;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferred = e as BeforeInstallPromptEvent;
@@ -38,6 +40,7 @@ export function setupPwa() {
 
 export function isStandalone() {
   return (
+    isNativeApp() ||
     window.matchMedia?.('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   );
