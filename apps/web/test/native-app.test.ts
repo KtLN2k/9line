@@ -155,6 +155,22 @@ describe('sign-in from the app with Google', () => {
     return g;
   }
 
+  it('tells the app, and only the app, which Google web client to ask for a code', async () => {
+    const app = (await (await new AppClient(IOS, GOOGLE).get('/api/v1/auth/providers')).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(app).toMatchObject({ google: true, googleWebClientId: 'web-client' });
+    const web = (await (await call('/api/v1/auth/providers', {}, GOOGLE)).json()) as Record<string, unknown>;
+    expect(web.google).toBe(true);
+    expect(web).not.toHaveProperty('googleWebClientId');
+    const off = (await (await new AppClient(ANDROID).get('/api/v1/auth/providers')).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(off).not.toHaveProperty('googleWebClientId');
+  });
+
   it('redeems the server auth code and returns a session token', async () => {
     const email = uniqueEmail('g-app');
     const g = fakeGoogle({ sub: 'g-app-1', email, name: 'נועה' });

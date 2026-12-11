@@ -47,6 +47,9 @@ importers:
       '@capacitor/status-bar':
         specifier: 9.0.2
         version: 9.0.2(@capacitor/core@9.1.1)
+      '@capgo/capacitor-social-login':
+        specifier: 9.0.2
+        version: 9.0.2(@capacitor/core@9.1.1)
     devDependencies:
       '@capacitor/assets':
         specifier: 4.0.0
@@ -79,6 +82,9 @@ importers:
         specifier: 9.0.2
         version: 9.0.2(@capacitor/core@9.1.1)
       '@capacitor/status-bar':
+        specifier: 9.0.2
+        version: 9.0.2(@capacitor/core@9.1.1)
+      '@capgo/capacitor-social-login':
         specifier: 9.0.2
         version: 9.0.2(@capacitor/core@9.1.1)
       '@fontsource/alef':
@@ -297,6 +303,11 @@ packages:
     resolution: {integrity: sha512-hfk/eZ6B6BolsfbR6mtZmzf/5gNoCKsMb2Bn0gg8fDNLcCLoxETOFv5LcWH9VnptlkNQNrPcdGlYv+vdTc8eng==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
+
+  '@capgo/capacitor-social-login@9.0.2':
+    resolution: {integrity: sha512-krQmA/ObbN0szxOfXbAIyDCtNw8SQllHJfgRigJybSb5rdHYV6xaeBFAyFrV8SAAyT5fncky2aFEIlLbJ3zgOA==}
+    peerDependencies:
+      '@capacitor/core': ^9.0.0
 
   '@cloudflare/kv-asset-handler@0.5.1':
     resolution: {integrity: sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww==}
@@ -2371,6 +2382,11 @@ snapshots:
   '@capacitor/status-bar@9.0.2(@capacitor/core@9.1.1)':
     dependencies:
       '@capacitor/core': 9.1.1
+
+  '@capgo/capacitor-social-login@9.0.2(@capacitor/core@9.1.1)':
+    dependencies:
+      '@capacitor/core': 9.1.1
+      tslib: 2.9.1
 
   '@cloudflare/kv-asset-handler@0.5.1': {}
 

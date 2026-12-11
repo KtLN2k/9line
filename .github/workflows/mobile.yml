@@ -32,6 +32,9 @@ concurrency:
 env:
   # Stage 2 artifacts target the deployed Preview Worker. Release builds set the production origin.
   VITE_SITE_ORIGIN: ${{ inputs.site_origin || 'https://9line-preview.versus-magazine.workers.dev' }}
+  # Google sign-in on iOS: the app's iOS OAuth client id (a public id, kept as a repository variable,
+  # not a secret). Empty until it is set; the iOS app then shows Apple only. Android needs no id here.
+  VITE_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
 
 jobs:
   android:
@@ -77,7 +80,12 @@ jobs:
       - run: pnpm --filter @9line/mobile exec cap sync ios
       - name: Build for the iOS simulator (no signing)
         working-directory: apps/mobile/ios/App
-        run: >
-          xcodebuild -project App.xcodeproj -scheme App -configuration Debug
-          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
-          -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+        run: |
+          # Google returns to the app on the reversed iOS client id (com.googleusercontent.apps.<id>).
+          scheme_arg=()
+          if [ -n "$VITE_GOOGLE_IOS_CLIENT_ID" ]; then
+            scheme_arg=("GOOGLE_IOS_URL_SCHEME=com.googleusercontent.apps.${VITE_GOOGLE_IOS_CLIENT_ID%.apps.googleusercontent.com}")
+          fi
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO "${scheme_arg[@]}" build
