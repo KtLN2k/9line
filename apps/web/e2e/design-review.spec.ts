@@ -22,6 +22,8 @@ async function snap(page: Page, name: string, isMobile: boolean, fullPage = true
 
 test('business pages for design review', async ({ page, isMobile }) => {
   test.slow();
+  // Sections fade in on scroll; a full-page picture needs them all shown.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   // A studio with a round logo, a cover photo, a gallery and services with pictures.
   const { businessId, slug } = await createStudio(page);
   const req = page.context().request;
@@ -49,6 +51,19 @@ test('business pages for design review', async ({ page, isMobile }) => {
   await settle(page);
   await snap(page, '1-studio-top', isMobile, false);
   await snap(page, '2-studio-full', isMobile);
+  if (isMobile) {
+    // The bars stay fixed on a phone, so show the lower parts as the screen shows them.
+    await page
+      .getByRole('heading', { name: /שירותים/ })
+      .first()
+      .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.mouse.wheel(0, -80);
+    await page.waitForTimeout(300);
+    await snap(page, '2b-services', isMobile, false);
+    await page.locator('.business-story').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(300);
+    await snap(page, '2c-about', isMobile, false);
+  }
   await page.getByRole('region', { name: 'פרטי העסק' }).scrollIntoViewIfNeeded();
   await page
     .getByRole('region', { name: 'פרטי העסק' })
