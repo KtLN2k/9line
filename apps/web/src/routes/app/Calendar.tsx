@@ -215,7 +215,7 @@ export function CalendarPage() {
               {he.app.blockTime}
             </Button>
             <Button
-              variant="dark"
+              variant="primary"
               onClick={() => setCreating({ date: view === 'day' ? toIsoDate(anchor) : undefined })}
             >
               <Plus className="size-5" aria-hidden />
@@ -230,7 +230,7 @@ export function CalendarPage() {
             type="button"
             aria-label={he.app.prev}
             onClick={() => step(-1)}
-            className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5"
+            className="press flex size-11 items-center justify-center rounded-full bg-white shadow-card hover:bg-accent-soft"
           >
             <ChevronBack className="size-5" aria-hidden />
           </button>
@@ -238,7 +238,7 @@ export function CalendarPage() {
             type="button"
             aria-label={he.app.next}
             onClick={() => step(1)}
-            className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5"
+            className="press flex size-11 items-center justify-center rounded-full bg-white shadow-card hover:bg-accent-soft"
           >
             <ChevronForward className="size-5" aria-hidden />
           </button>
@@ -252,7 +252,7 @@ export function CalendarPage() {
         >
           {title}
         </h2>
-        <fieldset className="flex rounded-[var(--radius-control)] border border-line bg-white p-0.5">
+        <fieldset className="flex rounded-full bg-white p-1 shadow-card">
           <legend className="sr-only">תצוגה</legend>
           {(['day', 'week', 'month'] as View[]).map((v) => (
             <button
@@ -260,7 +260,7 @@ export function CalendarPage() {
               type="button"
               aria-pressed={view === v}
               onClick={() => go({ view: v })}
-              className={`min-h-9 rounded-md px-3 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${view === v ? 'bg-ink text-white' : 'text-ink/70 hover:bg-paper'}`}
+              className={`min-h-9 rounded-full px-4 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${view === v ? 'bg-accent text-white shadow-cta' : 'text-ink/70 hover:bg-accent-soft'}`}
             >
               {he.app[v]}
             </button>
@@ -455,7 +455,7 @@ function DayStrip({
   onPick: (iso: string) => void;
 }) {
   return (
-    <fieldset className="mb-3 grid grid-cols-7 gap-1">
+    <fieldset className="day-band mb-4 grid grid-cols-7 gap-1 rounded-[var(--radius-card)] p-1.5">
       <legend className="sr-only">{he.app.calendarDays}</legend>
       {days.map((d) => {
         const k = toIsoDate(d);
@@ -467,15 +467,19 @@ function DayStrip({
             type="button"
             aria-pressed={on}
             onClick={() => onPick(k)}
-            className={`press flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] transition-colors duration-[var(--duration-fast)] ${
-              on ? 'bg-ink text-white' : k === today ? 'bg-accent-soft' : 'bg-white'
-            } ${closed(d) && !on ? 'text-muted' : ''}`}
+            className={`press flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-full text-[12px] transition-[background-color,color,box-shadow] duration-[var(--duration-normal)] ${
+              on
+                ? 'bg-white text-accent-ink shadow-[0_10px_20px_-10px_rgb(21_25_54/0.55)]'
+                : k === today
+                  ? 'text-white ring-2 ring-white/45 ring-inset'
+                  : 'text-white'
+            } ${closed(d) && !on ? 'text-white/75' : ''}`}
           >
             <span className="font-medium">{he.weekdaysShort[weekdayOf(d)]}</span>
             <span className="text-[17px] leading-none font-extrabold tabular-nums">{d.day}</span>
             <span
               aria-hidden
-              className={`size-1.5 rounded-full ${n ? (on ? 'bg-accent' : 'bg-ink') : 'bg-transparent'}`}
+              className={`size-1.5 rounded-full ${n ? (on ? 'bg-accent' : 'bg-white') : 'bg-transparent'}`}
             />
             <span className="sr-only">
               {`.${d.month}`}
@@ -572,54 +576,63 @@ function DayAgenda({
     <li
       key="now"
       aria-hidden
-      className="flex items-center gap-2 py-0.5 text-[12px] font-bold text-accent-ink"
+      className="tl-now flex items-center gap-2 py-0.5 text-[12px] font-bold text-pink"
     >
-      <span className="size-2.5 rounded-full bg-accent" />
-      <Ltr>{fmtTime(now ?? 0, tz)}</Ltr>
-      <span className="h-0.5 flex-1 bg-accent" />
+      <Ltr className="w-[3.25rem] shrink-0">{fmtTime(now ?? 0, tz)}</Ltr>
+      <span className="size-2.5 shrink-0 rounded-full bg-pink ring-4 ring-pink-soft" />
+      <span className="h-0.5 flex-1 rounded-full bg-pink" />
     </li>
   );
   return (
-    <ul className="flex animate-[fade-in_var(--duration-base)_ease-out] flex-col gap-2">
+    <ul className="timeline animate-[fade-in_var(--duration-base)_ease-out]" data-agenda>
       {items.flatMap((it, i) => {
         const row =
           it.kind === 'b' ? (
-            <li key={it.b.id}>
+            <li key={it.b.id} className="tl-item">
+              <span className="tl-time" aria-hidden>
+                <Ltr className="block">{fmtTime(it.b.startsAt, tz)}</Ltr>
+                <Ltr className="block text-[12px] font-medium text-muted">{fmtTime(it.b.endsAt, tz)}</Ltr>
+              </span>
+              <span aria-hidden className="tl-dot" data-active={it.b.id === nextId || undefined} />
               <button
                 type="button"
                 onClick={() => onOpen(it.b.id)}
-                className={`tap flex min-h-16 w-full items-center gap-3 rounded-xl border bg-white p-3 text-start hover:border-ink/40 ${
-                  it.b.id === nextId ? 'border-accent bg-accent-soft' : 'border-line'
+                className={`tap flex min-h-16 min-w-0 items-center gap-3 rounded-[1.25rem] p-3.5 text-start ${
+                  it.b.id === nextId ? 'hero-card text-white' : 'bg-white shadow-card hover:bg-accent-soft/60'
                 } ${it.b.status === 'canceled' || it.b.status === 'no_show' ? 'opacity-70' : ''}`}
               >
                 <span
                   aria-hidden
-                  className={`w-1 self-stretch rounded-full ${
-                    it.b.status === 'completed'
-                      ? 'bg-success'
-                      : it.b.status === 'confirmed'
-                        ? 'bg-accent'
+                  className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-[15px] font-extrabold ${
+                    it.b.id === nextId
+                      ? 'bg-white/20 text-white'
+                      : it.b.status === 'completed'
+                        ? 'bg-[#e7f6ee] text-success'
                         : it.b.status === 'no_show'
-                          ? 'bg-warning'
-                          : 'bg-line'
+                          ? 'bg-[#fff1dc] text-warning'
+                          : it.b.status === 'canceled'
+                            ? 'bg-paper text-muted'
+                            : 'bg-pink-soft text-pink'
                   }`}
-                />
-                <span className="w-12 shrink-0">
-                  <Ltr className="block text-[16px] font-extrabold tabular-nums">
-                    {fmtTime(it.b.startsAt, tz)}
-                  </Ltr>
-                  <Ltr className="block text-[12px] text-muted">{fmtTime(it.b.endsAt, tz)}</Ltr>
+                >
+                  {[...it.b.customerName.trim()][0] ?? '•'}
                 </span>
                 <span className="min-w-0 flex-1">
+                  {/* The time column beside the card is visual; the card itself says when. */}
+                  <Ltr className="sr-only">{`${fmtTime(it.b.startsAt, tz)}–${fmtTime(it.b.endsAt, tz)} `}</Ltr>
                   <span
                     className={`block truncate font-bold ${it.b.status === 'canceled' ? 'text-muted line-through' : ''}`}
                   >
                     {it.b.customerName}
                   </span>
-                  <span className="block truncate text-[14px] text-muted">{it.b.serviceName}</span>
+                  <span
+                    className={`block truncate text-[14px] ${it.b.id === nextId ? 'text-white/90' : 'text-muted'}`}
+                  >
+                    {it.b.serviceName}
+                  </span>
                 </span>
                 {it.b.id === nextId ? (
-                  <span className="rounded-full bg-ink px-2 py-0.5 text-[12px] font-bold text-white">
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-accent-ink">
                     {/* Same words as "today": in the chair now, or next. */}
                     {now != null && it.b.startsAt <= now ? he.app.overview.now : he.app.overview.nextUp}
                   </span>
@@ -629,11 +642,15 @@ function DayAgenda({
               </button>
             </li>
           ) : (
-            <li key={it.x.id}>
+            <li key={it.x.id} className="tl-item">
+              <span aria-hidden className="tl-time text-muted">
+                <Ltr>{fmtTime(it.x.startsAt, tz)}</Ltr>
+              </span>
+              <span aria-hidden className="tl-dot" data-muted />
               <button
                 type="button"
                 onClick={() => onOpenBlock(it.x)}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-dashed border-line bg-paper p-3 text-start text-muted"
+                className="flex min-h-12 min-w-0 items-center gap-3 rounded-[1.25rem] border border-dashed border-field/50 bg-paper p-3 text-start text-muted"
               >
                 <Ban className="size-4" aria-hidden />
                 <Ltr className="font-bold">{`${fmtTime(it.x.startsAt, tz)}–${fmtTime(it.x.endsAt, tz)}`}</Ltr>
@@ -671,7 +688,7 @@ function MonthGrid({
   return (
     <section
       aria-label="תצוגת חודש"
-      className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-white"
+      className="overflow-hidden rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card"
     >
       <div className="grid grid-cols-7 border-b border-line">
         {he.weekdaysShort.map((w) => (
@@ -694,20 +711,20 @@ function MonthGrid({
               className={`flex min-h-20 flex-col items-stretch gap-1 border-s border-b border-line p-1.5 text-start transition-colors duration-[var(--duration-fast)] hover:bg-paper sm:min-h-28 ${other ? 'bg-paper/60 text-muted' : ''}`}
             >
               <span
-                className={`self-start rounded-full px-1.5 text-[13px] font-bold ${k === today ? 'bg-accent text-on-accent' : ''}`}
+                className={`self-start rounded-full px-2 text-[13px] font-bold ${k === today ? 'bg-accent text-on-accent' : ''}`}
               >
                 {d.day}
               </span>
               <span className="hidden flex-col gap-0.5 sm:flex">
                 {list.slice(0, 3).map((b) => (
-                  <span key={b.id} className="truncate rounded bg-paper px-1 text-[11px]">
+                  <span key={b.id} className="truncate rounded-md bg-accent-soft px-1 text-[11px]">
                     <Ltr className="font-bold">{fmtTime(b.startsAt, tz)}</Ltr> {b.customerName}
                   </span>
                 ))}
                 {list.length > 3 && <span className="text-[11px] text-muted">+{list.length - 3}</span>}
               </span>
               {list.length > 0 && (
-                <span className="mt-auto self-start rounded-full bg-ink px-1.5 text-[11px] font-bold text-white sm:hidden">
+                <span className="mt-auto self-start rounded-full bg-accent px-1.5 text-[11px] font-bold text-white sm:hidden">
                   {list.length}
                 </span>
               )}

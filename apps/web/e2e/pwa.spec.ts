@@ -18,7 +18,7 @@ test.describe('PWA', () => {
     await page.goto('/');
     const href = await page.locator('link[rel="manifest"]').getAttribute('href');
     expect(href).toBe('/manifest.webmanifest');
-    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0b202b');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#ffffff');
     await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
       'href',
       '/icons/apple-touch-icon.png',
@@ -136,7 +136,7 @@ test.describe('PWA', () => {
     });
     expect(r.ok()).toBeTruthy();
     await p.goto('/app');
-    await p.getByRole('button', { name: /^עוד/ }).click();
+    await p.locator('.mobile-topbar').getByRole('button', { name: 'עוד' }).click();
     const sheet = p.getByRole('dialog', { name: 'עוד' });
     await expect(sheet.getByRole('heading', { name: '9line במסך הבית' })).toBeVisible();
     await expect(sheet.getByRole('listitem').filter({ hasText: 'הוספה למסך הבית' })).toBeVisible();

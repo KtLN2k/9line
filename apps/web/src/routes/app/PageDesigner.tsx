@@ -372,7 +372,7 @@ export function PageDesigner({
       </div>
 
       {/* Draft / publish bar */}
-      <div className="sticky-above-nav sticky z-10 flex flex-col gap-3 rounded-2xl border border-line bg-white/95 px-4 py-3 shadow-[0_12px_32px_-18px_rgb(8_30_40/0.45)] backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+      <div className="sticky-above-nav sticky z-10 flex flex-col gap-3 rounded-2xl border border-line bg-white/95 px-4 py-3 shadow-[0_12px_32px_-18px_rgb(21_25_54/0.45)] backdrop-blur sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2 text-[14px] font-medium" aria-live="polite">
           <span
             aria-hidden
@@ -396,7 +396,7 @@ export function PageDesigner({
             שמירת טיוטה
           </Button>
           <Button
-            variant="dark"
+            variant="primary"
             size="sm"
             onClick={() => void publish()}
             disabled={!differsFromLive}

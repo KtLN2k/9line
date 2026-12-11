@@ -207,7 +207,7 @@ export function BookingDetailDialog({
       <>
         {b.startsAt <= Date.now() + 60 * 60_000 && (
           <>
-            <Button variant="dark" loading={busy} onClick={() => void setStatus('completed')}>
+            <Button variant="primary" loading={busy} onClick={() => void setStatus('completed')}>
               {td.markCompleted}
             </Button>
             <Button variant="secondary" disabled={busy} onClick={() => void setStatus('no_show')}>
@@ -241,7 +241,7 @@ export function BookingDetailDialog({
       </>
     ) : b && mode === 'reschedule' ? (
       <>
-        <Button variant="dark" loading={busy} disabled={!slot} onClick={() => void reschedule()}>
+        <Button variant="primary" loading={busy} disabled={!slot} onClick={() => void reschedule()}>
           {he.manage.rescheduleConfirm}
         </Button>
         <Button variant="ghost" onClick={() => setMode('view')}>
@@ -492,7 +492,7 @@ export function NewBookingDialog({
       variant={narrow ? 'sheet' : 'drawer'}
       footer={
         <>
-          <Button type="submit" form="new-booking" variant="dark" loading={busy}>
+          <Button type="submit" form="new-booking" variant="primary" loading={busy}>
             {tm.create}
           </Button>
           <Button variant="ghost" onClick={onClose}>
@@ -682,7 +682,7 @@ export function BlockDialog({
       size="sm"
       footer={
         <>
-          <Button type="submit" form="block-form" variant="dark" loading={busy}>
+          <Button type="submit" form="block-form" variant="primary" loading={busy}>
             {tb.create}
           </Button>
           <Button variant="ghost" onClick={onClose}>

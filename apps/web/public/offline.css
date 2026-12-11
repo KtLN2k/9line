@@ -10,8 +10,8 @@ body {
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  background: #f2f6f6;
-  color: #0b202b;
+  background: #f3f5fd;
+  color: #151936;
   padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
     max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
 }
@@ -47,12 +47,12 @@ p {
   margin-top: 0.75rem;
   padding: 0 1.5rem;
   border-radius: 0.75rem;
-  background: #23777c;
+  background: #4c51e6;
   color: #fff;
   font-weight: 700;
   text-decoration: none;
 }
 .retry:focus-visible {
-  outline: 3px solid #0b202b;
+  outline: 3px solid #151936;
   outline-offset: 3px;
 }

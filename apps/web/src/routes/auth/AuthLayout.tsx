@@ -67,7 +67,7 @@ export function AuthFrame({
   return (
     <div className="auth-page min-h-dvh bg-paper lg:flex lg:items-center lg:justify-center lg:p-6 xl:p-10">
       <SkipLink />
-      <div className="auth-frame flex min-h-dvh flex-col bg-white lg:grid lg:h-[min(56rem,calc(100dvh-3rem))] lg:min-h-[38rem] lg:w-full lg:max-w-[76rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:rounded-[2rem] lg:p-3 lg:shadow-[0_30px_80px_-40px_rgb(8_30_40/0.45)]">
+      <div className="auth-frame flex min-h-dvh flex-col bg-white lg:grid lg:h-[min(56rem,calc(100dvh-3rem))] lg:min-h-[38rem] lg:w-full lg:max-w-[76rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:rounded-[2rem] lg:p-3 lg:shadow-[0_30px_80px_-40px_rgb(21_25_54/0.45)]">
         <div className="auth-column flex min-w-0 flex-col lg:overflow-y-auto lg:px-10 xl:px-16">
           <header className="grid h-14 shrink-0 grid-cols-[2.75rem_1fr_2.75rem] items-center lg:h-20 lg:grid-cols-[1fr_auto]">
             <Link

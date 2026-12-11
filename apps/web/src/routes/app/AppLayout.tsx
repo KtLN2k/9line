@@ -23,9 +23,11 @@ import { Dialog, ErrorState, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useInstall } from '../../lib/pwa';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
+import { DATA_CHANGED } from '../../lib/useLoad';
 import { FullPageSpinner } from '../RequireAuth';
 import { BottomNav, type BottomNavItem } from './BottomNav';
-import { BusinessProvider, useBusinessLoader } from './BusinessContext';
+import { BusinessProvider, useBusiness, useBusinessLoader } from './BusinessContext';
+import { NewBookingDialog } from './bookingDialogs';
 import { MobileTopBar } from './MobileTopBar';
 import { MY_BUSINESS_PATHS } from './MyBusiness';
 import { useScreenMotion } from './screens';
@@ -70,18 +72,16 @@ function SideLink({ to, label, Icon, badge = 0 }: AppNavItem & { badge?: number 
       end={to === '/app'}
       title={label}
       className={({ isActive }) =>
-        `press relative flex min-h-11 items-center justify-center gap-3 rounded-[var(--radius-control)] px-3 text-[15px] transition-colors duration-[var(--duration-fast)] lg:justify-start ${
-          isActive ? 'bg-ink font-bold text-white' : 'font-medium text-ink/75 hover:bg-paper hover:text-ink'
+        `press relative flex min-h-12 items-center justify-center gap-3 rounded-2xl px-3.5 text-[15px] transition-[background-color,color,box-shadow] duration-[var(--duration-fast)] lg:justify-start ${
+          isActive
+            ? 'bg-accent font-bold text-white shadow-cta'
+            : 'font-medium text-ink/75 hover:bg-accent-soft hover:text-ink'
         }`
       }
     >
       {({ isActive }) => (
         <>
-          <Icon
-            className={`size-5 shrink-0 ${isActive ? 'text-accent-bright' : ''}`}
-            strokeWidth={1.9}
-            aria-hidden
-          />
+          <Icon className={`size-5 shrink-0 ${isActive ? 'text-white' : ''}`} strokeWidth={1.9} aria-hidden />
           <span className="sr-only lg:not-sr-only">{label}</span>
           {badge > 0 && (
             <span className="absolute top-1.5 end-1.5 flex min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-black text-on-accent lg:static lg:ms-auto">
@@ -145,10 +145,11 @@ export function AppLayout() {
 
 function Shell({ unread }: { unread: number }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const { bundle } = useBusiness();
   const install = useInstall();
   const { pathname } = useLocation();
   const motion = useScreenMotion();
-  const moreActive = MORE_MOBILE.some((i) => i.to === pathname) && !MY_BUSINESS_PATHS.includes(pathname);
   const session = useSession();
   const navigate = useNavigate();
   const current = useCurrentBusiness();
@@ -163,7 +164,7 @@ function Shell({ unread }: { unread: number }) {
       <SkipLink />
 
       {/* Sidebar on the start (right) side: icon rail 768–1023, full ≥1024 */}
-      <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col border-e border-line bg-white md:flex md:w-20 lg:w-64">
+      <aside className="sticky top-3 m-3 me-0 hidden h-[calc(100dvh-1.5rem)] shrink-0 flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-card md:flex md:w-20 lg:w-64">
         <Link
           to="/"
           aria-label={he.a11y.homeLink}
@@ -177,13 +178,13 @@ function Shell({ unread }: { unread: number }) {
             <SideLink key={item.to} {...item} badge={item.to === '/app/notifications' ? unread : 0} />
           ))}
         </nav>
-        <div className="flex flex-col gap-1 border-t border-line p-3">
+        <div className="flex flex-col gap-1 border-t border-line/70 p-3">
           <a
             href={pageHref}
             target="_blank"
             rel="noopener"
             title={he.app.overview.viewPage}
-            className="flex min-h-11 items-center justify-center gap-3 rounded-[var(--radius-control)] px-3 text-[14px] font-medium text-ink/75 hover:bg-paper hover:text-ink lg:justify-start"
+            className="flex min-h-11 items-center justify-center gap-3 rounded-2xl px-3.5 text-[14px] font-medium text-ink/75 hover:bg-accent-soft hover:text-ink lg:justify-start"
           >
             <ExternalLink className="size-5 shrink-0" aria-hidden />
             <span className="sr-only lg:not-sr-only">{he.app.overview.viewPage}</span>
@@ -192,7 +193,7 @@ function Shell({ unread }: { unread: number }) {
             type="button"
             onClick={() => void logout()}
             title="התנתקות"
-            className="flex min-h-11 items-center justify-center gap-3 rounded-[var(--radius-control)] px-3 text-[14px] font-medium text-ink/75 hover:bg-paper hover:text-ink lg:justify-start"
+            className="flex min-h-11 items-center justify-center gap-3 rounded-2xl px-3.5 text-[14px] font-medium text-ink/75 hover:bg-accent-soft hover:text-ink lg:justify-start"
           >
             <LogOut className="icon-dir size-5 shrink-0" aria-hidden />
             <span className="sr-only lg:not-sr-only">התנתקות</span>
@@ -201,7 +202,12 @@ function Shell({ unread }: { unread: number }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
-        <MobileTopBar unread={unread} businessName={biz.name} />
+        <MobileTopBar
+          unread={unread}
+          businessName={biz.name}
+          onMore={() => setMoreOpen(true)}
+          moreOpen={moreOpen}
+        />
         <main
           id="main"
           className="mx-auto w-full max-w-[1400px] flex-1 px-4 app-main pt-5 sm:px-6 lg:px-10 lg:pt-8"
@@ -213,14 +219,17 @@ function Shell({ unread }: { unread: number }) {
         </main>
       </div>
 
-      <BottomNav
-        items={PRIMARY_MOBILE}
-        pathname={pathname}
-        moreActive={moreActive}
-        moreOpen={moreOpen}
-        unread={unread}
-        onMore={() => setMoreOpen(true)}
-      />
+      <BottomNav items={PRIMARY_MOBILE} pathname={pathname} onAdd={() => setAdding(true)} />
+      {adding && (
+        <NewBookingDialog
+          bundle={bundle}
+          open
+          onClose={() => setAdding(false)}
+          onCreated={(id) =>
+            window.dispatchEvent(new CustomEvent(DATA_CHANGED, { detail: { bookingId: id } }))
+          }
+        />
+      )}
 
       <Dialog open={moreOpen} onClose={() => setMoreOpen(false)} title={n.more} variant="sheet">
         <ul>
@@ -229,12 +238,16 @@ function Shell({ unread }: { unread: number }) {
               <NavLink
                 to={to}
                 onClick={() => setMoreOpen(false)}
-                className="tap -mx-2 flex min-h-13 items-center gap-3 rounded-lg border-b border-line px-2 text-[17px] font-medium"
+                className="tap -mx-2 flex min-h-14 items-center gap-3 rounded-2xl px-2 text-[17px] font-semibold"
               >
-                <Icon className="size-5" aria-hidden />
+                <span className="flex size-10 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
+                  <Icon className="size-5" aria-hidden />
+                </span>
                 {label}
                 {to === '/app/notifications' && unread > 0 && (
-                  <span className="ms-auto rounded-full bg-accent px-2 text-[13px] font-black">{unread}</span>
+                  <span className="ms-auto rounded-full bg-accent px-2.5 py-0.5 text-[13px] font-black text-white">
+                    {unread}
+                  </span>
                 )}
               </NavLink>
             </li>
@@ -244,9 +257,11 @@ function Shell({ unread }: { unread: number }) {
               href={pageHref}
               target="_blank"
               rel="noopener"
-              className="tap -mx-2 flex min-h-13 items-center gap-3 rounded-lg border-b border-line px-2 text-[17px] font-medium"
+              className="tap -mx-2 flex min-h-14 items-center gap-3 rounded-2xl px-2 text-[17px] font-semibold"
             >
-              <ExternalLink className="size-5" aria-hidden />
+              <span className="flex size-10 items-center justify-center rounded-xl bg-pink-soft text-pink">
+                <ExternalLink className="size-5" aria-hidden />
+              </span>
               {he.app.overview.viewPage}
             </a>
           </li>
@@ -254,9 +269,11 @@ function Shell({ unread }: { unread: number }) {
             <button
               type="button"
               onClick={() => void logout()}
-              className="tap -mx-2 flex min-h-13 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 text-[17px] font-medium"
+              className="tap -mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 text-[17px] font-semibold text-danger"
             >
-              <LogOut className="icon-dir size-5" aria-hidden />
+              <span className="flex size-10 items-center justify-center rounded-xl bg-danger/8">
+                <LogOut className="icon-dir size-5" aria-hidden />
+              </span>
               התנתקות
             </button>
           </li>

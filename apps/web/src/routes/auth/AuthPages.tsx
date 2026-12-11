@@ -123,7 +123,7 @@ function OAuthButtons({ next }: { next: string }) {
       label: a.withApple,
       name: 'Apple',
       icon: <AppleMark />,
-      on: 'bg-ink text-white hover:bg-graphite',
+      on: 'bg-accent text-white hover:bg-accent-hover',
     },
   ];
   const off = providers ? list.filter((p) => !providers[p.key]) : [];
@@ -248,7 +248,7 @@ export function AuthTabsPage() {
       >
         <span
           aria-hidden
-          className="auth-tab-indicator absolute inset-y-1 start-1 w-[calc(50%-0.25rem)] rounded-full bg-ink shadow-[0_6px_16px_-8px_rgb(8_30_40/0.6)]"
+          className="auth-tab-indicator absolute inset-y-1 start-1 w-[calc(50%-0.25rem)] rounded-full bg-accent shadow-cta"
           data-mode={mode}
         />
         {MODES.map((m) => (

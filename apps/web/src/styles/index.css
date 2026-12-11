@@ -4,45 +4,52 @@
 @import "@fontsource/ibm-plex-sans-hebrew/600.css";
 @import "@fontsource/ibm-plex-sans-hebrew/700.css";
 
-/*
- * 9line design tokens — Phase 2B palette (owner spec). Orange is an accent and action colour, never a background.
- * Contrast (WCAG): ink on accent 6.8:1, ink on accent-hover 5.5:1, muted #666 on paper #F4F4F4 5.2:1, on white 5.7:1.
- * White text on the brand orange fails (2.8:1), so filled action buttons use a deeper orange
- * (--color-cta #CC4A0A, white text 4.6:1; hover #B44106, 5.6:1). The brand orange stays for
- * accents: the slash, icons, selection and small marks.
- */
+/* 9line design tokens. */
 @theme {
-  /* Navy and teal (PR #5 brand). Contrast: white on teal 5.3:1, white on navy 16.7:1, teal-bright on navy 6.7:1. */
-  --color-accent: #23777c;
-  --color-accent-hover: #155c61;
-  --color-accent-soft: #e3f1f1;
-  /* Accent used as text or icon on navy (the darker teal is only 3.2:1 there). */
-  --color-accent-bright: #59b1b4;
+  /*
+   * Indigo and lavender (2026 redesign, from the owner's reference apps).
+   * Contrast (WCAG): white on accent 5.8:1, accent on white 5.8:1, accent on paper 5.3:1,
+   * accent on accent-soft 5.0:1, muted on white 5.9:1 / on paper 5.4:1 / on accent-soft 5.1:1,
+   * accent-bright on ink 7.9:1, ink on paper 15.8:1, field (control borders) on white 3.3:1.
+   */
+  --color-accent: #4c51e6;
+  --color-accent-hover: #3b3fcc;
+  --color-accent-soft: #eceefd;
+  /* Accent used as text or icon on ink. */
+  --color-accent-bright: #a5a9ff;
   /* Text and icons on an accent fill. Business pages override these with their own accent. */
   --color-on-accent: #ffffff;
-  --color-accent-ink: #19666a;
+  --color-accent-ink: #3d42d6;
   /* Filled action buttons (white text, WCAG AA). Business pages map these to their own accent. */
-  --color-cta: #23777c;
-  --color-cta-hover: #155c61;
+  --color-cta: #4c51e6;
+  --color-cta-hover: #3b3fcc;
   --color-on-cta: #ffffff;
-  --color-ink: #0b202b;
-  --color-surface-dark: #081e28;
-  --color-graphite: #193944;
-  --color-gray: #5a6e74;
-  --color-muted: #5a6e74;
-  --color-line: #d4dfe0;
-  --color-field: #869a9f;
-  --color-paper: #f2f6f6;
+  --color-ink: #151936;
+  --color-surface-dark: #11142b;
+  --color-graphite: #262b52;
+  --color-gray: #5d6385;
+  --color-muted: #5d6385;
+  --color-line: #e2e5f2;
+  --color-field: #868cab;
+  --color-paper: #f3f5fd;
   --color-white: #ffffff;
+  /* A second, warm accent for icon chips and small marks (pink 4.6:1 on white). */
+  --color-pink: #d6336c;
+  --color-pink-soft: #fde8f0;
   --color-success: #1f7a3d;
   --color-danger: #b42318;
   --color-warning: #8a5a00;
 
   --font-sans: "IBM Plex Sans Hebrew", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
 
-  --radius-control: 10px;
-  --radius-card: 12px;
-  --radius-media: 20px;
+  --radius-control: 14px;
+  --radius-card: 24px;
+  --radius-media: 28px;
+
+  /* Soft, tinted shadows (the references float white cards on a pale lavender page). */
+  --shadow-card: 0 1px 2px rgb(21 25 54 / 0.04), 0 14px 34px -22px rgb(21 25 54 / 0.22);
+  --shadow-float: 0 2px 6px -2px rgb(21 25 54 / 0.08), 0 24px 48px -24px rgb(21 25 54 / 0.32);
+  --shadow-cta: 0 12px 24px -12px rgb(76 81 230 / 0.7);
 
   /* Motion system: every animation picks one of these. Transform and opacity only where possible. */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -82,7 +89,7 @@
     scroll-margin-block-start: 5rem;
   }
   dialog::backdrop {
-    background: rgb(17 17 17 / 0.55);
+    background: rgb(21 25 54 / 0.45);
   }
   ::selection {
     background: var(--color-accent);
@@ -95,7 +102,7 @@
     transform: scaleX(-1);
   }
   .skeleton {
-    background: linear-gradient(90deg, #ebebeb 0%, #f6f6f6 50%, #ebebeb 100%);
+    background: linear-gradient(90deg, #e9ecf7 0%, #f4f6fd 50%, #e9ecf7 100%);
     background-size: 200% 100%;
     animation: skeleton 1.2s ease-in-out infinite;
     border-radius: 8px;
@@ -254,36 +261,36 @@
 
 /* Public website and business pages. Inline owner theme variables override these defaults. */
 .public-brand {
-  --color-ink: #0b202b;
-  --color-accent: #23777c;
-  --color-accent-hover: #155c61;
-  --color-accent-ink: #19666a;
-  --color-accent-soft: #e3f1f1;
-  --color-cta: #23777c;
-  --color-cta-hover: #155c61;
+  --color-ink: #151936;
+  --color-accent: #4c51e6;
+  --color-accent-hover: #3b3fcc;
+  --color-accent-ink: #3d42d6;
+  --color-accent-soft: #eceefd;
+  --color-cta: #4c51e6;
+  --color-cta-hover: #3b3fcc;
   --color-on-cta: white;
   --color-on-accent: white;
-  --color-line: #d4dfe0;
-  --color-paper: #f2f6f6;
+  --color-line: #e2e5f2;
+  --color-paper: #f3f5fd;
   color: var(--color-ink);
 }
 .landing [data-site-header] {
-  background: rgb(7 31 42 / 97%);
+  background: rgb(17 20 43 / 97%);
   color: white;
-  border-color: #28424c;
+  border-color: #2c3160;
 }
 .landing [data-site-header] nav a {
-  color: #e0ebec;
+  color: #e4e6f7;
 }
 .landing [data-site-header] nav a:hover {
   color: white;
-  background: #193944;
+  background: #262b52;
 }
 .landing-hero-grid {
   position: relative;
   isolation: isolate;
   display: grid;
-  background: #081e28;
+  background: #11142b;
   color: white;
 }
 .landing-hero-copy {
@@ -320,7 +327,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, #071c28 3%, rgb(7 28 40 / 86%) 32%, transparent 70%);
+  background: linear-gradient(180deg, #0f1228 3%, rgb(15 18 40 / 86%) 32%, transparent 70%);
 }
 .landing-hero-phone {
   position: relative;
@@ -334,20 +341,20 @@
 }
 .landing-benefits ul {
   background: white;
-  border-radius: 14px;
-  box-shadow: 0 10px 32px rgb(8 38 47 / 12%);
+  border-radius: 24px;
+  box-shadow: 0 10px 32px rgb(21 25 54 / 10%);
   overflow: hidden;
 }
 .landing-benefits li {
   border-color: var(--color-line);
 }
 .landing-how {
-  background: #dbeaec;
+  background: #e6e9fb;
   margin-top: -3rem;
   padding: 4.3rem 0 1.6rem;
 }
 .landing-how li + li {
-  border-top: 1px solid #b6cdce;
+  border-top: 1px solid #c9cdee;
 }
 .step-number {
   display: grid;
@@ -363,12 +370,12 @@
 }
 .laptop-frame {
   position: relative;
-  background: #112a34;
-  border: 6px solid #112a34;
+  background: #1b1f40;
+  border: 6px solid #1b1f40;
   border-radius: 12px;
   margin: 0 auto 12px;
   color: var(--color-ink);
-  box-shadow: 0 15px 28px -15px #486369;
+  box-shadow: 0 15px 28px -15px #5a5f8a;
 }
 .laptop-frame::after {
   content: "";
@@ -377,7 +384,7 @@
   inset-inline: -2.1%;
   height: 8px;
   border-radius: 1px 1px 50% 50%;
-  background: linear-gradient(#b5c3c6, #5c7079);
+  background: linear-gradient(#c0c3d8, #686d93);
 }
 .landing-product {
   background: white;
@@ -396,28 +403,28 @@
   font-size: 1.15rem;
 }
 .faq-list {
-  border-top: 1px solid #aec7c9;
+  border-top: 1px solid #c5c9ea;
 }
 .faq-item {
   padding-inline: 1rem;
-  border-bottom: 1px solid #c6d8da;
+  border-bottom: 1px solid #d5d8f0;
   transition: background-color 200ms;
 }
 .faq-item[data-open="true"] {
-  background: #edf5f5;
+  background: #f0f2fd;
 }
 .landing #faq {
-  background: #f6f9f9;
+  background: #f6f7fe;
 }
 .landing-cta {
-  background: #091f2a;
+  background: #161a40;
 }
 .landing-cta > div:last-child {
   padding-inline-start: max(1.5rem, calc((100vw - 1180px) / 2));
 }
 .landing > footer {
-  background: #071d27;
-  border-top: 1px solid #29434c;
+  background: #0f1229;
+  border-top: 1px solid #2b2f5a;
 }
 .business-hero {
   display: flex;
@@ -427,7 +434,7 @@
   min-height: clamp(16rem, 35cqw, 32rem);
   padding: 3rem 1.25rem 4rem;
   text-align: center;
-  background: linear-gradient(130deg, #23454f, #081f2b);
+  background: linear-gradient(130deg, #4045c9, #1a1d4a);
   background-size: cover;
   background-position: center;
   color: white;
@@ -443,7 +450,7 @@
   margin-top: 1.2rem;
   min-height: 44px;
   padding: 0.7rem 1.65rem;
-  border-radius: 8px;
+  border-radius: 999px;
   color: var(--color-on-cta);
   background: var(--color-cta);
   font-weight: 700;
@@ -463,7 +470,7 @@
   padding: 1.4rem;
   border-radius: 12px;
   background: white;
-  box-shadow: 0 6px 24px rgb(18 48 57 / 9%);
+  box-shadow: 0 6px 24px rgb(21 25 54 / 8%);
   overflow-wrap: anywhere;
 }
 .business-story {
@@ -481,14 +488,14 @@
   padding: 1.5rem 1rem;
 }
 .landing .calendar-preview-nav {
-  background: #102e3a;
+  background: #1b1f40;
   color: white;
 }
 :where(.landing .calendar-preview-nav) span {
-  color: #deeeee;
+  color: #e4e6f7;
 }
 .landing .calendar-preview-nav .bg-accent-soft {
-  background: #1c6267;
+  background: #3b3fcc;
   color: white;
 }
 .landing .calendar-preview-nav img {
@@ -534,7 +541,7 @@
     padding: 2rem max(2rem, calc((100vw - 1180px) / 2)) 4rem 1rem;
   }
   .landing-hero-grid::before {
-    background: linear-gradient(270deg, rgb(4 23 32 / 91%), rgb(4 23 32 / 76%) 22%, transparent 60%);
+    background: linear-gradient(270deg, rgb(15 18 40 / 91%), rgb(15 18 40 / 76%) 22%, transparent 60%);
   }
   .landing-hero-visual {
     --hero-phone-w: clamp(165px, 16vw, 235px);
@@ -793,7 +800,7 @@ dialog.nav-drawer[open] .nav-drawer-panel {
   animation: nav-drawer-in var(--duration-drawer) var(--ease-swift) both;
 }
 dialog.nav-drawer[open]::backdrop {
-  background: rgb(17 17 17 / 0.42);
+  background: rgb(21 25 54 / 0.4);
   animation: nav-backdrop-in var(--duration-drawer) ease both;
 }
 dialog.nav-drawer[open] .nav-drawer-item {
@@ -909,21 +916,6 @@ dialog.nav-drawer[data-closing]::backdrop {
 }
 
 /* ───────────── Owner "today" ───────────── */
-/* Floating "add booking" on phones: above the bottom bar and the iPhone home indicator. */
-.fab {
-  bottom: calc(var(--app-bottom-inset) + 0.75rem);
-  opacity: 0;
-  transform: translateY(0.75rem) scale(0.96);
-  pointer-events: none;
-  transition:
-    opacity 180ms var(--ease-out),
-    transform 220ms var(--ease-out);
-}
-.fab[data-shown] {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
 .live-dot {
   animation: live-dot 1.6s ease-in-out infinite;
 }
@@ -1019,6 +1011,15 @@ dialog.nav-drawer[data-closing]::backdrop {
   opacity: 1;
   transform: none;
 }
+.topbar-logo {
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+.topbar-logo[data-hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
 
 /* ───────────── Phone tab bar ───────────── */
 /*
@@ -1040,7 +1041,8 @@ dialog.nav-drawer[data-closing]::backdrop {
   }
 }
 .app-main {
-  padding-bottom: calc(var(--app-bottom-inset) + 2rem);
+  /* The tab bar plus its raised "+" button, which pokes 1.75rem above it. */
+  padding-bottom: calc(var(--app-bottom-inset) + 3rem);
 }
 @media (min-width: 768px) {
   .app-main {
@@ -1062,25 +1064,25 @@ dialog.nav-drawer[data-closing]::backdrop {
   display: grid;
   grid-template-columns: repeat(var(--n), minmax(0, 1fr));
   height: var(--bottom-nav-h);
-  padding: 0.3125rem;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.92);
-  border: 1px solid rgb(11 32 43 / 0.07);
+  padding: 0.375rem;
+  border-radius: 1.75rem;
+  background: rgb(255 255 255 / 0.94);
+  border: 1px solid rgb(21 25 54 / 0.06);
   box-shadow:
-    0 18px 40px -18px rgb(8 30 40 / 0.45),
-    0 4px 12px -4px rgb(8 30 40 / 0.12);
+    0 20px 44px -20px rgb(21 25 54 / 0.4),
+    0 4px 12px -4px rgb(21 25 54 / 0.1);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   backdrop-filter: blur(20px) saturate(1.6);
 }
 [dir="rtl"] .bottom-nav-bar {
   --dir: -1;
 }
-/* The pill behind the current tab. It moves with transform only, so the slide stays smooth. */
+/* The soft pill behind the current tab. It moves with transform only, so the slide stays smooth. */
 .bottom-nav-indicator {
   position: absolute;
-  inset-block: 0.3125rem;
-  inset-inline-start: 0.3125rem;
-  width: calc((100% - 0.625rem) / var(--n));
+  inset-block: 0.375rem;
+  inset-inline-start: 0.375rem;
+  width: calc((100% - 0.75rem) / var(--n));
   transform: translateX(calc(var(--i) * 100% * var(--dir)));
   transition:
     transform 520ms cubic-bezier(0.34, 1.32, 0.5, 1),
@@ -1091,18 +1093,17 @@ dialog.nav-drawer[data-closing]::backdrop {
 }
 .bottom-nav-blob {
   position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  background: var(--color-ink);
-  box-shadow: 0 6px 16px -8px rgb(8 30 40 / 0.6);
+  inset: 0 0.25rem;
+  border-radius: 1.25rem;
+  background: var(--color-accent-soft);
 }
-/* While it travels, the pill stretches a little and settles, like a drop of ink. */
+/* While it travels, the pill stretches a little and settles. */
 .bottom-nav-blob[data-anim] {
   animation: nav-stretch 520ms var(--ease-out);
 }
 @keyframes nav-stretch {
   30% {
-    transform: scaleX(1.22) scaleY(0.9);
+    transform: scaleX(1.25) scaleY(0.9);
   }
   65% {
     transform: scaleX(0.97) scaleY(1.02);
@@ -1117,7 +1118,7 @@ dialog.nav-drawer[data-closing]::backdrop {
   justify-content: center;
   gap: 0.125rem;
   min-width: 0;
-  border-radius: 999px;
+  border-radius: 1.25rem;
   color: var(--color-muted);
   font-size: 11.5px;
   font-weight: 600;
@@ -1131,20 +1132,18 @@ dialog.nav-drawer[data-closing]::backdrop {
   transform: scale(0.92);
 }
 .bottom-nav-item[data-on] {
-  color: #fff;
+  color: var(--color-accent-ink);
   font-weight: 700;
 }
 .bottom-nav-item:focus-visible {
-  outline: 3px solid var(--color-accent-bright);
-  outline-offset: -3px;
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
 }
 .bottom-nav-icon {
   width: 1.375rem;
   height: 1.375rem;
-  transition: color 220ms linear;
 }
 .bottom-nav-item[data-on] .bottom-nav-icon {
-  color: var(--color-accent-bright);
   animation: nav-pop 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .bottom-nav-label {
@@ -1153,15 +1152,35 @@ dialog.nav-drawer[data-closing]::backdrop {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bottom-nav-dot {
-  position: absolute;
-  top: -5px;
-  inset-inline-end: -6px;
-  width: 0.5625rem;
-  height: 0.5625rem;
+/* The raised "add" button in the middle of the bar. */
+.bottom-nav-add-slot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bottom-nav-add {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-top: -1.75rem;
   border-radius: 999px;
-  background: var(--color-accent);
-  box-shadow: 0 0 0 2px #fff;
+  color: #fff;
+  background: linear-gradient(160deg, #6a6ef0, var(--color-accent) 55%, var(--color-accent-hover));
+  box-shadow:
+    0 0 0 5px #fff,
+    0 14px 26px -10px rgb(76 81 230 / 0.75);
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.bottom-nav-add:active {
+  transform: scale(0.9) rotate(90deg);
+}
+.bottom-nav-add:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 4px;
 }
 @keyframes nav-pop {
   0% {
@@ -1179,7 +1198,7 @@ dialog.nav-drawer[data-closing]::backdrop {
     transform var(--duration-fast) var(--ease-out);
 }
 .tap:active {
-  background-color: rgb(11 32 43 / 0.05);
+  background-color: rgb(21 25 54 / 0.05);
   transform: scale(0.985);
 }
 .tap-dark:active {
@@ -1280,24 +1299,109 @@ summary.list-none::-webkit-details-marker {
   display: none;
 }
 
-/* Toasts sit above the tab bar, and above the floating "add" button when it is showing. */
+/* Toasts sit above the tab bar and its raised "+" button. */
 .toast-stack {
-  bottom: max(1.5rem, env(safe-area-inset-bottom), calc(var(--app-bottom-inset) + 0.75rem));
-}
-:root:has(.fab[data-shown]) .toast-stack {
-  bottom: calc(var(--app-bottom-inset) + 4.75rem);
-}
-@media (min-width: 768px) {
-  :root:has(.fab[data-shown]) .toast-stack {
-    bottom: 1.5rem;
-  }
+  bottom: max(1.5rem, env(safe-area-inset-bottom), calc(var(--app-bottom-inset) + 2.5rem));
 }
 /* A save bar that sticks to the bottom of the screen, just above the tab bar on phones. */
 .sticky-above-nav {
-  bottom: calc(var(--app-bottom-inset) + 0.5rem);
+  bottom: calc(var(--app-bottom-inset) + 2.25rem);
 }
 @media (min-width: 768px) {
   .sticky-above-nav {
     bottom: 0.75rem;
   }
+}
+
+/* ───────────── 2026 redesign: reference-app pieces ───────────── */
+/* Indigo feature card with soft decorative circles (the "project" cards in the references). */
+.hero-card {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 92% -12%, rgb(255 255 255 / 0.16) 0 24%, transparent 24.5%),
+    radial-gradient(circle at 6% 118%, rgb(255 255 255 / 0.1) 0 32%, transparent 32.5%),
+    linear-gradient(155deg, #5d62f0 0%, #4a4fe2 48%, #3a3ec8 100%);
+  box-shadow: 0 22px 40px -24px rgb(59 63 204 / 0.85);
+}
+.hero-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline-end: -2.5rem;
+  top: 38%;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 999px;
+  border: 1.5rem solid rgb(255 255 255 / 0.06);
+}
+
+/* Day timeline: time, a rail with dots, and the booking card. */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.tl-item {
+  --tl-time: 3.25rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--tl-time) 0.875rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.625rem;
+}
+.tl-item::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--tl-time) + 0.625rem + 0.4375rem - 1px);
+  top: 0;
+  bottom: -0.625rem;
+  width: 2px;
+  background: var(--color-line);
+}
+.tl-item:first-child::before {
+  top: 50%;
+}
+.tl-item:last-child::before {
+  bottom: 50%;
+}
+.tl-item:only-child::before {
+  display: none;
+}
+.tl-time {
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+.tl-dot {
+  position: relative;
+  z-index: 1;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 2.5px solid var(--color-accent);
+}
+.timeline:not([data-agenda]) .tl-item:first-child .tl-dot,
+.tl-dot[data-active] {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 4px var(--color-accent-soft);
+}
+.tl-dot[data-muted] {
+  border-color: var(--color-field);
+}
+/* In the agenda the now-line sits between items and the rail runs past it. */
+.timeline[data-agenda] .tl-item:first-child::before {
+  top: 50%;
+}
+.timeline[data-agenda] .tl-item:last-child::before {
+  bottom: 50%;
+}
+/* Week strip on an indigo band, the chosen day a white pill (as in the references). */
+.day-band {
+  background:
+    radial-gradient(circle at 100% 0%, rgb(255 255 255 / 0.14) 0 18%, transparent 18.5%),
+    linear-gradient(155deg, #5d62f0, #4045d6);
+  box-shadow: 0 18px 32px -22px rgb(59 63 204 / 0.9);
 }

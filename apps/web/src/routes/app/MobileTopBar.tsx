@@ -8,13 +8,24 @@ import { isTab, rememberTitle, titleOf, useBackTarget } from './screens';
 
 /**
  * The phone's top bar, as in a native app.
- * - Tabs: logo, business name, notifications.
+ * - Tabs: the business's avatar (opens "more"), the logo, notifications.
  * - Deeper screens: a back button (pointing right, as in RTL) that names where it goes,
  *   and notifications.
  * - The screen's large title moves into the bar once it scrolls out of view, and the bar
  *   gets its divider only when the content is scrolled under it.
  */
-export function MobileTopBar({ unread, businessName }: { unread: number; businessName: string }) {
+export function MobileTopBar({
+  unread,
+  businessName,
+  onMore,
+  moreOpen,
+}: {
+  unread: number;
+  businessName: string;
+  /** Opens the sheet with the rest of the app (bookings, settings, sign out...). */
+  onMore: () => void;
+  moreOpen: boolean;
+}) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const tab = isTab(pathname);
@@ -71,14 +82,26 @@ export function MobileTopBar({ unread, businessName }: { unread: number; busines
 
   return (
     <header
-      className="app-chrome mobile-topbar sticky top-0 z-20 border-b bg-white/95 backdrop-blur-xl backdrop-saturate-150 md:hidden"
+      className="app-chrome mobile-topbar sticky top-0 z-20 border-b bg-paper/92 backdrop-blur-xl backdrop-saturate-150 md:hidden"
       data-scrolled={scrolled || undefined}
     >
       <div className="relative flex h-14 items-center justify-between gap-2 px-2">
         {tab ? (
-          <Link to="/" aria-label={he.a11y.homeLink} className="press flex h-11 items-center px-2">
-            <Logo className="h-7 w-auto" />
-          </Link>
+          <button
+            type="button"
+            onClick={onMore}
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            aria-label={he.app.nav.more}
+            className="press flex h-11 items-center gap-2 rounded-full ps-1 pe-1"
+          >
+            <span
+              aria-hidden
+              className="flex size-10 items-center justify-center rounded-full bg-gradient-to-br from-[#7b7ff3] to-accent text-[17px] font-extrabold text-white shadow-[0_6px_14px_-6px_rgb(76_81_230/0.7)]"
+            >
+              {[...businessName.trim()][0] ?? '9'}
+            </span>
+          </button>
         ) : (
           <button
             type="button"
@@ -91,21 +114,27 @@ export function MobileTopBar({ unread, businessName }: { unread: number; busines
           </button>
         )}
         <span
-          aria-hidden={!collapsed && !tab ? true : undefined}
-          className="topbar-title pointer-events-none absolute inset-x-[30%] truncate text-center text-[16px] font-bold"
+          aria-hidden={!collapsed ? true : undefined}
+          className="topbar-title pointer-events-none absolute inset-x-[28%] truncate text-center text-[16px] font-bold"
         >
-          {tab && !collapsed ? (
-            <span className="text-[14px]">{businessName}</span>
-          ) : (
-            <span className="topbar-title-text" data-shown={collapsed || undefined}>
-              {title}
-            </span>
-          )}
+          <span className="topbar-title-text" data-shown={collapsed || undefined}>
+            {title}
+          </span>
         </span>
+        {tab && (
+          <Link
+            to="/"
+            aria-label={he.a11y.homeLink}
+            className="topbar-logo press absolute start-1/2 flex h-11 -translate-x-1/2 items-center rtl:translate-x-1/2"
+            data-hidden={collapsed || undefined}
+          >
+            <Logo className="h-7 w-auto" />
+          </Link>
+        )}
         <Link
           to="/app/notifications"
           aria-label={unread > 0 ? `${he.app.nav.notifications} (${unread} חדשות)` : he.app.nav.notifications}
-          className="press relative flex size-11 items-center justify-center rounded-full active:bg-ink/5"
+          className="press relative flex size-11 items-center justify-center rounded-full bg-white shadow-card active:bg-accent-soft"
         >
           <Bell className="size-5" aria-hidden />
           {unread > 0 && (

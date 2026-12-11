@@ -23,14 +23,18 @@ test.describe('owner app shell', () => {
     await expect(page.getByText('תספורת', { exact: true })).toBeVisible();
   });
 
-  test('mobile: bottom navigation with 5 items and a "more" sheet', async ({ page, isMobile }) => {
+  test('mobile: bottom navigation with 4 tabs and an add button, "more" in the top bar', async ({
+    page,
+    isMobile,
+  }) => {
     test.skip(!isMobile, 'mobile only');
     await createOwner(page);
     await page.goto('/app');
     const bottom = page.getByRole('navigation', { name: 'ניווט במערכת' }).locator('visible=true');
     await expect(bottom).toHaveCount(1);
     await expect(bottom.getByRole('link')).toHaveCount(4);
-    await bottom.getByRole('button', { name: 'עוד' }).click();
+    await expect(bottom.getByRole('button', { name: 'הוספת תור' })).toBeVisible();
+    await page.locator('.mobile-topbar').getByRole('button', { name: 'עוד' }).click();
     const sheet = page.getByRole('dialog', { name: 'עוד' });
     await sheet.getByRole('link', { name: 'הגדרות' }).click();
     await expect(page).toHaveURL(/\/app\/settings$/);

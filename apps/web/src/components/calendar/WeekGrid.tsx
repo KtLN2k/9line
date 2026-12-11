@@ -82,7 +82,7 @@ export function WeekGrid({
   return (
     <section
       aria-label={label}
-      className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-line bg-white"
+      className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card"
     >
       <div
         className="grid border-b border-line"

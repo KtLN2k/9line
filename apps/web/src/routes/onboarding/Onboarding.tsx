@@ -59,7 +59,7 @@ function Stepper({ current, done, onPick }: { current: number; done: number; onP
               >
                 <span
                   aria-hidden
-                  className={`h-1 w-full rounded-full ${isCurrent ? 'bg-accent' : isDone ? 'bg-ink' : 'bg-line'}`}
+                  className={`h-1 w-full rounded-full ${isCurrent ? 'bg-accent' : isDone ? 'bg-accent-hover' : 'bg-line'}`}
                 />
                 <span
                   className={`flex items-center gap-1 text-[13px] ${isCurrent ? 'font-extrabold text-ink' : isDone ? 'font-bold text-ink' : 'text-muted'}`}
@@ -286,7 +286,7 @@ export function OnboardingPage() {
       <main id="main" className="mx-auto max-w-3xl px-4 pt-6 pb-16 sm:px-6">
         <VerifyBanner />
         <Stepper current={active} done={businessId ? done : 0} onPick={setStep} />
-        <div className="mt-6 rounded-[var(--radius-card)] border border-line bg-white p-4 sm:p-8">
+        <div className="mt-6 rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4 sm:p-8">
           <p className="text-[13px] font-bold text-muted">{he.booking.stepOf(active, 5)}</p>
           <h1 className="mt-1 mb-5 text-[1.5rem] leading-tight font-extrabold sm:text-[1.75rem]">
             {heading}
@@ -359,7 +359,7 @@ export function OnboardingPage() {
                   </div>
                   <ShareLink slug={bundle.business.slug} />
                   <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
-                    <LinkButton to="/app" size="lg" variant="dark">
+                    <LinkButton to="/app" size="lg" variant="primary">
                       {t.publish.toDashboard}
                     </LinkButton>
                     <Link

@@ -624,7 +624,7 @@ function BusinessHero({
       style={
         photo
           ? {
-              backgroundImage: `linear-gradient(0deg, rgb(6 24 33 / 88%), rgb(6 24 33 / 55%)), url(${JSON.stringify(imageSrc(photo))})`,
+              backgroundImage: `linear-gradient(0deg, rgb(17 20 43 / 88%), rgb(17 20 43 / 55%)), url(${JSON.stringify(imageSrc(photo))})`,
             }
           : undefined
       }

@@ -44,7 +44,7 @@ export type LogoStyle = (typeof LOGO_STYLES)[number];
 export const HEX_COLOR = /^#[0-9a-f]{6}$/;
 
 export const PageTheme = z.object({
-  /** null = 9line orange. */
+  /** null = the 9line accent (BRAND_ACCENT). */
   accent: z.string().trim().toLowerCase().regex(HEX_COLOR).nullable().default(null),
   /** null = the 9line font (DEFAULT_FONT). */
   font: z.enum(FONT_KEYS).nullable().default(null),
@@ -55,7 +55,8 @@ export const DEFAULT_THEME: PageTheme = { accent: null, font: null, logoStyle: '
 
 /** Curated accents that work on white with dark or light text. The first one is the default brand accent. */
 export const ACCENT_PALETTE: { hex: string; name: string }[] = [
-  { hex: '#23777c', name: 'טורקיז 9line' },
+  { hex: '#4c51e6', name: 'אינדיגו 9line' },
+  { hex: '#23777c', name: 'טורקיז' },
   { hex: '#ff701f', name: 'כתום' },
   { hex: '#111111', name: 'שחור' },
   { hex: '#c4532d', name: 'טרקוטה' },
@@ -69,7 +70,7 @@ export const ACCENT_PALETTE: { hex: string; name: string }[] = [
   { hex: '#1e3a5f', name: 'כחול לילה' },
   { hex: '#5b3a6b', name: 'חציל' },
 ];
-export const BRAND_ACCENT = '#23777c';
+export const BRAND_ACCENT = '#4c51e6';
 
 type Rgb = [number, number, number];
 

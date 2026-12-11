@@ -133,7 +133,7 @@ function PolicyForm() {
         )}
       </Field>
       <div>
-        <Button type="submit" variant="dark" loading={busy}>
+        <Button type="submit" variant="primary" loading={busy}>
           {he.services.save}
         </Button>
       </div>
@@ -384,7 +384,7 @@ export function SettingsPage() {
               )}
             </Field>
             <div>
-              <Button type="submit" variant="dark" loading={busy}>
+              <Button type="submit" variant="primary" loading={busy}>
                 {he.services.save}
               </Button>
             </div>

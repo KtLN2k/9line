@@ -121,7 +121,7 @@ test.describe('native app feel on mobile', () => {
   test('sheets: swipe down on the handle closes, a short drag snaps back', async ({ page }) => {
     await createOwner(page);
     await page.goto('/app');
-    const bottom = page.getByRole('navigation', { name: 'ניווט במערכת' }).locator('visible=true');
+    const more = page.locator('.mobile-topbar').getByRole('button', { name: 'עוד' });
     const sheet = page.getByRole('dialog', { name: 'עוד' });
     const cdp = await page.context().newCDPSession(page);
     const swipe = async (dy: number) => {
@@ -140,7 +140,7 @@ test.describe('native app feel on mobile', () => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
 
-    await bottom.getByRole('button', { name: 'עוד' }).click();
+    await more.click();
     await expect(sheet).toBeVisible();
     await page.waitForTimeout(400);
     await swipe(30);
@@ -150,16 +150,14 @@ test.describe('native app feel on mobile', () => {
     await expect(sheet).toBeHidden();
 
     // Escape still closes, and focus goes back to the button that opened it.
-    await bottom.getByRole('button', { name: 'עוד' }).click();
+    await more.click();
     await expect(sheet).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
-    await expect(bottom.getByRole('button', { name: 'עוד' })).toBeFocused();
+    await expect(more).toBeFocused();
   });
 
-  test('tab bar: the pill slides to the tab you tap, and waits on "more" while its sheet is open', async ({
-    page,
-  }) => {
+  test('tab bar: the pill slides to the tab you tap; the + opens a new booking', async ({ page }) => {
     await createOwner(page);
     await page.goto('/app');
     const nav = page.locator('.bottom-nav');
@@ -173,10 +171,12 @@ test.describe('native app feel on mobile', () => {
     await nav.getByRole('link', { name: 'לקוחות' }).click();
     await expect(page).toHaveURL(/\/app\/customers$/);
     await expect.poll(() => centreGap('לקוחות')).toBeLessThan(2);
-    await nav.getByRole('button', { name: /עוד/ }).click();
-    await expect.poll(() => centreGap(/עוד/, 'button')).toBeLessThan(2);
+    await nav.getByRole('link', { name: 'העסק שלי' }).click();
+    await expect.poll(() => centreGap('העסק שלי')).toBeLessThan(2);
+    await nav.getByRole('button', { name: 'הוספת תור' }).click();
+    await expect(page.getByRole('dialog', { name: 'תור חדש' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect.poll(() => centreGap('לקוחות')).toBeLessThan(2);
+    await expect(page.getByRole('dialog', { name: 'תור חדש' })).toBeHidden();
   });
 
   test('the tab bar never hides content: every screen scrolls its last line clear of it', async ({
@@ -206,8 +206,9 @@ test.describe('native app feel on mobile', () => {
       const r = await page.evaluate(() => {
         const bar = document.querySelector('.bottom-nav') as HTMLElement;
         const barTop = bar.getBoundingClientRect().top;
-        const fab = document.querySelector('.fab[data-shown]');
-        const fabTop = fab ? fab.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
+        // The raised + pokes above the bar.
+        const add = document.querySelector('.bottom-nav-add') as HTMLElement;
+        const fabTop = add.getBoundingClientRect().top;
         let lowest = 0;
         for (const el of document.querySelectorAll('#main *')) {
           // Leaves only (text, controls, icons): a wrapper's padding is not content.
@@ -220,7 +221,7 @@ test.describe('native app feel on mobile', () => {
         return { barTop, fabTop, lowest };
       });
       expect(r.lowest, `${path}: last content vs tab bar`).toBeLessThanOrEqual(r.barTop - 8);
-      expect(r.lowest, `${path}: last content vs floating button`).toBeLessThanOrEqual(r.fabTop - 8);
+      expect(r.lowest, `${path}: last content vs the raised + button`).toBeLessThanOrEqual(r.fabTop - 8);
     }
   });
 

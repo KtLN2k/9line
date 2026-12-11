@@ -48,6 +48,19 @@ function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
+/** A soft, stable colour per name for avatar chips. */
+const AVATAR_TONES = [
+  'bg-accent-soft text-accent-ink',
+  'bg-pink-soft text-pink',
+  'bg-[#e7f6ee] text-success',
+  'bg-[#fff1dc] text-warning',
+];
+export function avatarTone(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+  return AVATAR_TONES[h % AVATAR_TONES.length];
+}
+
 function SearchBox({
   value,
   onChange,
@@ -60,7 +73,7 @@ function SearchBox({
   return (
     <div className="relative min-w-0 flex-1 sm:max-w-sm">
       <Search
-        className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+        className="pointer-events-none absolute start-4 top-1/2 size-[18px] -translate-y-1/2 text-muted"
         aria-hidden
       />
       <Input
@@ -69,7 +82,7 @@ function SearchBox({
         placeholder={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="ps-9"
+        className="!rounded-full border-transparent bg-white ps-11 shadow-card"
       />
     </div>
   );
@@ -123,14 +136,14 @@ export function BookingsPage() {
       <PageHeader
         title={he.app.nav.bookings}
         actions={
-          <Button variant="dark" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
             <CalendarPlus className="size-5" aria-hidden />
             {he.app.newBooking}
           </Button>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <fieldset className="flex rounded-[var(--radius-control)] border border-line bg-white p-0.5">
+        <fieldset className="flex rounded-full bg-white p-1 shadow-card">
           <legend className="sr-only">טווח</legend>
           {(['upcoming', 'past', 'all'] as const).map((s) => (
             <button
@@ -141,7 +154,7 @@ export function BookingsPage() {
                 setScope(s);
                 setPages(1);
               }}
-              className={`min-h-10 rounded-md px-3 text-[14px] font-bold ${scope === s ? 'bg-ink text-white' : 'text-ink/70 hover:bg-paper'}`}
+              className={`min-h-10 rounded-full px-4 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${scope === s ? 'bg-accent text-white shadow-cta' : 'text-ink/70 hover:bg-accent-soft'}`}
             >
               {he.app.filters[s]}
             </button>
@@ -168,7 +181,7 @@ export function BookingsPage() {
       {loading && !data && <Skeleton className="h-64 w-full rounded-[var(--radius-card)]" />}
       {data && data.length === 0 && <EmptyState title={he.app.emptyTitle} body={he.app.emptyBody} />}
       {data && data.length > 0 && (
-        <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
+        <div className="overflow-hidden rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
           <table className="w-full text-start text-[15px]">
             <caption className="sr-only">{he.app.nav.bookings}</caption>
             <thead className="hidden border-b border-line bg-paper text-[13px] text-muted sm:table-header-group">
@@ -294,8 +307,8 @@ export function CustomersPage() {
               onClick={() => setFilter(f)}
               className={`press min-h-10 rounded-full border px-4 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${
                 filter === f
-                  ? 'border-ink bg-ink text-white'
-                  : 'border-line bg-white text-ink/80 hover:border-ink/40'
+                  ? 'border-accent bg-accent text-white shadow-cta'
+                  : 'border-transparent bg-white text-ink/80 shadow-card hover:bg-accent-soft'
               }`}
             >
               {tc.filters[f]}
@@ -313,16 +326,16 @@ export function CustomersPage() {
         />
       )}
       {data && data.customers.length > 0 && (
-        <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
+        <ul className="flex flex-col gap-2.5">
           {data.customers.map((c) => (
             <li key={c.id}>
               <button
                 type="button"
                 onClick={() => setOpen(c.id)}
-                className="tap flex w-full flex-wrap items-center gap-x-4 gap-y-1 p-3 text-start hover:bg-paper sm:p-4"
+                className="tap flex w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-[1.25rem] bg-white p-3.5 text-start shadow-card hover:bg-accent-soft/50 sm:p-4"
               >
                 <span
-                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-paper font-extrabold"
+                  className={`flex size-11 shrink-0 items-center justify-center rounded-2xl text-[17px] font-extrabold ${avatarTone(c.name)}`}
                   aria-hidden
                 >
                   {c.name.slice(0, 1)}
@@ -431,7 +444,7 @@ function CustomerDrawer({ customerId, onClose }: { customerId: string | null; on
                 אימייל
               </a>
             )}
-            <Button variant="dark" onClick={() => setBooking(true)}>
+            <Button variant="primary" onClick={() => setBooking(true)}>
               <CalendarPlus className="size-4" aria-hidden />
               {he.app.newBooking}
             </Button>
@@ -561,16 +574,16 @@ const CALENDAR_ALERTS: Record<string, string> = {
 function NotificationIcon({ type }: { type: string }) {
   const map: Record<string, [typeof Bell, string]> = {
     booking_created: [CalendarPlus, 'bg-accent-soft text-accent-ink'],
-    booking_rescheduled: [CalendarClock, 'bg-paper text-ink'],
+    booking_rescheduled: [CalendarClock, 'bg-pink-soft text-pink'],
     booking_canceled: [CalendarX, 'bg-paper text-muted'],
-    booking_upcoming: [AlarmClock, 'bg-ink text-white'],
+    booking_upcoming: [AlarmClock, 'bg-accent text-white'],
     calendar_reconnect: [Link2Off, 'bg-danger/10 text-danger'],
     calendar_sync_failed: [TriangleAlert, 'bg-warning/10 text-warning'],
   };
   const [Icon, tone] = map[type] ?? [Bell, 'bg-paper text-ink'];
   return (
-    <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-full ${tone}`}>
-      <Icon className="size-[18px]" />
+    <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-2xl ${tone}`}>
+      <Icon className="size-5" />
     </span>
   );
 }
@@ -629,7 +642,7 @@ export function NotificationsPage() {
         <EmptyState title={tn.empty} body={tn.emptyBody} icon={<Bell className="size-6" aria-hidden />} />
       )}
       {data && data.notifications.length > 0 && (
-        <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
+        <ul className="flex flex-col gap-2.5">
           {data.notifications.map((n) => {
             const alert = CALENDAR_ALERTS[n.type];
             const actionable = Boolean(alert || n.bookingId);
@@ -639,7 +652,7 @@ export function NotificationsPage() {
                   type="button"
                   disabled={!actionable}
                   onClick={() => openItem(n)}
-                  className={`tap flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-paper sm:p-4 ${n.readAt ? '' : 'bg-accent-soft/40'}`}
+                  className={`tap flex w-full items-start gap-3 rounded-[1.25rem] p-3.5 text-start shadow-card enabled:hover:bg-accent-soft/60 sm:p-4 ${n.readAt ? 'bg-white' : 'bg-white ring-2 ring-accent/25'}`}
                 >
                   <NotificationIcon type={n.type} />
                   <span className="min-w-0 flex-1">

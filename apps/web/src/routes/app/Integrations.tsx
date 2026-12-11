@@ -60,7 +60,7 @@ function Card({
 }) {
   return (
     <section
-      className="rounded-[var(--radius-card)] border border-line bg-white p-4 sm:p-6"
+      className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4 sm:p-6"
       aria-label={name}
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -506,7 +506,7 @@ function AppleCard({ status: f, reload }: { status: IntegrationsStatus['feed']; 
               onFocus={(e) => e.currentTarget.select()}
               className="min-h-11 min-w-0 flex-1 rounded-[var(--radius-control)] border border-line bg-white px-3 font-mono text-[13px]"
             />
-            <Button variant="dark" onClick={copy}>
+            <Button variant="primary" onClick={copy}>
               {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
               {copied ? 'הועתק' : 'העתקה'}
             </Button>

@@ -510,6 +510,17 @@ export const he = {
         privacy: 'ספירה אנונימית בלבד: בלי עוגיות ובלי פרטים על המבקרים. ביקורים שלך לא נספרים.',
       },
       greeting: (name: string) => `שלום, ${name}`,
+      /** By the business's local hour. */
+      timeGreeting: (hour: number) =>
+        hour >= 5 && hour < 12
+          ? 'בוקר טוב'
+          : hour >= 12 && hour < 17
+            ? 'צהריים טובים'
+            : hour >= 17 && hour < 22
+              ? 'ערב טוב'
+              : 'לילה טוב',
+      niceDay: 'שיהיה יום מוצלח!',
+      timeline: 'ציר הזמן של היום',
       addBooking: 'הוספת תור',
       now: 'עכשיו',
       nowUntil: (t: string) => `עד ${t}`,

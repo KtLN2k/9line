@@ -209,7 +209,7 @@ function Faq({ items }: { items: readonly { q: string; a: string }[] }) {
                 <span
                   aria-hidden
                   className={`relative flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors duration-[var(--duration-normal)] ${
-                    isOpen ? 'border-ink bg-ink text-white' : 'border-line group-hover:border-ink/40'
+                    isOpen ? 'border-accent bg-accent text-white' : 'border-line group-hover:border-accent/50'
                   }`}
                 >
                   <span className="absolute h-0.5 w-3.5 rounded-full bg-current" />

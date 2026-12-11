@@ -101,7 +101,7 @@ export function ManagePage() {
         {loading && !data && <Skeleton className="h-64 w-full rounded-[var(--radius-card)]" />}
         {error &&
           (error.code === 'NOT_FOUND' ? (
-            <div className="rounded-[var(--radius-card)] border border-line bg-white p-6">
+            <div className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-6">
               <h1 className="text-[1.5rem] font-extrabold">{tm.invalid}</h1>
               <p className="mt-2 text-muted">{tm.invalidHint}</p>
             </div>
@@ -110,7 +110,7 @@ export function ManagePage() {
           ))}
         {b && biz && (
           <div className="flex flex-col gap-5">
-            <div className="rounded-[var(--radius-card)] border border-line bg-white p-5 sm:p-6">
+            <div className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-5 sm:p-6">
               <p className="text-[14px] text-muted">{tm.title}</p>
               <h1 className="mt-1 text-[1.625rem] leading-tight font-extrabold">
                 {b.status === 'canceled' ? tm.canceledTitle : b.endsAt < Date.now() ? tm.pastTitle : biz.name}

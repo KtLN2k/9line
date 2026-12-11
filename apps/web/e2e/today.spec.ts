@@ -23,11 +23,14 @@ test.describe('"today" for the owner', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'היום' })).toBeVisible();
     await expectNoHorizontalScroll(page);
 
-    // "Add booking" sits at the top of "today" and is not hidden behind the bottom bar.
-    const add = page.getByRole('button', { name: 'הוספת תור' }).first();
+    // On a phone, "add booking" is the raised + in the middle of the tab bar, under the thumb.
     const nav = page.getByRole('navigation', { name: 'ניווט במערכת' }).last();
+    const add = nav.getByRole('button', { name: 'הוספת תור' });
+    await expect(add).toBeVisible();
     const [addBox, navBox] = [await add.boundingBox(), await nav.boundingBox()];
-    expect(addBox && navBox && addBox.y + addBox.height <= navBox.y).toBeTruthy();
+    expect(
+      addBox && navBox && Math.abs(addBox.x + addBox.width / 2 - (navBox.x + navBox.width / 2)),
+    ).toBeLessThan(2);
     await add.click();
 
     // Service → customer → time → save.

@@ -96,7 +96,7 @@ export function SiteHeader() {
           </nav>
           <div className="ms-auto hidden items-center gap-2 md:flex">
             {user ? (
-              <LinkButton to="/app" variant="dark">
+              <LinkButton to="/app" variant="primary">
                 {he.nav.dashboard}
               </LinkButton>
             ) : (

@@ -167,7 +167,7 @@ interface Health {
 
 function HealthRows({ title, rows }: { title: string; rows: [string, ReactNode, boolean?][] }) {
   return (
-    <section className="rounded-[var(--radius-card)] border border-line bg-white p-4">
+    <section className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4">
       <h2 className="mb-2 text-[15px] font-extrabold">{title}</h2>
       <dl className="divide-y divide-line text-[14px]">
         {rows.map(([k, v, bad]) => (
@@ -198,7 +198,7 @@ function SystemHealth() {
   );
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <section className="rounded-[var(--radius-card)] border border-line bg-white p-4">
+      <section className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4">
         <h2 className="mb-2 text-[15px] font-extrabold">{th.services}</h2>
         <ul className="divide-y divide-line text-[14px]">
           {(Object.keys(th.serviceNames) as (keyof typeof th.serviceNames)[]).map((k) => (
@@ -256,7 +256,7 @@ function SystemHealth() {
           [th.feedsActive, n('feedsActive')],
         ]}
       />
-      <section className="rounded-[var(--radius-card)] border border-line bg-white p-4">
+      <section className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4">
         <h2 className="mb-2 text-[15px] font-extrabold">{th.failing}</h2>
         {data.failing.length === 0 ? (
           <p className="text-[14px] text-muted">{th.noFailures}</p>
@@ -365,7 +365,7 @@ function Businesses() {
       {error && <ErrorState message={error.message} onRetry={reload} />}
       {loading && !data && <Skeleton className="h-64 w-full rounded-xl" />}
       {data && (
-        <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
+        <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
           <table className="w-full min-w-[52rem] text-[14px]">
             <thead className="bg-paper text-start text-muted">
               <tr>
@@ -501,7 +501,7 @@ function Reports() {
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   if (data.reports.length === 0) return <p className="text-muted">{ta.noReports}</p>;
   return (
-    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
       {data.reports.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center gap-3 p-3">
           <div className="min-w-0 flex-1">
@@ -515,7 +515,7 @@ function Reports() {
           </div>
           {r.status === 'open' && (
             <div className="flex gap-2">
-              <Button size="sm" variant="dark" onClick={() => void act(r.id, 'resolved')}>
+              <Button size="sm" variant="primary" onClick={() => void act(r.id, 'resolved')}>
                 {ta.resolve}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => void act(r.id, 'dismissed')}>
@@ -553,7 +553,7 @@ function Categories() {
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   return (
-    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+    <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
       {data.categories.map((c) => (
         <li key={c.key} className="flex items-center gap-3 p-3">
           <span className="flex-1">
@@ -631,7 +631,7 @@ function Audit() {
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
   if (!data) return <Skeleton className="h-40 w-full rounded-xl" />;
   return (
-    <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white">
+    <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
       <table className="w-full min-w-[36rem] text-[13px]">
         <thead className="bg-paper text-muted">
           <tr>
