@@ -844,11 +844,14 @@ export const he = {
     dismiss: 'דחייה',
     noReports: 'אין דיווחים.',
     adsHouse: 'פרסומות פנימיות (house ads)',
-    adsExternal: 'רשתות פרסום חיצוניות',
-    adsExternalOff: 'כבוי. דורש אישור ושילוב נפרד — לא ניתן להפעלה מכאן.',
+    adsExternal: 'פרסומות Google (AdSense)',
+    adsExternalOff: 'לא מוגדר. צריך להגדיר בשרת את ADSENSE_CLIENT ו־ADSENSE_SLOT_BUSINESS לפני שאפשר להפעיל.',
+    adsExternalHelp:
+      'מוצגות רק בעמודי העסקים באתר, במשבצת "ממומן" אחרי השירותים, כשאין מודעה פנימית. לא במסכי הניהול, לא באישור ההזמנה ולא באפליקציה. דורש גם את המיקום "עמוד עסק — אחרי השירותים" פעיל.',
     placements: {
       business_after_services: 'עמוד עסק — אחרי השירותים',
       booking_confirmation: 'מסך אישור הזמנה',
+      landing_page: 'עמוד הבית של האתר — לפני השאלות הנפוצות',
     },
     forbidden: 'אין לך הרשאת ניהול.',
     statuses: { draft: 'טיוטה', published: 'פורסם', suspended: 'מושעה', closed: 'סגור' },

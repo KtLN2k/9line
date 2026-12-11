@@ -82,7 +82,7 @@ function LegalPage({
           {sections.map((section) => (
             <section key={section.id} id={section.id} className="scroll-mt-24 py-6 sm:py-8">
               <h2 className="text-[1.3rem] font-extrabold leading-snug sm:text-2xl">{section.title}</h2>
-              <div className="mt-3 max-w-[83ch] space-y-3 text-[16px] leading-[1.85] text-ink/85">
+              <div className="mt-3 max-w-[83ch] space-y-3 text-[16px] leading-[1.85] text-ink/85 [overflow-wrap:anywhere]">
                 {section.paragraphs.map((paragraph) => (
                   <p key={paragraph}>{paragraph}</p>
                 ))}

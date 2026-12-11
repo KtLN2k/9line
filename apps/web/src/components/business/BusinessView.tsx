@@ -39,6 +39,7 @@ import {
   useState,
 } from 'react';
 import { Link } from 'react-router';
+import { adsPolicyOpen } from '../../lib/adsense';
 import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
 import { countPageEvent } from '../../lib/pageStats';
@@ -176,9 +177,16 @@ export interface BusinessViewProps {
   embedded?: boolean;
   /** Heading level offset when embedded (default 2: the page title becomes an h3). */
   headingOffset?: number;
+  /** The selection carried into the ad-free document when a customer starts booking. */
+  initialBooking?: { serviceIds: string[]; startsAt: number | null; staffId: string | null };
 }
 
-export function BusinessView({ business: b, embedded = false, headingOffset = 2 }: BusinessViewProps) {
+export function BusinessView({
+  business: b,
+  embedded = false,
+  headingOffset = 2,
+  initialBooking,
+}: BusinessViewProps) {
   const canBook = b.bookingEnabled && b.services.length > 0;
   const contact = contactOf(b);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -214,11 +222,13 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
     explain: (text) => setNote({ text, key: Date.now() }),
   };
 
-  const [serviceId, setServiceId] = useState<string | null>(b.services[0]?.id ?? null);
+  const [serviceId, setServiceId] = useState<string | null>(
+    initialBooking?.serviceIds[0] ?? b.services[0]?.id ?? null,
+  );
   // Services can arrive after the first render (editor preview): fall back to the first one.
   const mainService = b.services.find((s) => s.id === serviceId) ?? b.services[0] ?? null;
   // Other combinable services added to the same visit (kept only while they still apply).
-  const [addOnPick, setAddOnPick] = useState<string[]>([]);
+  const [addOnPick, setAddOnPick] = useState<string[]>(initialBooking?.serviceIds.slice(1) ?? []);
   const candidates = addOnCandidates(b.services, mainService?.id ?? null);
   const addOnIds = addOnPick.filter((id) => candidates.some((c) => c.id === id));
   const serviceIds = mainService ? [mainService.id, ...addOnIds] : [];
@@ -227,7 +237,11 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
     key: number;
     startsAt: number | null;
     staffId: string | null;
-  } | null>(null);
+  } | null>(
+    canBook && initialBooking && !adsPolicyOpen()
+      ? { key: 0, startsAt: initialBooking.startsAt, staffId: initialBooking.staffId }
+      : null,
+  );
   const [bookingDone, setBookingDone] = useState(false);
   const [slotsStale, setSlotsStale] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -261,6 +275,14 @@ export function BusinessView({ business: b, embedded = false, headingOffset = 2 
     setSlotsStale(false);
     // Counted on the real page only, not in the editor preview or the landing demo.
     if (!embedded && b.slug && b.slug !== SAMPLE_SLUG) countPageEvent(b.slug, 'booking_started');
+    // A third-party script cannot be unloaded from a document. Start the form in a fresh page.
+    if (!embedded && adsPolicyOpen()) {
+      const params = new URLSearchParams({ book: '1', services: serviceIds.join(',') });
+      if (pick?.startsAt) params.set('startsAt', String(pick.startsAt));
+      if (pick?.staffId) params.set('staff', pick.staffId);
+      window.location.assign(`/b/${encodeURIComponent(b.slug)}?${params}`);
+      return;
+    }
     setBooking({ key: Date.now(), startsAt: pick?.startsAt ?? null, staffId: pick?.staffId ?? null });
   };
   const closeBooking = () => {

@@ -82,3 +82,25 @@ test('each page offers the manifest that reopens it from the home screen', async
   await page.goto('/login');
   await expect.poll(manifest).toBe('/manifest.webmanifest');
 });
+
+test('an install prompt from the home page is not reused to save a business', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phones only');
+  await page.goto('/');
+  const demo = page.getByRole('link', { name: /לצפייה בעמוד לדוגמה/ }).first();
+  await expect(demo).toBeVisible();
+  await page.evaluate(() => {
+    const stale = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: async () => {},
+      userChoice: Promise.resolve({ outcome: 'accepted' }),
+    });
+    window.dispatchEvent(stale);
+  });
+  await demo.click();
+  await expect(page.locator('link[rel=manifest]')).toHaveAttribute(
+    'href',
+    `/b/${SAMPLE_SLUG}/manifest.webmanifest`,
+  );
+  await page.getByRole('button', { name: 'שמירה', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'שמירה בטלפון' })).toBeVisible();
+  await expect(page.locator('[data-save-page]')).not.toHaveAttribute('data-save-page', 'prompt');
+});

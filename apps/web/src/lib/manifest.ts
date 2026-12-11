@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router';
+import { discardInstallPrompt } from './pwa';
 
 /**
  * Which web app manifest a page offers, so "Add to home screen" opens the page that was saved:
@@ -21,7 +22,7 @@ const OWNER = [
 ];
 
 export function manifestFor(pathname: string): string {
-  const business = /^\/b\/([^/]+)\/?/.exec(pathname);
+  const business = /^\/b\/([^/]+)\/?$/.exec(pathname);
   if (business?.[1]) return `/b/${business[1]}/manifest.webmanifest`;
   if (OWNER.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return '/manifest.webmanifest';
   return '/site.webmanifest';
@@ -54,7 +55,10 @@ export function useRouteManifest() {
       return l;
     });
     const href = manifestFor(pathname);
-    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    if (link.getAttribute('href') !== href) {
+      link.setAttribute('href', href);
+      discardInstallPrompt();
+    }
     // A business page names itself once it has loaded (see BusinessPage).
     if (!href.startsWith('/b/')) setHomeScreenTitle('9line');
   }, [pathname]);

@@ -1,7 +1,7 @@
 import { type PublicBusiness, SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { BusinessView } from '../components/business/BusinessView';
 import { Container, ErrorState, Logo, Skeleton, SkipLink } from '../components/ui';
 import { fetchPublicBusiness, type LoadResult } from '../lib/api';
@@ -13,6 +13,7 @@ const t = he.business;
 
 export function BusinessPage() {
   const { slug = '' } = useParams();
+  const [params] = useSearchParams();
   const [result, setResult] = useState<LoadResult<PublicBusiness> | { state: 'loading' }>({
     state: 'loading',
   });
@@ -52,10 +53,19 @@ export function BusinessPage() {
   );
 
   if (result.state === 'ok') {
+    const time = Number(params.get('startsAt'));
+    const initialBooking =
+      params.get('book') === '1'
+        ? {
+            serviceIds: (params.get('services') ?? '').split(',').slice(0, 3),
+            startsAt: Number.isSafeInteger(time) && time > 0 ? time : null,
+            staffId: params.get('staff'),
+          }
+        : undefined;
     return (
       <div className="min-h-dvh bg-white">
         <SkipLink />
-        <BusinessView business={result.data} />
+        <BusinessView key={result.data.slug} business={result.data} initialBooking={initialBooking} />
       </div>
     );
   }
