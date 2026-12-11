@@ -85,6 +85,7 @@ test.describe('load speed on a phone', () => {
         description: `${path} LCP ${v.lcp} ms CLS ${v.cls} JS ${jsKb} KB`,
       });
       expect(v.cls, `${path} layout shift`).toBeLessThanOrEqual(CLS_BUDGET);
+      expect(v.lcp, `${path} largest paint was recorded`).toBeGreaterThan(0);
       expect(v.lcp, `${path} largest paint`).toBeLessThanOrEqual(LCP_BUDGET_MS);
       expect(jsKb, `${path} script download`).toBeLessThanOrEqual(JS_BUDGET_KB);
     });

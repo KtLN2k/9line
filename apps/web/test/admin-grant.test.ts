@@ -36,8 +36,11 @@ describe('platform admin from SUPER_ADMIN_EMAILS', () => {
     expect((await role(email))?.a).toBe(0);
 
     await env.DB.prepare('UPDATE users SET email_verified = 1 WHERE email = ?1').bind(email).run();
-    const me = (await (await c.get('/api/v1/auth/me')).json()) as { user: { isSuperAdmin: boolean } };
-    expect(me.user.isSuperAdmin).toBe(true);
+    const requests = await Promise.all([c.get('/api/v1/auth/me'), c.get('/api/v1/auth/me')]);
+    for (const request of requests) {
+      const me = (await request.json()) as { user: { isSuperAdmin: boolean } };
+      expect(me.user.isSuperAdmin).toBe(true);
+    }
     expect((await c.get('/api/v1/admin/stats')).status).toBe(200);
     const row = await role(email);
     expect(row?.a).toBe(1);
@@ -50,6 +53,24 @@ describe('platform admin from SUPER_ADMIN_EMAILS', () => {
       .first<{ n: number; data: string | null }>();
     expect(audit?.n).toBe(1);
     expect(audit?.data ?? '').not.toContain('@');
+  });
+
+  it('does not grant the role if the audit write fails', async () => {
+    const email = uniqueEmail('failed-grant');
+    const c = await register(email);
+    c.env = { SUPER_ADMIN_EMAILS: email };
+    await env.DB.prepare('UPDATE users SET email_verified = 1 WHERE email = ?1').bind(email).run();
+    await env.DB.prepare(
+      `CREATE TRIGGER reject_config_grant_audit BEFORE INSERT ON audit_logs
+       WHEN NEW.action = 'admin.grant_from_config'
+       BEGIN SELECT RAISE(ABORT, 'audit write failed'); END`,
+    ).run();
+    try {
+      expect((await c.get('/api/v1/auth/me')).status).toBe(500);
+      expect((await role(email))?.a).toBe(0);
+    } finally {
+      await env.DB.prepare('DROP TRIGGER reject_config_grant_audit').run();
+    }
   });
 
   it('gives nothing to accounts that are not listed, or when the list is not set', async () => {
