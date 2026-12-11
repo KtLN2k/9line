@@ -131,6 +131,53 @@ describe('combined visit (several services in one booking)', () => {
     expect(after).toContain(target.startsAt + 135 * 60_000);
   });
 
+  it('only reschedules a combined visit to staff who can perform every booked service', async () => {
+    const staffBase = `/api/v1/biz/${biz.businessId}/staff`;
+    const staffResponse = await biz.client.post(staffBase, { displayName: 'שירות ראשי בלבד' });
+    expect(staffResponse.status).toBe(201);
+    const { id: mainOnly } = (await staffResponse.json()) as { id: string };
+    expect(
+      (await biz.client.put(`${staffBase}/${mainOnly}/services`, { serviceIds: [biz.serviceId] })).status,
+    ).toBe(200);
+
+    const customer = new Client();
+    const target = (await slots([biz.serviceId, manicure])).slots[0];
+    if (!target) throw new Error('no combined slot');
+    expect(target.staffIds).not.toContain(mainOnly);
+    const created = await customer.post(
+      `/api/v1/public/businesses/${biz.slug}/bookings`,
+      booking(biz.serviceId, target.startsAt, { addOnIds: [manicure] }),
+    );
+    expect(created.status).toBe(201);
+    const { booking: visit, manageToken } = (await created.json()) as {
+      booking: { id: string };
+      manageToken: string;
+    };
+
+    const moveDate = localDatePlus(5);
+    const publicManage = `/api/v1/public/manage/${manageToken}`;
+    const open = await customer.get(`${publicManage}/availability?from=${moveDate}&days=1`);
+    expect(open.status).toBe(200);
+    const available = ((await open.json()) as Days).days[0]?.slots ?? [];
+    expect(available.length).toBeGreaterThan(0);
+    expect(available.every((slot) => !slot.staffIds.includes(mainOnly))).toBe(true);
+    const moveTo = available[0]?.startsAt;
+    if (moveTo === undefined) throw new Error('no reschedule slot');
+
+    const ownerBase = `/api/v1/biz/${biz.businessId}`;
+    const ownerSlots = await biz.client.get(
+      `${ownerBase}/availability?date=${moveDate}&serviceId=${biz.serviceId}&staffId=${mainOnly}&excludeBookingId=${visit.id}`,
+    );
+    expect(ownerSlots.status).toBe(200);
+    expect(await ownerSlots.json()).toEqual({ slots: [] });
+    const rejected = await biz.client.post(`${ownerBase}/bookings/${visit.id}/reschedule`, {
+      startsAt: moveTo,
+      staffId: mainOnly,
+    });
+    expect(rejected.status).toBe(400);
+    expect((await customer.post(`${publicManage}/reschedule`, { startsAt: moveTo })).status).toBe(200);
+  });
+
   it('refuses a service the owner did not mark as combinable', async () => {
     const r1 = await slots([biz.serviceId, solo]);
     expect(r1.status).toBe(400);

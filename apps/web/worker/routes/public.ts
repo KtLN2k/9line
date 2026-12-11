@@ -18,10 +18,10 @@ import {
   type BookingBusiness,
   type BookingRow,
   BUSINESS_COLUMNS,
+  bookingServiceIds,
   cancelBooking,
   computeSlots,
   createBooking,
-  eligibleStaff,
   eligibleStaffForAll,
   loadCombinedService,
   loadService,
@@ -153,6 +153,7 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
       created = await createBooking(c.env.DB, {
         business: biz,
         service,
+        addOnServiceIds: ids.slice(1),
         staffId,
         startsAt: input.startsAt,
         customerId,
@@ -338,7 +339,7 @@ publicApi.get('/manage/:token/availability', async (c) => {
   if (!biz) throw new ApiError('NOT_FOUND');
   // Reschedule keeps the snapshot timing the customer booked.
   const service = withBookingTiming(await loadService(c.env.DB, biz.id, b.service_id, false), b);
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, null);
+  const staff = await eligibleStaffForAll(c.env.DB, biz.id, bookingServiceIds(b));
   const now = Date.now();
   const today = getZonedParts(now, biz.timezone);
   const start = toIsoDate(from) < toIsoDate(today) ? today : from;
@@ -363,7 +364,7 @@ publicApi.post('/manage/:token/reschedule', async (c) => {
     .first<BookingBusiness>();
   if (!biz || !b.service_id) throw new ApiError('NOT_FOUND');
   const service = withBookingTiming(await loadService(c.env.DB, biz.id, b.service_id, false), b);
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, null);
+  const staff = await eligibleStaffForAll(c.env.DB, biz.id, bookingServiceIds(b));
   const date = getZonedParts(input.startsAt, biz.timezone);
   const slots = await computeSlots(
     c.env.DB,

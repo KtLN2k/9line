@@ -36,10 +36,12 @@ import {
   type BookingBusiness,
   type BookingRow,
   BUSINESS_COLUMNS,
+  bookingServiceIds,
   cancelBooking,
   computeSlots,
   createBooking,
   eligibleStaff,
+  eligibleStaffForAll,
   eventStmt,
   freeTimeOnDate,
   loadService,
@@ -1175,6 +1177,7 @@ owner.get('/:businessId/availability', async (c) => {
   if (!q.success || !date) throw new ApiError('VALIDATION_FAILED');
   const biz = await loadBusiness(c);
   let service = await loadService(c.env.DB, biz.id, q.data.serviceId, false);
+  let serviceIds = [service.id];
   let staffFilter = q.data.staffId ?? null;
   if (q.data.excludeBookingId) {
     // Rescheduling: offer what the reschedule will actually reserve, i.e. the booking's own
@@ -1185,10 +1188,15 @@ owner.get('/:businessId/availability', async (c) => {
       .bind(q.data.excludeBookingId, biz.id)
       .first<BookingRow>();
     if (!booking) throw new ApiError('NOT_FOUND');
+    const bookedServices = bookingServiceIds(booking);
+    if (bookedServices.length > 1) {
+      if (booking.service_id !== service.id) throw new ApiError('VALIDATION_FAILED');
+      serviceIds = bookedServices;
+    }
     service = withBookingTiming(service, booking);
     staffFilter ??= booking.staff_id;
   }
-  const staff = await eligibleStaff(c.env.DB, biz.id, service.id, staffFilter);
+  const staff = await eligibleStaffForAll(c.env.DB, biz.id, serviceIds, staffFilter);
   const slots = await computeSlots(
     c.env.DB,
     biz,

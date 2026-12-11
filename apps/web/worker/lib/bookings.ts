@@ -370,6 +370,7 @@ export async function upsertCustomer(
 export interface CreateBookingArgs {
   business: BookingBusiness;
   service: BookingService;
+  addOnServiceIds?: readonly string[];
   staffId: string;
   startsAt: number;
   customerId: string;
@@ -413,8 +414,8 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
         .prepare(
           `INSERT INTO bookings (id, business_id, confirmation_code, customer_id, staff_id, service_id, service_name, price_agorot,
              duration_minutes, buffer_before_minutes, buffer_after_minutes, starts_at, ends_at, status, source, customer_note,
-             idempotency_key, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'confirmed', ?14, ?15, ?16, ?17, ?17)`,
+             idempotency_key, created_at, updated_at, add_on_service_ids)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'confirmed', ?14, ?15, ?16, ?17, ?17, ?18)`,
         )
         .bind(
           id,
@@ -434,6 +435,7 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
           a.note,
           a.idempotencyKey,
           now,
+          JSON.stringify(a.addOnServiceIds ?? []),
         ),
       ...reservationStmts(db, a.business.id, a.staffId, id, ticks),
       eventStmt(db, a.business.id, id, 'created', a.actorUserId ? 'user' : 'customer', a.actorUserId, {
@@ -619,12 +621,19 @@ export interface BookingRow {
   business_id: string;
   staff_id: string;
   service_id: string | null;
+  add_on_service_ids: string;
   starts_at: number;
   ends_at: number;
   status: string;
   duration_minutes: number;
   buffer_before_minutes: number;
   buffer_after_minutes: number;
+}
+
+export function bookingServiceIds(booking: BookingRow): string[] {
+  if (!booking.service_id) return [];
+  const addOnIds = JSON.parse(booking.add_on_service_ids) as string[];
+  return [booking.service_id, ...addOnIds];
 }
 
 /**
@@ -649,6 +658,13 @@ export async function rescheduleBooking(
   actor: { type: 'customer' | 'user'; userId: string | null },
 ) {
   if (booking.status !== 'confirmed') throw new ApiError('BUSINESS_RULE');
+  const serviceIds = bookingServiceIds(booking);
+  if (
+    serviceIds.length > 1 &&
+    !(await eligibleStaffForAll(db, booking.business_id, serviceIds, staffId)).length
+  ) {
+    throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
+  }
   const endsAt = startsAt + booking.duration_minutes * 60_000;
   const ticks = occupiedTicks(startsAt, endsAt, booking.buffer_before_minutes, booking.buffer_after_minutes);
   const now = Date.now();
@@ -713,4 +729,4 @@ export async function cancelBooking(
 }
 
 export const BOOKING_ROW_COLUMNS =
-  'id, business_id, staff_id, service_id, starts_at, ends_at, status, duration_minutes, buffer_before_minutes, buffer_after_minutes';
+  'id, business_id, staff_id, service_id, starts_at, ends_at, status, duration_minutes, buffer_before_minutes, buffer_after_minutes, add_on_service_ids';
