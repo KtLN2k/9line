@@ -62,9 +62,15 @@ jobs:
         working-directory: apps/mobile/android/app/build/outputs/apk/debug
         run: |
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
-          "$apksigner" verify --print-certs app-debug.apk > signing-certificate.txt
-          sha1=$(awk '/^Signer #1 certificate SHA-1 digest:/ {print $NF}' signing-certificate.txt)
-          [[ "$sha1" =~ ^[[:xdigit:]]{40}$ ]]
+          echo "Using ${apksigner:-no apksigner found}"
+          # tee keeps apksigner's output in the log. Its signer label differs between versions
+          # ("Signer #1 certificate ..." or "Signer (minSdkVersion=...) certificate ..."), so match the digest line.
+          "$apksigner" verify --print-certs app-debug.apk | tee signing-certificate.txt
+          sha1=$(grep -m 1 'certificate SHA-1 digest:' signing-certificate.txt | awk '{print $NF}' | tr -d ':' || true)
+          if [[ ! "$sha1" =~ ^[[:xdigit:]]{40}$ ]]; then
+            echo "::error::No SHA-1 digest found in the apksigner output above."
+            exit 1
+          fi
           printf '### Android debug APK\n\nPackage: `il.co.nineline.app`\n\nSigning certificate SHA-1: `%s`\n' \
             "$sha1" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
