@@ -1,5 +1,4 @@
 import { areaLabel, SearchQuery, type SearchResult, SuggestionInput } from '@9line/shared';
-import { he } from '@9line/shared/i18n';
 import { Hono } from 'hono';
 import { newId } from '../lib/crypto';
 import { ApiError } from '../lib/errors';
@@ -32,32 +31,32 @@ search.get('/search', async (c) => {
   const since = Date.now() - 60 * 86_400_000;
   // Order: pages that are filled in and in use first, then by name. No paid placement.
   const { results } = await c.env.DB.prepare(
-    `SELECT b.slug, b.name, b.category, COALESCE(b.category_key, b.category) AS categoryKey,
-            (SELECT label_he FROM categories x WHERE x.key = COALESCE(b.category_key, b.category)) AS categoryDbLabel,
+    `SELECT b.slug, b.name, cat.label_he AS categoryLabel,
             p.city, p.area, p.description, p.logo_media_id AS logoId,
             (SELECT group_concat(label_he, '|') FROM (
                SELECT DISTINCT t.label_he FROM services s JOIN service_types t ON t.key = s.service_type_key
-                WHERE s.business_id = b.id AND s.is_active = 1 AND s.archived_at IS NULL AND t.is_active = 1
+                WHERE s.business_id = b.id AND s.is_active = 1 AND s.archived_at IS NULL
+                  AND t.is_active = 1 AND t.category_key = cat.key
                 ORDER BY t.sort_order)) AS types,
             ((p.logo_media_id IS NOT NULL) + (p.cover_media_id IS NOT NULL) + (p.description IS NOT NULL)
               + ((SELECT COUNT(*) FROM services s WHERE s.business_id = b.id AND s.is_active = 1 AND s.archived_at IS NULL) >= 3)
               + 2 * EXISTS (SELECT 1 FROM bookings k WHERE k.business_id = b.id AND k.created_at >= ?5)) AS score
-       FROM businesses b LEFT JOIN business_profiles p ON p.business_id = b.id
+       FROM businesses b JOIN categories cat ON cat.key = COALESCE(b.category_key, b.category) AND cat.is_active = 1
+        LEFT JOIN business_profiles p ON p.business_id = b.id
       WHERE b.status = 'published' AND b.is_demo = 0 AND b.booking_enabled = 1 AND b.search_listed = 1
-        AND COALESCE(b.category_key, b.category) = ?1
+        AND cat.key = ?1
         AND (?2 IS NULL OR p.area = ?2)
-        AND (?3 IS NULL OR EXISTS (SELECT 1 FROM services s WHERE s.business_id = b.id AND s.service_type_key = ?3
-                                     AND s.is_active = 1 AND s.archived_at IS NULL))
-      ORDER BY score DESC, b.name
+        AND (?3 IS NULL OR EXISTS (SELECT 1 FROM services s JOIN service_types t ON t.key = s.service_type_key
+                                    WHERE s.business_id = b.id AND t.key = ?3 AND t.category_key = cat.key
+                                      AND t.is_active = 1 AND s.is_active = 1 AND s.archived_at IS NULL))
+      ORDER BY score DESC, b.name, b.slug
       LIMIT ?4 OFFSET ?6`,
   )
     .bind(q.category, q.area ?? null, q.serviceType ?? null, PAGE_SIZE + 1, since, (q.page - 1) * PAGE_SIZE)
     .all<{
       slug: string;
       name: string;
-      category: keyof typeof he.categories;
-      categoryKey: string;
-      categoryDbLabel: string | null;
+      categoryLabel: string;
       city: string | null;
       area: string | null;
       description: string | null;
@@ -67,15 +66,14 @@ search.get('/search', async (c) => {
   const businesses: SearchResult[] = results.slice(0, PAGE_SIZE).map((r) => ({
     slug: r.slug,
     name: r.name,
-    categoryLabel:
-      r.categoryKey === r.category ? he.categories[r.category] : (r.categoryDbLabel ?? he.categories.other),
+    categoryLabel: r.categoryLabel,
     city: r.city,
     area: areaLabel(r.area),
     description: r.description ? r.description.slice(0, 160) : null,
     logoUrl: r.logoId ? `/api/v1/media/${r.logoId}` : null,
     serviceTypes: r.types ? r.types.split('|').slice(0, 4) : [],
   }));
-  c.header('Cache-Control', 'public, max-age=60');
+  c.header('Cache-Control', 'no-store');
   return c.json({ businesses, page: q.page, hasMore: results.length > PAGE_SIZE });
 });
 

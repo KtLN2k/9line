@@ -155,7 +155,8 @@ async function deliverPush(env: AppEnv['Bindings'], row: OutboxRow): Promise<Out
     `SELECT pd.id, pd.platform, pd.token FROM push_devices pd
        JOIN memberships m ON m.user_id = pd.user_id
        JOIN users u ON u.id = pd.user_id
-      WHERE m.business_id = ?1 AND m.role = 'business_owner' AND u.deleted_at IS NULL AND pd.user_id IS NOT ?2
+      WHERE m.business_id = ?1 AND m.role = 'business_owner' AND u.deleted_at IS NULL AND u.blocked_at IS NULL
+        AND pd.user_id IS NOT ?2
       ORDER BY pd.id`,
   )
     .bind(row.business_id, payload.actorUserId ?? null)
@@ -218,7 +219,9 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
   const origin = env.PUBLIC_ORIGIN;
 
   if (row.template === 'user_welcome') {
-    const u = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?1 AND deleted_at IS NULL')
+    const u = await env.DB.prepare(
+      'SELECT email, name FROM users WHERE id = ?1 AND deleted_at IS NULL AND blocked_at IS NULL',
+    )
       .bind(payload.userId ?? '')
       .first<{ email: string; name: string | null }>();
     if (!u) return 'stale';
@@ -291,7 +294,8 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
     if (enabled === 0) return 'disabled';
     const { results: owners } = await env.DB.prepare(
       `SELECT u.email FROM memberships m JOIN users u ON u.id = m.user_id
-        WHERE m.business_id = ?1 AND m.role = 'business_owner' AND u.deleted_at IS NULL ORDER BY u.email`,
+        WHERE m.business_id = ?1 AND m.role = 'business_owner'
+          AND u.deleted_at IS NULL AND u.blocked_at IS NULL ORDER BY u.email`,
     )
       .bind(row.business_id)
       .all<{ email: string }>();

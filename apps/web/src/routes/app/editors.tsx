@@ -63,7 +63,7 @@ export function DetailsForm({
     tiktok: b.tiktok ?? '',
     website: b.website ?? '',
   });
-  const [searchListed, setSearchListed] = useState(b.searchListed ?? true);
+  const [searchListed, setSearchListed] = useState(b.searchListed ?? false);
   const [suggesting, setSuggesting] = useState(false);
   const taxonomy = useTaxonomy().data;
   const [errors, setErrors] = useState<Record<string, string>>({});

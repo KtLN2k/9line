@@ -1,10 +1,4 @@
-import {
-  AREAS,
-  BUSINESS_CATEGORIES,
-  type BusinessCategory,
-  baseCategory,
-  type Taxonomy,
-} from '@9line/shared';
+import { AREAS, type BusinessCategory, baseCategory, type Taxonomy } from '@9line/shared';
 import { ApiError } from './errors';
 
 /**
@@ -17,14 +11,22 @@ export async function resolveCategory(
   /** The business being edited: its current category stays allowed even if the admin turned it off. */
   businessId?: string,
 ): Promise<{ category: BusinessCategory; categoryKey: string }> {
-  const key = input.categoryKey ?? input.category;
-  if ((BUSINESS_CATEGORIES as readonly string[]).includes(key)) {
-    return { category: key as BusinessCategory, categoryKey: key };
-  }
+  // Older app builds send only the base category. Keep a custom category if that base stays the same.
+  const current =
+    businessId && input.categoryKey === undefined
+      ? await db
+          .prepare('SELECT category, category_key FROM businesses WHERE id = ?1')
+          .bind(businessId)
+          .first<{ category: string; category_key: string | null }>()
+      : null;
+  const key =
+    input.categoryKey ??
+    (current?.category === input.category ? current.category_key : null) ??
+    input.category;
   const row = await db
     .prepare(
       `SELECT key FROM categories WHERE key = ?1 AND (is_active = 1
-          OR EXISTS (SELECT 1 FROM businesses WHERE id = ?2 AND category_key = ?1))`,
+          OR EXISTS (SELECT 1 FROM businesses WHERE id = ?2 AND COALESCE(category_key, category) = ?1))`,
     )
     .bind(key, businessId ?? '')
     .first<{ key: string }>();
@@ -35,12 +37,16 @@ export async function resolveCategory(
 /** A service may point to one active service type, or to none. */
 export async function checkServiceType(
   db: D1Database,
+  businessId: string,
   key: string | null | undefined,
 ): Promise<string | null> {
   if (!key) return null;
   const row = await db
-    .prepare('SELECT key FROM service_types WHERE key = ?1 AND is_active = 1')
-    .bind(key)
+    .prepare(
+      `SELECT t.key FROM service_types t JOIN businesses b ON b.id = ?2
+        WHERE t.key = ?1 AND t.is_active = 1 AND t.category_key = COALESCE(b.category_key, b.category)`,
+    )
+    .bind(key, businessId)
     .first<{ key: string }>();
   if (!row) throw new ApiError('VALIDATION_FAILED', undefined, { serviceTypeKey: 'invalid' });
   return row.key;

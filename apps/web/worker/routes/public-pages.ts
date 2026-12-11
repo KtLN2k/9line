@@ -1,9 +1,11 @@
 import { SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
+import { getCookie } from 'hono/cookie';
 import { adsPageCsp, adsTxt, externalAdsOn, newNonce } from '../lib/adsense';
 import { getPublishedBusiness } from '../lib/businesses';
 import { escapeHtml } from '../lib/security';
+import { sessionCookieName } from '../lib/session';
 import type { AppEnv } from '../lib/types';
 
 /**
@@ -11,6 +13,46 @@ import type { AppEnv } from '../lib/types';
  * Unknown / draft / suspended → same shell with 404 status + noindex. No personal data ever goes into metadata.
  */
 export const publicPages = new Hono<AppEnv>();
+
+/**
+ * A business page's own web app manifest: "Add to home screen" on /b/:slug opens that business
+ * page, not the owner's dashboard (the site's one manifest used to send everyone to /app).
+ * Only public facts go in: the business name and its page address.
+ */
+publicPages.get('/b/:slug/manifest.webmanifest', async (c) => {
+  const slug = c.req.param('slug');
+  const business = slug === SAMPLE_SLUG ? SAMPLE_BUSINESS : await getPublishedBusiness(c.env.DB, slug);
+  if (!business) return c.json({ error: 'NOT_FOUND' }, 404, { 'Cache-Control': 'no-store' });
+  const page = `/b/${encodeURIComponent(business.slug)}`;
+  const manifest = {
+    id: page,
+    name: business.name,
+    short_name: business.name.length <= 12 ? business.name : business.name.slice(0, 12).trim(),
+    description: `${business.name} · ${he.meta.bookOnline}`,
+    lang: 'he',
+    dir: 'rtl',
+    start_url: page,
+    scope: '/',
+    display: 'standalone',
+    background_color: '#ffffff',
+    theme_color: '#ffffff',
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  };
+  return new Response(JSON.stringify(manifest), {
+    headers: {
+      'Content-Type': 'application/manifest+json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+    },
+  });
+});
+
+function eligibleForAds(c: Context<AppEnv>): boolean {
+  return c.req.query('book') === undefined && !getCookie(c, sessionCookieName(c));
+}
 
 /** ads.txt for Google AdSense, only once the publisher id is configured. */
 publicPages.get('/ads.txt', (c) => {
@@ -25,11 +67,12 @@ publicPages.get('/ads.txt', (c) => {
  */
 publicPages.get('/', async (c) => {
   const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url));
-  const ads = shell.ok ? await externalAdsOn(c.env, 'landing_page') : null;
+  const ads =
+    shell.ok && eligibleForAds(c) ? await externalAdsOn(c.env, 'landing_page').catch(() => null) : null;
   // An asset response's headers are immutable, and the app adds its security headers on the way
   // out, so pass on a copy rather than the response itself.
   if (!ads) return new Response(shell.body, shell);
-  return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, newNonce());
+  return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, { nonce: newNonce() });
 });
 
 publicPages.get('/b/:slug/*', (c) => renderBusinessShell(c.req.param('slug'), c));
@@ -63,11 +106,20 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
       business.isDemo ? '<meta name="robots" content="noindex, nofollow">' : '',
     ].join('');
     // Google ads only on a real business page, and only when every ads switch is on.
-    const ads = business.isDemo ? null : await externalAdsOn(c.env);
-    if (!ads) return rewrite(shell, title, description, head, 200);
-    // Tells the page that this document may load the ad script (see src/lib/adsense.ts).
-    head += '<meta name="9line-ads" content="on">';
-    return rewrite(shell, title, description, head, 200, newNonce());
+    const isBusinessView = c.req.path.replace(/\/$/, '') === `/b/${slug}`;
+    const ads =
+      !business.isDemo && isBusinessView && eligibleForAds(c)
+        ? await externalAdsOn(c.env).catch(() => null)
+        : null;
+    if (ads) head += '<meta name="9line-ads" content="on">';
+    return rewrite(shell, title, description, head, 200, {
+      notice: {
+        manifest: `/b/${encodeURIComponent(business.slug)}/manifest.webmanifest`,
+        // HTMLRewriter escapes only quotes in attributes; escape the rest as the head tags do.
+        homeScreenTitle: escapeHtml(business.name.slice(0, 30)),
+      },
+      nonce: ads ? newNonce() : undefined,
+    });
   }
 
   head = '<meta name="robots" content="noindex, nofollow">';
@@ -80,12 +132,18 @@ function rewrite(
   description: string | null,
   headHtml: string,
   status: number,
-  nonce?: string,
+  { nonce, notice }: { nonce?: string; notice?: { manifest: string; homeScreenTitle: string } } = {},
 ) {
   let rw = new HTMLRewriter().on('head', { element: (el) => void el.append(headHtml, { html: true }) });
   if (title !== null) rw = rw.on('title', { element: (el) => void el.setInnerContent(title) });
   if (description !== null)
     rw = rw.on('meta[name="description"]', { element: (el) => void el.setAttribute('content', description) });
+  if (notice)
+    rw = rw
+      .on('link[rel="manifest"]', { element: (el) => void el.setAttribute('href', notice.manifest) })
+      .on('meta[name="apple-mobile-web-app-title"]', {
+        element: (el) => void el.setAttribute('content', notice.homeScreenTitle),
+      });
   // With ads on, the page runs under a nonce-based policy: the app's own scripts carry the nonce,
   // and 'strict-dynamic' lets them add the ad script.
   if (nonce) {

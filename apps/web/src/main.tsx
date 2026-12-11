@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
 import { OfflineBanner } from './components/OfflineBanner';
 import { needsFreshLoad } from './lib/adsense';
+import { useRouteManifest } from './lib/manifest';
 import { loadSessionToken, setupNativeApp } from './lib/native';
 import { listenForPushTaps } from './lib/push';
 import { setupPwa } from './lib/pwa';
@@ -33,6 +34,7 @@ import { SearchPage } from './routes/Search';
 import { AccessibilityPage, ContactPage, NotFoundPage, PrivacyPage, TermsPage } from './routes/StaticPages';
 
 function Root() {
+  useRouteManifest();
   return (
     <SessionProvider>
       <ToastProvider>
@@ -51,7 +53,7 @@ function Root() {
  */
 function freshLoadGuard({ request }: { request: Request }) {
   const url = new URL(request.url);
-  if (!needsFreshLoad(url.pathname)) return null;
+  if (!needsFreshLoad(url.pathname, url.search)) return null;
   window.location.assign(`${url.pathname}${url.search}${url.hash}`);
   return new Promise<null>(() => {});
 }

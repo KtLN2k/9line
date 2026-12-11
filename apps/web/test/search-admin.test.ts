@@ -38,7 +38,9 @@ describe('search', () => {
   it('finds published businesses by category, area and service type, and respects opting out', async () => {
     const a = await setupBusiness('search-a');
     const b = await setupBusiness('search-b');
-    expect((await details(a.client, a.businessId, { area: 'tel_aviv' })).status).toBe(200);
+    expect((await details(a.client, a.businessId, { area: 'tel_aviv', searchListed: true })).status).toBe(
+      200,
+    );
     expect((await details(b.client, b.businessId, { area: 'haifa' })).status).toBe(200);
     // Tag A's service as a men's haircut.
     const svc = (await (await a.client.get(`/api/v1/biz/${a.businessId}/services`)).json()) as {
@@ -65,6 +67,16 @@ describe('search', () => {
         })
       ).status,
     ).toBe(400);
+    expect(
+      (
+        await a.client.patch(`/api/v1/biz/${a.businessId}/services/${serviceId}`, {
+          name: 'תספורת',
+          durationMinutes: 30,
+          priceAgorot: 5000,
+          serviceTypeKey: 'manicure',
+        })
+      ).status,
+    ).toBe(400);
     await env.DB.prepare('UPDATE businesses SET booking_enabled = 1 WHERE id IN (?1, ?2)')
       .bind(a.businessId, b.businessId)
       .run();
@@ -77,11 +89,18 @@ describe('search', () => {
         }
       ).businesses;
     const all = await find('category=barber');
-    expect(all.map((x) => x.slug)).toEqual(expect.arrayContaining(['search-a', 'search-b']));
+    expect(all.map((x) => x.slug)).toEqual(['search-a']);
     expect(all.some((x) => x.slug === 'demo-barber')).toBe(false);
+    expect((await details(b.client, b.businessId, { searchListed: true })).status).toBe(200);
+    expect((await find('category=barber')).map((x) => x.slug)).toEqual(
+      expect.arrayContaining(['search-a', 'search-b']),
+    );
     expect((await find('category=barber&area=tel_aviv')).map((x) => x.slug)).toContain('search-a');
     expect((await find('category=barber&area=tel_aviv')).map((x) => x.slug)).not.toContain('search-b');
     expect((await find('category=barber&serviceType=mens_cut')).map((x) => x.slug)).toEqual(['search-a']);
+    await env.DB.prepare("UPDATE service_types SET is_active = 0 WHERE key = 'mens_cut'").run();
+    expect(await find('category=barber&serviceType=mens_cut')).toEqual([]);
+    await env.DB.prepare("UPDATE service_types SET is_active = 1 WHERE key = 'mens_cut'").run();
     expect((await find('category=nails')).length).toBe(0);
     expect((await call('/api/v1/public/search?category=barber&area=moon')).status).toBe(400);
 
@@ -143,6 +162,7 @@ describe('admin tools', () => {
       .bind(businessId)
       .first();
     expect(stored).toEqual({ category: 'other', category_key: key });
+    expect((await details(client, businessId, { category: 'other' })).status).toBe(200);
     const page = (await (await call('/api/v1/public/businesses/admin-tax')).json()) as {
       business: { categoryLabel: string | null };
     };
@@ -194,6 +214,11 @@ describe('admin tools', () => {
     const admin = await setupBusiness('admin-signups');
     await makeAdmin(admin.email);
     const bot = await setupBusiness('bot-signup');
+    const visitor = new Client();
+    const forgot = await visitor.post('/api/v1/auth/forgot', { email: bot.email });
+    const { devLink } = (await forgot.json()) as { devLink: string };
+    const token = new URLSearchParams(new URL(devLink).hash.slice(1)).get('token');
+    expect(token).toBeTruthy();
     const list = (await (await admin.client.get('/api/v1/admin/signups')).json()) as {
       signups: { id: string; email: string; businesses: { slug: string }[]; signals: string[] }[];
     };
@@ -209,6 +234,13 @@ describe('admin tools', () => {
     );
     // Signed out at once, and the business is suspended.
     expect((await bot.client.get(`/api/v1/biz/${bot.businessId}`)).status).toBe(401);
+    expect(
+      (await visitor.post('/api/v1/auth/reset', { token, password: 'reset-password-test' })).status,
+    ).toBe(422);
+    expect(
+      (await visitor.post('/api/v1/auth/login', { email: bot.email, password: 'correct-horse-battery' }))
+        .status,
+    ).toBe(401);
     const biz = await env.DB.prepare('SELECT status FROM businesses WHERE id = ?1')
       .bind(bot.businessId)
       .first();
@@ -219,6 +251,12 @@ describe('admin tools', () => {
       (await admin.client.post(`/api/v1/admin/users/${self?.id}/block`, { reason: 'test test' })).status,
     ).toBe(422);
     expect((await admin.client.post(`/api/v1/admin/users/${id}/unblock`)).status).toBe(200);
+    expect(
+      (await visitor.post('/api/v1/auth/login', { email: bot.email, password: 'correct-horse-battery' }))
+        .status,
+    ).toBe(200);
+    await env.DB.prepare('UPDATE users SET deleted_at = ?2 WHERE id = ?1').bind(id, Date.now()).run();
+    expect((await admin.client.post(`/api/v1/admin/users/${id}/unblock`)).status).toBe(404);
   });
 
   it('flags signup hints', () => {

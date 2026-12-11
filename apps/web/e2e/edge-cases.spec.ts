@@ -117,8 +117,12 @@ async function checkPage(page: Page, slug: string, name: string, tag: string) {
     const hiddenUnderBar = await page.evaluate(async () => {
       window.scrollTo(0, document.documentElement.scrollHeight);
       await new Promise((r) => setTimeout(r, 100));
-      const bar = document.querySelector('[data-booking-bar]');
-      const top = bar && bar.getBoundingClientRect().height > 0 ? bar.getBoundingClientRect().top : Infinity;
+      // The tablet booking bar, or on phones the floating tab bar and its raised centre button.
+      const tops = ['[data-booking-bar]', '.bottom-nav-bar', '.bottom-nav-add']
+        .map((s) => document.querySelector(s)?.getBoundingClientRect())
+        .filter((r) => r && r.height > 0)
+        .map((r) => (r as DOMRect).top);
+      const top = Math.min(Infinity, ...tops);
       return [...document.querySelectorAll('footer a, footer p, footer img')]
         .filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().bottom > top + 1)
         .map((e) => e.textContent?.trim().slice(0, 20) || e.tagName);

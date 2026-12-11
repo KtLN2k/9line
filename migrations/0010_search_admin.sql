@@ -1,17 +1,20 @@
--- 0009: business search (off until the platform admin turns it on) and admin tools.
+-- 0010: business search (off until the platform admin turns it on) and admin tools.
 -- Forward-only. Apply to preview before production, e.g.
 --   wrangler d1 migrations apply 9line-preview-db --env preview --remote
 
 -- Search stays off until the platform admin turns it on.
 INSERT INTO feature_flags (key, enabled, updated_at) VALUES ('customer_search', 0, 0);
 
+-- Moderation blocks are reversible and separate from deletion.
+ALTER TABLE users ADD COLUMN blocked_at INTEGER;
+
 -- The category a business is listed under. The original `category` column keeps its fixed set
 -- (design defaults rely on it); categories the admin adds later live only here, with `category`
 -- set to 'other'. NULL means "same as category".
 ALTER TABLE businesses ADD COLUMN category_key TEXT REFERENCES categories(key);
 UPDATE businesses SET category_key = category;
--- Owners can keep their business out of search results.
-ALTER TABLE businesses ADD COLUMN search_listed INTEGER NOT NULL DEFAULT 1 CHECK (search_listed IN (0, 1));
+-- Owners explicitly choose whether their business appears in search results.
+ALTER TABLE businesses ADD COLUMN search_listed INTEGER NOT NULL DEFAULT 0 CHECK (search_listed IN (0, 1));
 -- Fixed area of the country (keys in packages/shared/src/search.ts), for search.
 ALTER TABLE business_profiles ADD COLUMN area TEXT;
 CREATE INDEX idx_businesses_search ON businesses(status, category_key);

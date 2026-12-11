@@ -71,8 +71,8 @@ test.describe('end-to-end: owner sets up, customer books, owner sees it', () => 
     await expect(c.getByRole('heading', { level: 1, name: 'המספרה של דנה' })).toBeVisible();
     // Mobile: pick the service on the page, then the sticky bar opens date & time.
     await c.locator('label').filter({ hasText: 'תספורת גברים' }).click();
-    await expect(c.getByText(/תספורת גברים\s*·/)).toBeVisible();
-    await c.getByRole('button', { name: 'בחירת מועד' }).click();
+    await expect(c.locator('[data-demo=open-booking-phone]')).toHaveAccessibleName('קביעת תור: תספורת גברים');
+    await c.locator('[data-demo=open-booking-phone]').click();
     const flow = c.getByRole('dialog');
     const slot = flow
       .locator('fieldset button[aria-pressed]')

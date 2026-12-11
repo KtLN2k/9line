@@ -62,7 +62,7 @@ test.describe('native app feel on mobile', () => {
     await page.context().clearCookies();
     await page.goto(`/b/${slug}`);
     await page.locator('label').filter({ hasText: 'תספורת' }).first().click();
-    await page.getByRole('button', { name: 'בחירת מועד' }).click();
+    await page.locator('[data-demo=open-booking-phone]').click();
     await expect(page.getByRole('dialog')).toBeVisible();
     expect(await count(page, 'back')).toBeGreaterThan(0);
     expect(await count(page, 'forward')).toBeGreaterThan(0);

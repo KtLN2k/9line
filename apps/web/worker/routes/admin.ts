@@ -45,7 +45,7 @@ admin.get('/stats', async (c) => {
   const month = now - 30 * 86_400_000;
   const row = await c.env.DB.prepare(
     `SELECT
-       (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS users,
+       (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND blocked_at IS NULL) AS users,
        (SELECT COUNT(*) FROM businesses WHERE is_demo = 0) AS businesses,
        (SELECT COUNT(*) FROM businesses WHERE is_demo = 0 AND status = 'published') AS publishedBusinesses,
        (SELECT COUNT(DISTINCT bk.business_id) FROM bookings bk JOIN businesses b ON b.id = bk.business_id
@@ -397,7 +397,7 @@ admin.post('/suggestions/:id', async (c) => {
  */
 admin.get('/signups', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.email_verified AS emailVerified, u.created_at AS createdAt, u.deleted_at AS blockedAt,
+    `SELECT u.id, u.email, u.email_verified AS emailVerified, u.created_at AS createdAt, u.blocked_at AS blockedAt,
             u.is_super_admin AS isSuperAdmin,
             (SELECT group_concat(DISTINCT a.provider_id) FROM auth_accounts a WHERE a.user_id = u.id) AS providers,
             (SELECT json_group_array(json_object('id', b.id, 'name', b.name, 'slug', b.slug, 'status', b.status,
@@ -405,7 +405,7 @@ admin.get('/signups', async (c) => {
                       'bookings', (SELECT COUNT(*) FROM bookings k WHERE k.business_id = b.id)))
                FROM memberships m JOIN businesses b ON b.id = m.business_id
               WHERE m.user_id = u.id AND m.role = 'business_owner') AS businesses
-       FROM users u ORDER BY u.created_at DESC LIMIT 200`,
+       FROM users u WHERE u.deleted_at IS NULL ORDER BY u.created_at DESC LIMIT 200`,
   ).all<{
     id: string;
     email: string;
@@ -458,7 +458,7 @@ admin.post('/users/:id/block', async (c) => {
   const id = c.req.param('id');
   if (id === user.id) throw new ApiError('BUSINESS_RULE', 'אי אפשר לחסום את החשבון שלך.');
   const target = await c.env.DB.prepare(
-    'SELECT is_super_admin AS a FROM users WHERE id = ?1 AND deleted_at IS NULL',
+    'SELECT is_super_admin AS a FROM users WHERE id = ?1 AND deleted_at IS NULL AND blocked_at IS NULL',
   )
     .bind(id)
     .first<{ a: number }>();
@@ -466,14 +466,16 @@ admin.post('/users/:id/block', async (c) => {
   if (target.a === 1) throw new ApiError('BUSINESS_RULE', 'אי אפשר לחסום מנהל מערכת.');
   const now = Date.now();
   await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE users SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1').bind(id, now),
+    c.env.DB.prepare('UPDATE users SET blocked_at = ?2, updated_at = ?2 WHERE id = ?1').bind(id, now),
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id),
+    c.env.DB.prepare('DELETE FROM auth_verifications WHERE user_id = ?1').bind(id),
     c.env.DB.prepare(
       `UPDATE businesses SET status = 'suspended', booking_enabled = 0, suspended_reason = ?2, updated_at = ?3
-        WHERE status != 'closed' AND id IN (
+        WHERE status NOT IN ('closed', 'suspended') AND id IN (
           SELECT m.business_id FROM memberships m WHERE m.user_id = ?1 AND m.role = 'business_owner'
-             AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.business_id = m.business_id
-                               AND o.role = 'business_owner' AND o.user_id != ?1))`,
+             AND NOT EXISTS (SELECT 1 FROM memberships o JOIN users u ON u.id = o.user_id
+                             WHERE o.business_id = m.business_id AND o.role = 'business_owner'
+                               AND o.user_id != ?1 AND u.deleted_at IS NULL AND u.blocked_at IS NULL))`,
     ).bind(id, reason, now),
     auditStmt(c.env.DB, 'admin.user_block', {
       actorUserId: user.id,
@@ -490,7 +492,7 @@ admin.post('/users/:id/unblock', async (c) => {
   const id = c.req.param('id');
   const r = await c.env.DB.batch([
     c.env.DB.prepare(
-      'UPDATE users SET deleted_at = NULL, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NOT NULL',
+      'UPDATE users SET blocked_at = NULL, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NULL AND blocked_at IS NOT NULL',
     ).bind(id, Date.now()),
     auditStmt(c.env.DB, 'admin.user_unblock', { actorUserId: user.id, targetType: 'user', targetId: id }),
   ]);

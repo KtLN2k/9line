@@ -1,12 +1,16 @@
 # 9line as an installable web app (PWA)
 
-Business owners can add 9line to their home screen and open it full screen, like an app. There is no separate native app.
+Business owners can add 9line to their home screen and open it full screen, like an app. Customers can save a business page the same way, and it reopens on that business page, not on the dashboard. (Until December 2026 every page linked the one manifest, whose `start_url` is `/app`, so a saved business page opened the sign-in screen.)
 
 ## What is in place
 
 | Part | Where |
 |---|---|
-| Manifest: name, `start_url` `/app`, standalone, RTL/Hebrew, theme `#0b202b`, shortcuts "היום" and "יומן" | `apps/web/public/manifest.webmanifest` |
+| Owner manifest (dashboard, sign-in, admin): name, `start_url` `/app`, standalone, RTL/Hebrew, theme `#0b202b`, shortcuts "היום" and "יומן" | `apps/web/public/manifest.webmanifest` |
+| Site manifest (home page, legal pages): `start_url` `/` | `apps/web/public/site.webmanifest` |
+| A business page's own manifest: `id` and `start_url` `/b/<slug>`, the business name, 9line icons. Drafts and unknown pages get 404 | `GET /b/:slug/manifest.webmanifest` in `worker/routes/public-pages.ts` |
+| Which manifest a page links to: the worker writes the business one into `/b/<slug>` HTML (with the business name as the iPhone icon title); in the app, `useRouteManifest` swaps the link on every screen change | `src/lib/manifest.ts` |
+| "Save to phone" for customers on a business page: the "שמירה" tab in the phone tab bar, and a small card after 10 seconds, once per business per device, never over the booking sheet, never in an installed page or the native app | `src/components/business/SaveToPhone.tsx` |
 | Icons: 192 and 512 (rounded tile), 512 maskable (with safe-zone padding), 180 for iOS | `apps/web/public/icons/` (generated from `brand/9line-favicon.svg`) |
 | iOS tags: `apple-touch-icon`, `apple-mobile-web-app-*`, `viewport-fit=cover` | `apps/web/index.html` |
 | Offline screen: says there is no connection, explains that nothing is kept on the device, retries, and reloads by itself when the server answers | `apps/web/public/offline.html` (+ `.css`, `.js`) |

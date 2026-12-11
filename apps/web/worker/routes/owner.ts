@@ -112,7 +112,7 @@ owner.post('/', async (c) => {
       user.id,
       now,
       cat.categoryKey,
-      input.searchListed === false ? 0 : 1,
+      input.searchListed === true ? 1 : 0,
     ),
     c.env.DB.prepare(
       `INSERT INTO business_profiles (business_id, description, address, city, phone, whatsapp, public_email, instagram, website, updated_at, facebook, tiktok, area)
@@ -461,7 +461,7 @@ owner.post('/:businessId/services', async (c) => {
     .first<{ n: number; m: number }>();
   if ((count?.n ?? 0) >= 100) throw new ApiError('BUSINESS_RULE');
   const image = await serviceImage(c, s.imageMediaId);
-  const serviceType = await checkServiceType(c.env.DB, s.serviceTypeKey);
+  const serviceType = await checkServiceType(c.env.DB, bid(c), s.serviceTypeKey);
   const id = newId();
   const now = Date.now();
   await c.env.DB.prepare(
@@ -494,7 +494,7 @@ owner.patch('/:businessId/services/:serviceId', async (c) => {
   const keepImage = s.imageMediaId === undefined;
   const image = keepImage ? null : await serviceImage(c, s.imageMediaId);
   const keepType = s.serviceTypeKey === undefined;
-  const serviceType = keepType ? null : await checkServiceType(c.env.DB, s.serviceTypeKey);
+  const serviceType = keepType ? null : await checkServiceType(c.env.DB, bid(c), s.serviceTypeKey);
   const r = await c.env.DB.prepare(
     `UPDATE services SET name = ?3, description = ?4, duration_minutes = ?5, buffer_after_minutes = ?6, price_agorot = ?7, price_is_from = ?8,
             is_active = ?9, updated_at = ?10, image_media_id = CASE WHEN ?11 = 1 THEN image_media_id ELSE ?12 END, combinable = ?13,

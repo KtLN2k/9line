@@ -96,12 +96,20 @@ describe('business page with Google ads', () => {
       '/',
       '/app',
       '/login',
+      `/b/${slug}?book=1`,
+      `/b/${slug}/unsupported`,
       '/m/some-token',
       '/api/v1/public/ads?placement=booking_confirmation&category=barber',
     ]) {
       const other = await call(path, undefined, { ...ADS, ASSETS: builtAssets });
       expect(other.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
     }
+    const signedIn = await call(
+      `/b/${slug}`,
+      { headers: { Cookie: 'nl_session=abc; __Host-nl_session=abc' } },
+      { ...ADS, ASSETS: builtAssets },
+    );
+    expect(signedIn.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
   });
 
   it('never opens the policy on the demo or sample pages', async () => {

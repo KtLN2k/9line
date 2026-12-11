@@ -97,6 +97,8 @@ async function consumeToken(c: Context<AppEnv>, token: string, purpose: 'email_v
   return c.env.DB.prepare(
     `UPDATE auth_verifications SET used_at = ?3
       WHERE value_hash = ?1 AND purpose = ?2 AND used_at IS NULL AND expires_at > ?3
+        AND EXISTS (SELECT 1 FROM users WHERE id = auth_verifications.user_id
+                    AND deleted_at IS NULL AND blocked_at IS NULL)
      RETURNING user_id`,
   )
     .bind(await sha256(token), purpose, Date.now())
@@ -182,7 +184,7 @@ auth.post('/login', async (c) => {
   const input = await body(c, LoginInput);
   await rateLimit(c, 'login-email', { limit: 10, windowSeconds: 900, key: input.email });
   const row = await c.env.DB.prepare(
-    'SELECT id, password_hash FROM users WHERE email = ?1 AND deleted_at IS NULL',
+    'SELECT id, password_hash FROM users WHERE email = ?1 AND deleted_at IS NULL AND blocked_at IS NULL',
   )
     .bind(input.email)
     .first<{ id: string; password_hash: string | null }>();
@@ -243,7 +245,9 @@ auth.post('/forgot', async (c) => {
   await rateLimit(c, 'forgot-ip', { limit: 10, windowSeconds: 3600 });
   const { email } = await body(c, ForgotInput);
   await rateLimit(c, 'forgot-email', { limit: 3, windowSeconds: 3600, key: email });
-  const user = await c.env.DB.prepare('SELECT id, email FROM users WHERE email = ?1 AND deleted_at IS NULL')
+  const user = await c.env.DB.prepare(
+    'SELECT id, email FROM users WHERE email = ?1 AND deleted_at IS NULL AND blocked_at IS NULL',
+  )
     .bind(email)
     .first<{ id: string; email: string }>();
   // Same answer whether or not the account exists.
@@ -354,21 +358,23 @@ async function resolveOAuthUser(
   p: OAuthProvider,
   identity: OAuthIdentity,
   appleName: string | null,
-): Promise<{ userId: string } | { error: 'email_unverified' }> {
+): Promise<{ userId: string } | { error: 'email_unverified' | 'failed' }> {
   const now = Date.now();
   const linked = await c.env.DB.prepare(
-    `SELECT u.id, a.id AS accountId FROM auth_accounts a JOIN users u ON u.id = a.user_id
-      WHERE a.provider_id = ?1 AND a.account_id = ?2 AND u.deleted_at IS NULL`,
+    `SELECT u.id, a.id AS accountId, u.deleted_at AS deletedAt, u.blocked_at AS blockedAt
+       FROM auth_accounts a JOIN users u ON u.id = a.user_id WHERE a.provider_id = ?1 AND a.account_id = ?2`,
   )
     .bind(p, identity.subject)
-    .first<{ id: string; accountId: string }>();
+    .first<{ id: string; accountId: string; deletedAt: number | null; blockedAt: number | null }>();
+  if (linked && (linked.deletedAt !== null || linked.blockedAt !== null)) return { error: 'failed' };
   let userId = linked?.id;
   if (!userId) {
     const byEmail = await c.env.DB.prepare(
-      'SELECT id, email_verified FROM users WHERE email = ?1 AND deleted_at IS NULL',
+      'SELECT id, email_verified, deleted_at, blocked_at FROM users WHERE email = ?1',
     )
       .bind(identity.email)
-      .first<{ id: string; email_verified: number }>();
+      .first<{ id: string; email_verified: number; deleted_at: number | null; blocked_at: number | null }>();
+    if (byEmail && (byEmail.deleted_at !== null || byEmail.blocked_at !== null)) return { error: 'failed' };
     // Link to an existing account only when the provider vouches for the address.
     if (byEmail && !identity.emailVerified) return { error: 'email_unverified' };
     const stmts: D1PreparedStatement[] = [];
@@ -442,7 +448,7 @@ async function finishOAuth(
   );
   if (!identity) return c.redirect('/login?oauth=failed', 302);
   const result = await resolveOAuthUser(c, p, identity, appleName);
-  if ('error' in result) return c.redirect('/login?oauth=email_unverified', 302);
+  if ('error' in result) return c.redirect(`/login?oauth=${result.error}`, 302);
   await createSession(c, result.userId);
   return c.redirect(stored.returnTo ?? '/app', 302);
 }
@@ -501,6 +507,8 @@ auth.post('/native/:provider', async (c) => {
   const identity = await exchangeNativeCode(c.env, p, input.code, origin(c));
   if (!identity) throw new ApiError('UNAUTHENTICATED', he.auth.oauthErrors.failed);
   const result = await resolveOAuthUser(c, p, identity, input.name || null);
+  if ('error' in result && result.error === 'failed')
+    throw new ApiError('UNAUTHENTICATED', he.auth.oauthErrors.failed);
   if ('error' in result)
     throw new ApiError('CONFLICT', he.auth.oauthErrors.email_unverified, { email: 'unverified_at_provider' });
   const token = await createSession(c, result.userId);

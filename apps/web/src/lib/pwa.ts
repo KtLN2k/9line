@@ -7,11 +7,20 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-let deferred: BeforeInstallPromptEvent | null = null;
+let deferred: { event: BeforeInstallPromptEvent; manifest: string | null } | null = null;
+const currentManifest = () => document.querySelector('link[rel="manifest"]')?.getAttribute('href') ?? null;
 const listeners = new Set<() => void>();
 const notify = () => {
   for (const l of listeners) l();
 };
+
+/** A Chromium install prompt only belongs to the document manifest that produced it. */
+export function discardInstallPrompt() {
+  if (deferred && deferred.manifest !== currentManifest()) {
+    deferred = null;
+    notify();
+  }
+}
 
 /**
  * Registers the service worker (production builds only, never inside an embed) and keeps
@@ -23,7 +32,7 @@ export function setupPwa() {
   if (typeof window === 'undefined' || isNativeApp()) return;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
-    deferred = e as BeforeInstallPromptEvent;
+    deferred = { event: e as BeforeInstallPromptEvent, manifest: currentManifest() };
     notify();
   });
   window.addEventListener('appinstalled', () => {
@@ -62,7 +71,8 @@ export type InstallState =
   | { kind: 'manual' };
 
 async function install() {
-  const e = deferred;
+  discardInstallPrompt();
+  const e = deferred?.event;
   if (!e) return false;
   deferred = null;
   notify();
@@ -76,7 +86,7 @@ export function useInstall(): InstallState {
       listeners.add(cb);
       return () => listeners.delete(cb);
     },
-    () => deferred !== null,
+    () => deferred !== null && deferred.manifest === currentManifest(),
     () => false,
   );
   if (isStandalone()) return { kind: 'installed' };
