@@ -34,6 +34,9 @@ export function AdSlot({
   const [ad, setAd] = useState<Ad | null>(null);
   const [adsense, setAdsense] = useState<AdsenseUnit | null>(null);
   useEffect(() => {
+    // The home page asks for an ad only when the server served it with Google ads switched on, so
+    // the home page makes no request at all while ads are off (it stays fully static).
+    if (placement === 'landing_page' && !adsPageAllowed()) return;
     const ctrl = new AbortController();
     api<{ ad: Ad | null; adsense?: AdsenseUnit }>(
       `/public/ads?placement=${placement}&category=${encodeURIComponent(category)}`,
