@@ -3,7 +3,6 @@ import {
   Bell,
   CalendarDays,
   Clock,
-  Ellipsis,
   ExternalLink,
   FileText,
   House,
@@ -25,6 +24,7 @@ import { api } from '../../lib/api';
 import { useInstall } from '../../lib/pwa';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { FullPageSpinner } from '../RequireAuth';
+import { BottomNav, type BottomNavItem } from './BottomNav';
 import { BusinessProvider, useBusinessLoader } from './BusinessContext';
 import { MobileTopBar } from './MobileTopBar';
 import { MY_BUSINESS_PATHS } from './MyBusiness';
@@ -55,7 +55,7 @@ export const APP_NAV: AppNavItem[] = [
  * team, settings and calendar sync) and "more" (a sheet with the rest).
  */
 const byPath = (to: string) => APP_NAV.find((i) => i.to === to) as AppNavItem;
-const PRIMARY_MOBILE: (AppNavItem & { match?: string[] })[] = [
+const PRIMARY_MOBILE: BottomNavItem[] = [
   byPath('/app'),
   byPath('/app/calendar'),
   byPath('/app/customers'),
@@ -204,7 +204,7 @@ function Shell({ unread }: { unread: number }) {
         <MobileTopBar unread={unread} businessName={biz.name} />
         <main
           id="main"
-          className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-36 sm:px-6 md:pb-10 lg:px-10 lg:pt-8"
+          className="mx-auto w-full max-w-[1400px] flex-1 px-4 app-main pt-5 sm:px-6 lg:px-10 lg:pt-8"
         >
           <SetupBanner />
           <div key={pathname} className="screen" data-motion={motion}>
@@ -213,57 +213,14 @@ function Shell({ unread }: { unread: number }) {
         </main>
       </div>
 
-      {/* Mobile bottom navigation, safe-area aware */}
-      <nav
-        aria-label={he.a11y.appNav}
-        className="app-chrome pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white/95 backdrop-blur-md md:hidden"
-      >
-        {PRIMARY_MOBILE.map(({ to, label, Icon, match }) => {
-          const active =
-            to === '/app'
-              ? pathname === '/app'
-              : pathname === to || pathname.startsWith(`${to}/`) || !!match?.includes(pathname);
-          return (
-            <Link
-              key={to}
-              to={to}
-              aria-current={active ? 'page' : undefined}
-              className={`press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${
-                active ? 'font-bold text-ink' : 'font-medium text-muted'
-              }`}
-            >
-              <span
-                className="nav-pill relative flex h-8 w-14 items-center justify-center rounded-full"
-                data-active={active || undefined}
-              >
-                <Icon className="size-5" aria-hidden />
-              </span>
-              {label}
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setMoreOpen(true)}
-          className={`press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${moreActive ? 'font-bold text-ink' : 'font-medium text-muted'}`}
-        >
-          <span
-            className="nav-pill relative flex h-8 w-14 items-center justify-center rounded-full"
-            data-active={moreActive || undefined}
-          >
-            <Ellipsis className="size-5" aria-hidden />
-            {unread > 0 && (
-              <span
-                aria-hidden
-                className="absolute top-0 end-2 size-2.5 rounded-full bg-accent ring-2 ring-white"
-              />
-            )}
-          </span>
-          {n.more}
-          {unread > 0 && <span className="sr-only">({unread} התראות חדשות)</span>}
-        </button>
-      </nav>
+      <BottomNav
+        items={PRIMARY_MOBILE}
+        pathname={pathname}
+        moreActive={moreActive}
+        moreOpen={moreOpen}
+        unread={unread}
+        onMore={() => setMoreOpen(true)}
+      />
 
       <Dialog open={moreOpen} onClose={() => setMoreOpen(false)} title={n.more} variant="sheet">
         <ul>

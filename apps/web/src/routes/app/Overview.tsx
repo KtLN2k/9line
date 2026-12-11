@@ -2,6 +2,7 @@ import { formatDuration, formatPrice } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Ban, CalendarDays, ChevronDown, type LucideIcon, Paintbrush, Plus, Share2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import {
   type BookingStatus,
@@ -548,18 +549,26 @@ export function OverviewPage() {
       {creating && (
         <NewBookingDialog bundle={bundle} open onClose={() => setCreating(false)} onCreated={changed} />
       )}
-      {/* Phones: "add" stays under the thumb, above the bottom bar and the home indicator. */}
-      <button
-        type="button"
-        onClick={() => setCreating(true)}
-        aria-hidden={addVisible || undefined}
-        tabIndex={addVisible ? -1 : undefined}
-        data-shown={!addVisible || undefined}
-        className="fab fixed start-4 z-20 inline-flex min-h-13 items-center gap-2 rounded-full bg-cta px-5 text-[16px] font-bold text-on-cta shadow-[0_12px_28px_-10px_rgb(8_30_40/0.7)] md:hidden"
-      >
-        <Plus className="size-5" aria-hidden />
-        {to.addBooking}
-      </button>
+      {/* Room at the end of the page, so the last row can scroll clear of the floating button. */}
+      <div aria-hidden className="h-16 md:hidden" />
+      {/*
+        Phones: "add" stays under the thumb, above the tab bar and the home indicator. It lives in
+        <body>, outside the screen's slide-in transform, so it doesn't ride along with the animation.
+      */}
+      {createPortal(
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          aria-hidden={addVisible || undefined}
+          tabIndex={addVisible ? -1 : undefined}
+          data-shown={!addVisible || undefined}
+          className="fab fixed start-4 z-20 inline-flex min-h-13 items-center gap-2 rounded-full bg-cta px-5 text-[16px] font-bold text-on-cta shadow-[0_12px_28px_-10px_rgb(8_30_40/0.7)] md:hidden"
+        >
+          <Plus className="size-5" aria-hidden />
+          {to.addBooking}
+        </button>,
+        document.body,
+      )}
       {blocking && <BlockDialog bundle={bundle} open onClose={() => setBlocking(false)} onCreated={reload} />}
       <Dialog open={sharing} onClose={() => setSharing(false)} title={to.sharePage} variant="sheet">
         {published ? (

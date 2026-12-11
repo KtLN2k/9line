@@ -156,4 +156,95 @@ test.describe('native app feel on mobile', () => {
     await expect(sheet).toBeHidden();
     await expect(bottom.getByRole('button', { name: 'עוד' })).toBeFocused();
   });
+
+  test('tab bar: the pill slides to the tab you tap, and waits on "more" while its sheet is open', async ({
+    page,
+  }) => {
+    await createOwner(page);
+    await page.goto('/app');
+    const nav = page.locator('.bottom-nav');
+    const pill = nav.locator('.bottom-nav-indicator');
+    const centreGap = async (name: string | RegExp, role: 'link' | 'button' = 'link') => {
+      const [a, b] = [await pill.boundingBox(), await nav.getByRole(role, { name }).boundingBox()];
+      if (!a || !b) return Number.POSITIVE_INFINITY;
+      return Math.abs(a.x + a.width / 2 - (b.x + b.width / 2));
+    };
+    await expect.poll(() => centreGap('היום')).toBeLessThan(2);
+    await nav.getByRole('link', { name: 'לקוחות' }).click();
+    await expect(page).toHaveURL(/\/app\/customers$/);
+    await expect.poll(() => centreGap('לקוחות')).toBeLessThan(2);
+    await nav.getByRole('button', { name: /עוד/ }).click();
+    await expect.poll(() => centreGap(/עוד/, 'button')).toBeLessThan(2);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => centreGap('לקוחות')).toBeLessThan(2);
+  });
+
+  test('the tab bar never hides content: every screen scrolls its last line clear of it', async ({
+    page,
+  }) => {
+    await createOwner(page);
+    const paths = [
+      '/app',
+      '/app/calendar',
+      '/app/bookings',
+      '/app/customers',
+      '/app/notifications',
+      '/app/business',
+      '/app/services',
+      '/app/availability',
+      '/app/team',
+      '/app/page',
+      '/app/integrations',
+      '/app/settings',
+    ];
+    for (const path of paths) {
+      await page.goto(path);
+      await page.locator('h1').first().waitFor();
+      await page.waitForTimeout(400);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(250);
+      const r = await page.evaluate(() => {
+        const bar = document.querySelector('.bottom-nav') as HTMLElement;
+        const barTop = bar.getBoundingClientRect().top;
+        const fab = document.querySelector('.fab[data-shown]');
+        const fabTop = fab ? fab.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
+        let lowest = 0;
+        for (const el of document.querySelectorAll('#main *')) {
+          // Leaves only (text, controls, icons): a wrapper's padding is not content.
+          if (el.children.length > 0 && !(el instanceof SVGElement)) continue;
+          if (el.closest('[aria-hidden="true"], .sr-only, dialog, .sticky-above-nav')) continue;
+          const b = el.getBoundingClientRect();
+          if (b.width === 0 || b.height === 0) continue;
+          lowest = Math.max(lowest, b.bottom);
+        }
+        return { barTop, fabTop, lowest };
+      });
+      expect(r.lowest, `${path}: last content vs tab bar`).toBeLessThanOrEqual(r.barTop - 8);
+      expect(r.lowest, `${path}: last content vs floating button`).toBeLessThanOrEqual(r.fabTop - 8);
+    }
+  });
+
+  test('keyboard focus is never hidden under the top bar or the tab bar', async ({ page }) => {
+    await createOwner(page);
+    await page.goto('/app/availability');
+    await page.locator('h1').waitFor();
+    const hidden: string[] = [];
+    for (let i = 0; i < 45; i++) {
+      await page.keyboard.press('Tab');
+      const r = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || el === document.body || el.closest('.bottom-nav, .mobile-topbar')) return null;
+        // The skip link floats on top by design when focused.
+        if (getComputedStyle(el).position === 'fixed') return null;
+        const b = el.getBoundingClientRect();
+        const top = (document.querySelector('.mobile-topbar') as HTMLElement).getBoundingClientRect().bottom;
+        const bottom = (document.querySelector('.bottom-nav') as HTMLElement).getBoundingClientRect().top;
+        return b.top < top - 1 || b.bottom > bottom + 1
+          ? `${el.tagName} ${el.textContent?.slice(0, 30)} ${Math.round(b.top)}..${Math.round(b.bottom)}`
+          : null;
+      });
+      if (r) hidden.push(r);
+    }
+    expect(hidden).toEqual([]);
+  });
 });
