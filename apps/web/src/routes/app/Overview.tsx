@@ -3,6 +3,7 @@ import { he } from '@9line/shared/i18n';
 import { Ban, CalendarDays, ChevronDown, type LucideIcon, Paintbrush, Plus, Share2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { PushPrompt } from '../../components/PushNotifications';
 import {
   type BookingStatus,
   Button,
@@ -450,6 +451,7 @@ export function OverviewPage() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-6">
           {/* Main column: who is here now, who is next, the rest of today. */}
           <div className="flex min-w-0 flex-col gap-5">
+            <PushPrompt />
             <NowNext
               current={current}
               next={next}

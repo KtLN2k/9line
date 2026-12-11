@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepLinkPath, externalTarget } from '../src/lib/nativeLinks';
+import { deepLinkPath, externalTarget, pushTapPath } from '../src/lib/nativeLinks';
 
 const SITE = 'https://9line.co.il';
 
@@ -39,5 +39,24 @@ describe('links inside the iOS and Android apps', () => {
     expect(deepLinkPath('https://9line.co.il.evil.test/app', SITE)).toBeNull();
     expect(deepLinkPath('https://evil.test/app', SITE)).toBeNull();
     expect(deepLinkPath('not a url', SITE)).toBeNull();
+  });
+});
+
+describe('pushTapPath', () => {
+  it('opens dashboard paths the server sends, and nothing else', () => {
+    expect(pushTapPath({ path: '/app/bookings?booking=b_123-x' })).toBe('/app/bookings?booking=b_123-x');
+    expect(pushTapPath({ path: '/app' })).toBe('/app');
+    for (const path of [
+      'https://evil.example/app',
+      '//evil.example/app',
+      '/app/../admin',
+      '/admin',
+      '/app/bookings?booking=1&next=https://x',
+      '/app/bookings#x',
+      42,
+    ])
+      expect(pushTapPath({ path })).toBeNull();
+    expect(pushTapPath(null)).toBeNull();
+    expect(pushTapPath(undefined)).toBeNull();
   });
 });

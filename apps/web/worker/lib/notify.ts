@@ -1,4 +1,4 @@
-import { formatIsraeliPhone } from '@9line/shared';
+import { formatIsraeliPhone, formatLongDate, formatTime } from '@9line/shared';
 import { runResyncPage } from './calendar-sync';
 import { type EmailContent, emailConfigured, type SendResult, sendEmail } from './email';
 import {
@@ -14,6 +14,7 @@ import {
 import { syncBookingToGoogle } from './google-calendar';
 import { inboxAlertStmt } from './inbox';
 import { manageTokenFor, manageUrls } from './manage-link';
+import { type PushDevice, sendPush } from './push';
 import type { AppEnv } from './types';
 
 interface OutboxRow {
@@ -53,7 +54,7 @@ export const MAX_ATTEMPTS = 5;
 const STUCK_MS = 10 * 60_000;
 
 /**
- * Sends due email notifications and Google Calendar syncs. Runs after booking writes (waitUntil)
+ * Sends due emails, phone notifications and Google Calendar syncs. Runs after booking writes (waitUntil)
  * and from the cron handler. Failures are retried with exponential backoff up to MAX_ATTEMPTS;
  * each row carries a unique dedupe key, and emails go out with an idempotency key, so a retry
  * never sends the same message twice.
@@ -74,9 +75,12 @@ export async function processOutbox(env: AppEnv['Bindings'], limit = 20): Promis
     .all<OutboxRow>();
   let sent = 0;
   for (const row of results) {
-    const outcome = await (row.channel === 'calendar' ? syncCalendar(env, row) : deliver(env, row)).catch(
-      () => 'provider_error' as const,
-    );
+    const outcome = await (row.channel === 'calendar'
+      ? syncCalendar(env, row)
+      : row.channel === 'push'
+        ? deliverPush(env, row)
+        : deliver(env, row)
+    ).catch(() => 'provider_error' as const);
     const status =
       outcome === 'sent'
         ? 'sent'
@@ -102,6 +106,89 @@ export async function processOutbox(env: AppEnv['Bindings'], limit = 20): Promis
       .run();
   }
   return sent;
+}
+
+const PUSH_TITLE: Record<OwnerEvent, string> = {
+  booking_created: 'תור חדש',
+  booking_canceled: 'תור בוטל',
+  booking_rescheduled: 'תור הוזז',
+};
+
+/** The words on an owner's phone notification for a booking change. */
+export function ownerPushText(
+  kind: OwnerEvent,
+  b: { customerName: string; serviceName: string; startsAt: number; timeZone: string },
+): { title: string; body: string } {
+  const when = `${formatLongDate(b.startsAt, b.timeZone)} ב־${formatTime(b.startsAt, b.timeZone)}`;
+  return { title: `${PUSH_TITLE[kind]} · ${b.customerName}`, body: `${b.serviceName}, ${when}` };
+}
+
+/**
+ * Phone notifications to the business's owners, except whoever made the change. Devices that
+ * received it are noted in the row, so a retry after a partial failure reaches only the others.
+ */
+async function deliverPush(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome> {
+  const payload = JSON.parse(row.payload_json) as {
+    bookingId?: string;
+    actorUserId?: string | null;
+    done?: string[];
+  };
+  if (!payload.bookingId || !row.template.startsWith('owner_')) return 'stale';
+  const kind = row.template.slice(6) as OwnerEvent;
+  if (!(kind in PUSH_TITLE)) return 'stale';
+  const b = await env.DB.prepare(
+    `SELECT bk.id, bk.starts_at, bk.service_name, biz.timezone, c.name AS customer_name
+       FROM bookings bk JOIN businesses biz ON biz.id = bk.business_id JOIN customers c ON c.id = bk.customer_id
+      WHERE bk.id = ?1 AND bk.business_id = ?2`,
+  )
+    .bind(payload.bookingId, row.business_id)
+    .first<{
+      id: string;
+      starts_at: number;
+      service_name: string;
+      timezone: string;
+      customer_name: string;
+    }>();
+  if (!b) return 'stale';
+  const { results: devices } = await env.DB.prepare(
+    `SELECT pd.id, pd.platform, pd.token FROM push_devices pd
+       JOIN memberships m ON m.user_id = pd.user_id
+       JOIN users u ON u.id = pd.user_id
+      WHERE m.business_id = ?1 AND m.role = 'business_owner' AND u.deleted_at IS NULL AND pd.user_id IS NOT ?2
+      ORDER BY pd.id`,
+  )
+    .bind(row.business_id, payload.actorUserId ?? null)
+    .all<PushDevice>();
+  const done = new Set(payload.done ?? []);
+  const todo = devices.filter((d) => !done.has(d.id));
+  if (devices.length === 0) return 'no_recipient';
+  const message = {
+    ...ownerPushText(kind, {
+      customerName: b.customer_name,
+      serviceName: b.service_name,
+      startsAt: b.starts_at,
+      timeZone: b.timezone,
+    }),
+    path: `/app/bookings?booking=${b.id}`,
+    collapseId: row.id,
+  };
+  let failed = false;
+  let configured = done.size > 0;
+  for (const d of todo) {
+    const r = await sendPush(env, d, message).catch(() => 'error' as const);
+    if (r === 'sent') done.add(d.id);
+    else if (r === 'gone') await env.DB.prepare('DELETE FROM push_devices WHERE id = ?1').bind(d.id).run();
+    else if (r === 'error') failed = true;
+    if (r !== 'not_configured') configured = true;
+  }
+  if (failed) {
+    await env.DB.prepare('UPDATE notification_outbox SET payload_json = ?2 WHERE id = ?1')
+      .bind(row.id, JSON.stringify({ ...payload, done: [...done] }))
+      .run();
+    return 'provider_error';
+  }
+  if (!configured) return 'not_configured';
+  return done.size > 0 ? 'sent' : 'no_recipient';
 }
 
 async function syncCalendar(env: AppEnv['Bindings'], row: OutboxRow): Promise<string> {

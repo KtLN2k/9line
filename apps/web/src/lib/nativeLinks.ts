@@ -47,3 +47,13 @@ export function deepLinkPath(link: string, site: string): string | null {
   if (!APP_LINK_PATHS.has(url.pathname) && !url.pathname.startsWith('/app/')) return null;
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+/**
+ * The screen a tapped phone notification opens: only a path inside the owner's dashboard, as the
+ * server sends it (/app/bookings?booking=…). Anything else opens nothing.
+ */
+export function pushTapPath(data: unknown): string | null {
+  const path = (data as { path?: unknown } | null)?.path;
+  if (typeof path !== 'string' || path.length > 200) return null;
+  return /^\/app(\/[a-z-]+)*(\?booking=[A-Za-z0-9_-]{1,64})?$/.test(path) ? path : null;
+}

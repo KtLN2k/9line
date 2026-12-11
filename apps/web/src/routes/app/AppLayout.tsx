@@ -21,6 +21,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { InstallApp } from '../../components/InstallApp';
 import { Dialog, ErrorState, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
+import { refreshPush } from '../../lib/push';
 import { useInstall } from '../../lib/pwa';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { DATA_CHANGED } from '../../lib/useLoad';
@@ -144,6 +145,10 @@ export function AppLayout() {
 }
 
 function Shell({ unread }: { unread: number }) {
+  // Phones can change their notification token; register again once per start when it's on.
+  useEffect(() => {
+    void refreshPush().catch(() => {});
+  }, []);
   const [moreOpen, setMoreOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const { bundle } = useBusiness();

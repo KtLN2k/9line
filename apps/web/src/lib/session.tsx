@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { currentSessionToken, isNativeApp, storeSessionToken } from './native';
+import { disablePush } from './push';
 
 export interface SessionUser {
   id: string;
@@ -69,6 +70,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    // Stop notifications to this phone while the session can still say whose they are.
+    await disablePush().catch(() => {});
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     await storeSessionToken(null);
     setState({ user: null, businesses: [], emailConfigured: false, loading: false });

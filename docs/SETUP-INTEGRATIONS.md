@@ -221,6 +221,11 @@ Needed only once the apps exist (docs/APP-PLAN.md). Server side is ready since s
   batch as account removal. The existing cron retries failed revocations for up to seven days. It then
   deletes any remaining encrypted token and logs the number of expired jobs. A legacy Apple user who signed in
   before tokens were stored needs to sign in again to populate the grant, or remove 9line from their Apple Account manually.
+- **Phone notifications to owners** (new booking, cancellation, reschedule): the Worker sends them itself.
+  `APNS_KEY_ID` + `APNS_PRIVATE_KEY` (with `APPLE_TEAM_ID` and `APPLE_BUNDLE_ID`) for iPhone, and
+  `FCM_SERVICE_ACCOUNT` for Android. Each platform stays off until its secrets are set. Step by step:
+  [apps/mobile/README.md](../apps/mobile/README.md#phone-notifications). No migration; it uses the
+  `push_devices` table from `0008`.
 
 ## 6. Cloudflare (summary)
 

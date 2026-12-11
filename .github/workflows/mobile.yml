@@ -53,6 +53,24 @@ jobs:
           java-version: 21
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @9line/mobile typecheck
+      # Phone notifications on Android need the Firebase project's google-services.json. It is kept
+      # as a repository secret; without it the APK builds and the app simply doesn't offer them.
+      - name: Add the Firebase settings for phone notifications
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [[ -z "$GOOGLE_SERVICES_JSON" ]]; then
+            echo "No ANDROID_GOOGLE_SERVICES_JSON secret: building without phone notifications."
+            exit 0
+          fi
+          file=apps/mobile/android/app/google-services.json
+          printf '%s' "$GOOGLE_SERVICES_JSON" > "$file"
+          node -e '
+            const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const ok = (j.client ?? []).some((c) => c.client_info?.android_client_info?.package_name === "il.co.nineline.app");
+            if (!ok) { console.error("::error::google-services.json has no Android app il.co.nineline.app."); process.exit(1); }
+          ' "$file"
+          echo "VITE_ANDROID_PUSH=true" >> "$GITHUB_ENV"
       - run: pnpm --filter @9line/web build
       - run: pnpm --filter @9line/mobile exec cap sync android
       - name: Build debug APK
