@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { formatTime } from '@9line/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromB64url } from '../worker/lib/crypto';
 import { ownerPushText, processOutbox } from '../worker/lib/notify';
@@ -174,9 +175,19 @@ describe('phone notifications to business owners', () => {
     const { cfg, ecPublic, rsaPublic } = await pushConfig();
     const biz = await withDevices('push-flow');
     const bookingId = await customerBooks(biz);
+    const booking = await env.DB.prepare('SELECT starts_at FROM bookings WHERE id = ?1')
+      .bind(bookingId)
+      .first<{ starts_at: number }>();
+    expect(booking).not.toBeNull();
     await requeue(biz.businessId);
     const rows = await pushRows(biz.businessId);
     expect(rows.map((r) => r.template)).toEqual(['owner_booking_created']);
+    // A later change must not rewrite the time shown on an earlier notification.
+    await env.DB.prepare(
+      'UPDATE bookings SET starts_at = starts_at + 3600000, ends_at = ends_at + 3600000 WHERE id = ?1',
+    )
+      .bind(bookingId)
+      .run();
 
     expect(await processOutbox({ ...env, ...cfg } as typeof env)).toBeGreaterThanOrEqual(1);
     expect((await pushRows(biz.businessId))[0]?.status).toBe('sent');
@@ -185,9 +196,13 @@ describe('phone notifications to business owners', () => {
     expect(apns?.url).toMatch(/\/3\/device\/[0-9a-f]{64}$/);
     expect(apns?.headers.get('apns-topic')).toBe('il.example.nineline');
     expect(apns?.headers.get('apns-push-type')).toBe('alert');
-    const aps = JSON.parse(apns?.body ?? '{}') as { aps: { alert: { title: string } }; path: string };
+    const aps = JSON.parse(apns?.body ?? '{}') as {
+      aps: { alert: { title: string; body: string } };
+      path: string;
+    };
     expect(aps.aps.alert.title).toBe('תור חדש · נועה לקוחה');
-    expect(aps.path).toBe(`/app/bookings?booking=${bookingId}`);
+    expect(aps.aps.alert.body).toContain(` ב־${formatTime(booking?.starts_at ?? 0, 'Asia/Jerusalem')}`);
+    expect(aps.path).toBe(`/app/bookings?booking=${bookingId}&business=${biz.businessId}`);
     // The provider token is an ES256 JWT that the key's public half verifies.
     const [head, claims, sig] = (apns?.headers.get('authorization') ?? '').replace('bearer ', '').split('.');
     expect(JSON.parse(new TextDecoder().decode(fromB64url(head ?? '')))).toEqual({
@@ -227,7 +242,7 @@ describe('phone notifications to business owners', () => {
       android: { notification: { channel_id: string } };
     };
     expect(msg.token).toBe(`${ANDROID_TOKEN}-push-flow`);
-    expect(msg.data.path).toBe(`/app/bookings?booking=${bookingId}`);
+    expect(msg.data.path).toBe(`/app/bookings?booking=${bookingId}&business=${biz.businessId}`);
     expect(msg.android.notification.channel_id).toBe('bookings');
 
     // Nothing is sent twice.
@@ -256,10 +271,11 @@ describe('phone notifications to business owners', () => {
     await requeue(biz.businessId);
     const full = { ...env, ...cfg } as typeof env;
 
-    fake.fcm.push(Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 }));
+    fake.fcm.push(Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 }));
     await processOutbox(full);
     let [row] = await pushRows(biz.businessId);
     expect(row?.status).toBe('pending');
+    expect(await devices(biz.email)).toHaveLength(2);
     expect((JSON.parse(row?.payload_json ?? '{}') as { done: string[] }).done).toHaveLength(1);
 
     await env.DB.prepare(`UPDATE notification_outbox SET run_at = 0 WHERE id = ?1`).bind(row?.id).run();

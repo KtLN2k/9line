@@ -148,7 +148,7 @@ export function BookingDetailDialog({
             { signal },
           )
         : Promise.resolve(null),
-    [bookingId],
+    [bundle.business.id, bookingId],
   );
   const [mode, setMode] = useState<'view' | 'cancel' | 'reschedule'>('view');
   const [date, setDate] = useState('');
@@ -163,7 +163,8 @@ export function BookingDetailDialog({
     setFormError(null);
   }, [bookingId]);
 
-  const b = data?.booking;
+  const current = bookingId && data?.booking.id !== bookingId ? null : data;
+  const b = current?.booking;
   const staffName =
     bundle.staff.length > 1 ? bundle.staff.find((s) => s.id === b?.staffId)?.displayName : undefined;
   async function setStatus(status: 'completed' | 'no_show' | 'canceled') {
@@ -354,11 +355,11 @@ export function BookingDetailDialog({
               />
             </div>
           )}
-          {data.events.length > 0 && (
+          {current && current.events.length > 0 && (
             <div>
               <h3 className="mb-2 text-[14px] font-bold">{td.history}</h3>
               <ol className="flex flex-col gap-1.5 border-s-2 border-line ps-3 text-[14px]">
-                {data.events.map((e) => (
+                {current.events.map((e) => (
                   <li key={`${e.type}-${e.createdAt}`}>
                     <span className="font-bold">{EVENT_LABELS[e.type] ?? e.type}</span>{' '}
                     {ACTOR_LABELS[e.actorType] ?? ''}

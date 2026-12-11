@@ -50,10 +50,13 @@ export function deepLinkPath(link: string, site: string): string | null {
 
 /**
  * The screen a tapped phone notification opens: only a path inside the owner's dashboard, as the
- * server sends it (/app/bookings?booking=…). Anything else opens nothing.
+ * server sends it (/app/bookings?booking=…&business=…). Anything else opens nothing.
  */
 export function pushTapPath(data: unknown): string | null {
   const path = (data as { path?: unknown } | null)?.path;
   if (typeof path !== 'string' || path.length > 200) return null;
-  return /^\/app(\/[a-z-]+)*(\?booking=[A-Za-z0-9_-]{1,64})?$/.test(path) ? path : null;
+  if (/^\/app(?:\/[a-z-]+)*$/.test(path)) return path;
+  return /^\/app\/bookings\?booking=[A-Za-z0-9_-]{1,64}(?:&business=[A-Za-z0-9_-]{1,64})?$/.test(path)
+    ? path
+    : null;
 }

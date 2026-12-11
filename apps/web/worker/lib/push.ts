@@ -220,7 +220,8 @@ async function sendFcm(env: Env, token: string, msg: PushMessage): Promise<PushR
     }
   ).error;
   const code = err?.details?.find((d) => d.errorCode)?.errorCode ?? err?.status ?? '';
-  if (res.status === 404 || code === 'UNREGISTERED') return 'gone';
+  // A missing project also returns 404. Only FCM's explicit token error invalidates this device.
+  if (code === 'UNREGISTERED') return 'gone';
   if (res.status === 401) cache.delete('fcm');
   console.warn(`fcm push failed: ${res.status} ${code}`);
   return 'error';

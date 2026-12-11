@@ -131,6 +131,7 @@ async function deliverPush(env: AppEnv['Bindings'], row: OutboxRow): Promise<Out
   const payload = JSON.parse(row.payload_json) as {
     bookingId?: string;
     actorUserId?: string | null;
+    startsAt?: number;
     done?: string[];
   };
   if (!payload.bookingId || !row.template.startsWith('owner_')) return 'stale';
@@ -166,10 +167,10 @@ async function deliverPush(env: AppEnv['Bindings'], row: OutboxRow): Promise<Out
     ...ownerPushText(kind, {
       customerName: b.customer_name,
       serviceName: b.service_name,
-      startsAt: b.starts_at,
+      startsAt: payload.startsAt ?? b.starts_at,
       timeZone: b.timezone,
     }),
-    path: `/app/bookings?booking=${b.id}`,
+    path: `/app/bookings?booking=${b.id}&business=${row.business_id}`,
     collapseId: row.id,
   };
   let failed = false;

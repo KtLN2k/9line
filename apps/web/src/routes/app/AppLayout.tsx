@@ -126,9 +126,13 @@ export function AppLayout() {
   const current = useCurrentBusiness();
   const { data: bundle, error, reload } = useBusinessLoader(current?.id ?? null);
   const unread = useUnread(current?.id ?? null);
+  // Refresh the phone token at start-up, independently of which business is open.
+  useEffect(() => {
+    void refreshPush().catch(() => {});
+  }, []);
   if (session.loading) return <FullPageSpinner />;
   if (!current) return <Navigate replace to="/onboarding" />;
-  if (!bundle) {
+  if (!bundle || bundle.business.id !== current.id) {
     if (error)
       return (
         <div className="flex min-h-dvh items-center justify-center bg-paper p-6">
@@ -138,17 +142,13 @@ export function AppLayout() {
     return <FullPageSpinner />;
   }
   return (
-    <BusinessProvider value={{ bundle, reload }}>
+    <BusinessProvider key={current.id} value={{ bundle, reload }}>
       <Shell unread={unread} />
     </BusinessProvider>
   );
 }
 
 function Shell({ unread }: { unread: number }) {
-  // Phones can change their notification token; register again once per start when it's on.
-  useEffect(() => {
-    void refreshPush().catch(() => {});
-  }, []);
   const [moreOpen, setMoreOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const { bundle } = useBusiness();

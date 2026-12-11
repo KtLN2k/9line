@@ -29,6 +29,8 @@ export function pushAvailable(): boolean {
 }
 
 let plugin: Promise<PushNotificationsPlugin> | undefined;
+let registrationVersion = 0;
+let pendingRegistration: Promise<void> | undefined;
 function push() {
   plugin ??= import('@capacitor/push-notifications').then((m) => m.PushNotifications);
   return plugin;
@@ -75,7 +77,7 @@ async function deviceToken(): Promise<string | null> {
     const handles: Promise<{ remove: () => Promise<void> }>[] = [];
     const done = (token: string | null) => {
       clearTimeout(timer);
-      for (const h of handles) void h.then((x) => x.remove());
+      for (const h of handles) void h.then((x) => x.remove()).catch(() => {});
       resolve(token);
     };
     const timer = setTimeout(() => done(null), 20_000);
@@ -85,17 +87,27 @@ async function deviceToken(): Promise<string | null> {
   });
 }
 
-async function sendToken(token: string) {
-  await api('/auth/push-devices', {
+async function sendToken(token: string, version: number): Promise<boolean> {
+  while (pendingRegistration) await pendingRegistration.catch(() => {});
+  if (version !== registrationVersion) return false;
+  const previousToken = storedToken() ?? undefined;
+  const registration = api('/auth/push-devices', {
     method: 'POST',
-    json: { platform: nativePlatform() === 'ios' ? 'ios' : 'android', token },
-  });
-  storeToken(token);
+    json: { platform: nativePlatform() === 'ios' ? 'ios' : 'android', token, previousToken },
+  }).then(() => storeToken(token));
+  pendingRegistration = registration;
+  try {
+    await registration;
+    return version === registrationVersion;
+  } finally {
+    pendingRegistration = undefined;
+  }
 }
 
 /** Turns notifications on for the signed-in person: the phone's permission prompt, then registration. */
 export async function enablePush(): Promise<PushState> {
   if (!pushAvailable()) return 'unavailable';
+  const version = registrationVersion;
   const p = await push();
   let { receive } = await p.checkPermissions();
   if (receive !== 'granted' && receive !== 'denied') ({ receive } = await p.requestPermissions());
@@ -103,17 +115,31 @@ export async function enablePush(): Promise<PushState> {
   if (receive !== 'granted') return 'off';
   const token = await deviceToken();
   if (!token) throw new Error('push-registration-failed');
-  await sendToken(token);
-  return 'on';
+  return (await sendToken(token, version)) ? 'on' : 'off';
 }
 
-/** Stops notifications to this phone. Called from the switch and before signing out. */
+async function stopLocalPush(): Promise<void> {
+  storeToken(null);
+  if (pushAvailable()) await (await push()).unregister();
+}
+
+/** Stops notifications to this phone. Keep the token available for retry if the server is offline. */
 export async function disablePush(): Promise<void> {
+  registrationVersion++;
+  await pendingRegistration?.catch(() => {});
   const token = storedToken();
   if (!token) return;
-  storeToken(null);
-  await api('/auth/push-devices/remove', { method: 'POST', json: { token } }).catch(() => {});
-  if (pushAvailable()) await (await push()).unregister().catch(() => {});
+  await api('/auth/push-devices/remove', { method: 'POST', json: { token } });
+  await stopLocalPush().catch(() => {});
+}
+
+/** Retire the token on-device and let the backend remove it together with the session. */
+export async function preparePushLogout(): Promise<string | null> {
+  registrationVersion++;
+  await pendingRegistration?.catch(() => {});
+  const token = storedToken();
+  if (token) void stopLocalPush().catch(() => {});
+  return token;
 }
 
 /**
@@ -122,13 +148,15 @@ export async function disablePush(): Promise<void> {
  */
 export async function refreshPush(): Promise<void> {
   if (!pushAvailable() || !storedToken()) return;
+  const version = registrationVersion;
   const { receive } = await (await push()).checkPermissions();
+  if (version !== registrationVersion) return;
   if (receive !== 'granted') {
     await disablePush();
     return;
   }
   const token = await deviceToken();
-  if (token) await sendToken(token).catch(() => {});
+  if (token) await sendToken(token, version).catch(() => {});
 }
 
 /** Opens the booking when a notification is tapped, also when the tap started the app. */

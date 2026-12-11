@@ -597,7 +597,7 @@ export function notificationStmts(
         newId(),
         businessId,
         `owner_${kind}`,
-        JSON.stringify({ bookingId, actorUserId }),
+        JSON.stringify({ bookingId, actorUserId, startsAt }),
         `${bookingId}:push:${kind}:${version}`,
         now,
         bookingId,

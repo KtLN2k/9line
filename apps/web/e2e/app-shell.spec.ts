@@ -1,9 +1,57 @@
-import { createOwner, expect, test, uniquePhone } from './fixtures';
+import { createOwner, expect, ORIGIN, test, uniquePhone } from './fixtures';
 
 test.describe('owner app shell', () => {
   test('signed-out visitors are sent to login and come back after signing in', async ({ page }) => {
     await page.goto('/app/calendar');
     await expect(page).toHaveURL(/\/login\?next=%2Fapp%2Fcalendar$/);
+  });
+
+  test('a phone notification opens the right booking even with another business on screen', async ({
+    page,
+  }) => {
+    const { businessId } = await createOwner(page);
+    const req = page.context().request;
+    const headers = { origin: ORIGIN };
+    const second = await req.post('/api/v1/biz', {
+      headers,
+      data: { name: 'הסניף השני', category: 'barber', city: 'חיפה' },
+    });
+    expect(second.ok(), await second.text()).toBeTruthy();
+    const { id: branch } = (await second.json()) as { id: string };
+    const service = await req.post(`/api/v1/biz/${branch}/services`, {
+      headers,
+      data: { name: 'שירות בסניף השני', durationMinutes: 30, priceAgorot: 8000 },
+    });
+    expect(service.ok(), await service.text()).toBeTruthy();
+    const { id: serviceId } = (await service.json()) as { id: string };
+    const starts = Math.ceil((Date.now() + 24 * 3_600_000) / 300_000) * 300_000;
+    const book = async (name: string, startsAt: number) => {
+      const res = await req.post(`/api/v1/biz/${branch}/bookings`, {
+        headers,
+        data: { serviceId, startsAt, name, phone: uniquePhone().input, allowOutsideHours: true },
+      });
+      expect(res.ok(), await res.text()).toBeTruthy();
+      const { booking } = (await res.json()) as { booking: { id: string } };
+      return booking.id;
+    };
+    const first = await book('נועה בסניף השני', starts);
+    const next = await book('דנה בסניף השני', starts + 3_600_000);
+    await page.addInitScript((id) => localStorage.setItem('9line.business', id), businessId);
+    await page.goto('/app/bookings');
+    await expect(page.getByRole('heading', { name: 'תורים', exact: true })).toBeVisible();
+
+    // The app's notification tap changes the route without a full page load.
+    const openNotification = (id: string) =>
+      page.evaluate((path) => {
+        window.history.pushState(window.history.state, '', path);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }, `/app/bookings?booking=${id}&business=${branch}`);
+    await openNotification(first);
+    const details = page.getByRole('dialog');
+    await expect(details.getByText('נועה בסניף השני', { exact: true })).toBeVisible();
+    await openNotification(next);
+    await expect(details.getByText('דנה בסניף השני', { exact: true })).toBeVisible();
+    await expect(details.getByText('נועה בסניף השני', { exact: true })).toHaveCount(0);
   });
 
   test('desktop: sidebar navigation on the right', async ({ page, isMobile }) => {
