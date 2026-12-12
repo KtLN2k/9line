@@ -222,28 +222,24 @@ test('premium stages for design review', async ({ page, browser, isMobile }) => 
     await expect(c.getByRole('heading', { level: 1 })).toBeVisible();
     await settle(c);
     const wide = await c.evaluate(() => {
-      const root = document.documentElement.getBoundingClientRect();
-      const out: string[] = [
-        `scrollWidth=${document.documentElement.scrollWidth} vw=${document.documentElement.clientWidth}`,
-      ];
-      const clipped = (el: Element) => {
-        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-          const o = getComputedStyle(p).overflowX;
-          if (o !== 'visible') return true;
-        }
-        return false;
-      };
+      const de = document.documentElement;
+      const out: string[] = [`scrollWidth=${de.scrollWidth} vw=${de.clientWidth}`];
+      if (de.scrollWidth <= de.clientWidth) return out;
+      const culprits: HTMLElement[] = [];
       for (const el of document.querySelectorAll<HTMLElement>('body *')) {
-        const r = el.getBoundingClientRect();
-        if (!r.width || clipped(el)) continue;
-        const l = r.left - root.left;
-        const rr = r.right - root.left;
-        if (l < -1 || rr > root.width + 1)
-          out.push(
-            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 90)} L=${Math.round(l)} R=${Math.round(rr)} pos=${getComputedStyle(el).position}`,
-          );
+        const prev = el.style.display;
+        el.style.display = 'none';
+        const fixed = de.scrollWidth <= de.clientWidth;
+        el.style.display = prev;
+        if (fixed) culprits.push(el);
       }
-      return out.slice(0, 80);
+      // The deepest elements whose hiding removes the extra width are the cause.
+      for (const el of culprits)
+        if (!culprits.some((o) => o !== el && el.contains(o)))
+          out.push(
+            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 90)} :: ${el.outerHTML.slice(0, 200)}`,
+          );
+      return out;
     });
     console.log(`[premium-review] ${d} wide:\n${wide.join('\n')}`);
     await c.screenshot({ path: `${OUT}/${d}-biz-top.png` });
