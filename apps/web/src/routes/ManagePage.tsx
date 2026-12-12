@@ -3,9 +3,9 @@ import { he } from '@9line/shared/i18n';
 import { CalendarClock, Phone, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { LegalLinks } from '../components/LegalLinks';
 import { AddToCalendar } from '../components/booking/AddToCalendar';
 import { DayStrip, TimeSlots } from '../components/calendar/SlotPicker';
+import { LegalLinks } from '../components/LegalLinks';
 import {
   type BookingStatus,
   Button,
