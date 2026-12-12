@@ -15,10 +15,11 @@ import {
 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { ProfileAvatar } from '../../components/business/BusinessView';
 import { Button, ErrorState, Field, FormError, Input, LinkButton, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
-import { useTaxonomy } from '../../lib/taxonomy';
+import { categoryName, useTaxonomy } from '../../lib/taxonomy';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusinessLoader } from '../app/BusinessContext';
 import { CalendarPrompt } from '../app/CalendarPrompt';
@@ -81,6 +82,7 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
   });
   const taxonomy = useTaxonomy().data;
   const [part, setPart] = useState(0);
+  const [contactOpen, setContactOpen] = useState(false);
   const [back, setBack] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -128,6 +130,7 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
       setErrors(mapped);
       setFormError(he.errors.VALIDATION_FAILED);
       if (mapped.name) go(0);
+      else setContactOpen(true);
       return;
     }
     setBusy(true);
@@ -141,6 +144,7 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
       setErrors(d.fields);
       setFormError(d.form);
       if (d.fields.name) go(0);
+      else if (Object.keys(d.fields).length > 0) setContactOpen(true);
       setBusy(false);
     }
   }
@@ -212,79 +216,101 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
           </fieldset>
         )}
         {part === 2 && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="כתובת (רחוב ומספר)" optional error={errors.address}>
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  aria-describedby={describedBy}
-                  aria-invalid={invalid}
-                  autoComplete="street-address"
-                  maxLength={160}
-                  value={v.address}
-                  onChange={(e) => setV({ ...v, address: e.target.value })}
-                />
-              )}
-            </Field>
-            <Field label={tb.city} optional error={errors.city}>
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  aria-describedby={describedBy}
-                  aria-invalid={invalid}
-                  autoComplete="address-level2"
-                  value={v.city}
-                  onChange={(e) => setV({ ...v, city: e.target.value })}
-                />
-              )}
-            </Field>
-            <Field label={tb.phone} optional error={errors.phone}>
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  aria-describedby={describedBy}
-                  aria-invalid={invalid}
-                  type="tel"
-                  inputMode="tel"
-                  dir="ltr"
-                  autoComplete="tel"
-                  value={v.phone}
-                  onChange={(e) => setV({ ...v, phone: e.target.value })}
-                />
-              )}
-            </Field>
-            <div>
-              <Field label="וואטסאפ" optional error={errors.whatsapp} hint={WHATSAPP_HINT}>
-                {({ id, describedBy, invalid }) => (
-                  <Input
-                    id={id}
-                    aria-describedby={describedBy}
-                    aria-invalid={invalid}
-                    type="tel"
-                    inputMode="tel"
-                    dir="ltr"
-                    value={v.whatsapp}
-                    onChange={(e) => setV({ ...v, whatsapp: e.target.value })}
-                  />
-                )}
-              </Field>
-              {v.phone.trim() && !v.whatsapp.trim() && (
-                <button
-                  type="button"
-                  className="mt-1.5 cursor-pointer text-[13px] font-bold text-accent-ink underline-offset-4 hover:underline"
-                  onClick={() => setV({ ...v, whatsapp: v.phone })}
-                >
-                  אותו מספר כמו הטלפון
-                </button>
-              )}
-            </div>
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted">אפשר להוסיף כתובת ופרטי קשר גם אחרי ההקמה.</p>
+            <Fold
+              icon={<Store className="size-5" aria-hidden />}
+              title="כתובת ופרטי קשר"
+              summary="לא חובה"
+              open={contactOpen}
+              onToggle={() => setContactOpen(!contactOpen)}
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="כתובת (רחוב ומספר)" optional error={errors.address}>
+                  {({ id, describedBy, invalid }) => (
+                    <Input
+                      id={id}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid}
+                      autoComplete="street-address"
+                      maxLength={160}
+                      value={v.address}
+                      onChange={(e) => setV({ ...v, address: e.target.value })}
+                    />
+                  )}
+                </Field>
+                <Field label={tb.city} optional error={errors.city}>
+                  {({ id, describedBy, invalid }) => (
+                    <Input
+                      id={id}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid}
+                      autoComplete="address-level2"
+                      value={v.city}
+                      onChange={(e) => setV({ ...v, city: e.target.value })}
+                    />
+                  )}
+                </Field>
+                <Field label={tb.phone} optional error={errors.phone}>
+                  {({ id, describedBy, invalid }) => (
+                    <Input
+                      id={id}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid}
+                      type="tel"
+                      inputMode="tel"
+                      dir="ltr"
+                      autoComplete="tel"
+                      value={v.phone}
+                      onChange={(e) => setV({ ...v, phone: e.target.value })}
+                    />
+                  )}
+                </Field>
+                <div>
+                  <Field label="וואטסאפ" optional error={errors.whatsapp} hint={WHATSAPP_HINT}>
+                    {({ id, describedBy, invalid }) => (
+                      <Input
+                        id={id}
+                        aria-describedby={describedBy}
+                        aria-invalid={invalid}
+                        type="tel"
+                        inputMode="tel"
+                        dir="ltr"
+                        value={v.whatsapp}
+                        onChange={(e) => setV({ ...v, whatsapp: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                  {v.phone.trim() && !v.whatsapp.trim() && (
+                    <button
+                      type="button"
+                      className="mt-1.5 cursor-pointer text-[13px] font-bold text-accent-ink underline-offset-4 hover:underline"
+                      onClick={() => setV({ ...v, whatsapp: v.phone })}
+                    >
+                      אותו מספר כמו הטלפון
+                    </button>
+                  )}
+                </div>
+              </div>
+            </Fold>
           </div>
         )}
       </Slide>
+      {part > 0 && (
+        <div className="design-preview business-design-preview @container">
+          <p className="design-preview-tag">כך העמוד מתחיל להיראות</p>
+          <div className="design-preview-cover" aria-hidden />
+          <div className="design-preview-body">
+            <ProfileAvatar image={null} style="auto" name={v.name} />
+            <span className="min-w-0 text-center wrap-anywhere font-extrabold text-ink">{v.name.trim()}</span>
+            <span className="text-sm text-muted">{categoryName(taxonomy, v.category)}</span>
+          </div>
+        </div>
+      )}
       <WizardProgress.Provider value={(part + 1) / PARTS / STEPS.length}>
         <WizardBar onBack={part > 0 ? () => go(part - 1) : undefined}>
           <NextButton type="submit" form={formId} loading={busy}>
-            {part < PARTS - 1 ? 'המשך' : t.saveAndContinue}
+            {part < PARTS - 1 ? 'המשך' : contactOpen ? t.saveAndContinue : 'המשך לשעות הפעילות'}
           </NextButton>
         </WizardBar>
       </WizardProgress.Provider>

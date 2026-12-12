@@ -76,6 +76,9 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expectControlsToFit(page);
   await page.getByRole('button', { name: 'המשך', exact: true }).click();
   await expect(page.getByRole('heading', { name: /איפה אפשר למצוא אתכם/ })).toBeVisible();
+  await expect(page.getByText('כך העמוד מתחיל להיראות')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'המשך לשעות הפעילות' })).toBeVisible();
+  await page.getByRole('button', { name: /^כתובת ופרטי קשר/ }).click();
   await page.getByRole('textbox', { name: /^כתובת/ }).fill('הנביאים 12');
   await page.getByRole('textbox', { name: /^עיר/ }).fill('חיפה');
   await page.getByRole('textbox', { name: /^טלפון העסק/ }).fill('04-8123456');

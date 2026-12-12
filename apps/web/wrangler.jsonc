@@ -27,7 +27,7 @@
   "env": {
     "preview": {
       "name": "9line-preview",
-      "triggers": { "crons": ["*/15 * * * *"] },
+      "triggers": { "crons": [] },
       "vars": { "APP_ENV": "preview", "PUBLIC_ORIGIN": "https://9line-preview.versus-magazine.workers.dev" },
       "d1_databases": [
         {
@@ -44,7 +44,7 @@
       // Serves https://9line.co.il once the zone is active in this Cloudflare account. www redirects with a
       // Redirect Rule (docs/PRODUCTION.md), so only the main address is attached here.
       "routes": [{ "pattern": "9line.co.il", "custom_domain": true }],
-      // Emails, reminders, calendar retries and cleanup run from this cron, as on preview.
+      // Production owns the schedule; preview has no cron trigger.
       "triggers": { "crons": ["*/15 * * * *"] },
       "vars": { "APP_ENV": "production", "PUBLIC_ORIGIN": "https://9line.co.il" },
       "d1_databases": [

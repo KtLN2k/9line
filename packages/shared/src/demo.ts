@@ -15,7 +15,7 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
   name: 'MILA סטודיו לציפורניים',
   category: 'nails',
   description:
-    'סטודיו בוטיק לציפורניים בתל אביב, עם דגש על תוצאה מדויקת, בריאה ומוקפדת.\nעובדים עם חומרים איכותיים, כלים מעוקרים לכל לקוחה ואווירה שקטה — כדי שתצאי עם ציפורניים שמחזיקות ומרגישות טוב.',
+    'MILA הוא סטודיו לציפורניים בתל אביב שמתמחה בלק ג׳ל, מניקור ומבנה אנטומי. בוחרות גוון וגימור יחד בתחילת התור, ויש זמן גם להתלבט.\nאם תרצי לשלב לק ג׳ל ומניקור, אפשר לבחור את שניהם באותו תור ולראות מראש את המחיר ואת משך הטיפול.',
   timezone: 'Asia/Jerusalem',
   address: null,
   city: 'תל אביב',
@@ -29,7 +29,7 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
   isDemo: true,
   whatsapp: '+97231234567',
   publicEmail: null,
-  cancellationPolicy: 'אפשר לשנות או לבטל עד 24 שעות לפני התור.',
+  cancellationPolicy: 'אפשר לשנות או לבטל דרך הקישור באישור ההזמנה, עד 24 שעות לפני התור.',
   cancelWindowMinutes: 24 * 60,
   logo: img('logo', 'MILA'),
   cover: img('studio', 'הסטודיו: שולחנות עבודה בהירים, כורסאות ומדפי לקים'),
@@ -42,7 +42,7 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
     {
       id: 'sample-gel',
       name: "לק ג'ל",
-      description: null,
+      description: 'הכנת הציפורן ומריחת לק ג׳ל בגוון שתבחרי בסטודיו.',
       durationMinutes: 45,
       priceAgorot: 12000,
       priceIsFrom: false,
@@ -52,7 +52,7 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
     {
       id: 'sample-manicure',
       name: 'מניקור',
-      description: null,
+      description: 'שיוף, עיצוב הציפורן וסידור העור סביבה. אפשר לשלב עם לק ג׳ל.',
       durationMinutes: 30,
       priceAgorot: 8000,
       priceIsFrom: false,
@@ -62,7 +62,7 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
     {
       id: 'sample-builder',
       name: 'מבנה אנטומי',
-      description: null,
+      description: 'בנייה עדינה על הציפורן הטבעית וגימור בגוון לבחירתך.',
       durationMinutes: 75,
       priceAgorot: 16000,
       priceIsFrom: false,
@@ -75,5 +75,5 @@ export const SAMPLE_BUSINESS: PublicBusiness = PublicBusiness.parse({
   bookingEnabled: true,
   isPreview: false,
   sandbox: true,
-  theme: { accent: null, font: null, logoStyle: 'horizontal' },
+  theme: { accent: '#85465f', gradientEnd: '#d48a9a', font: 'heebo', logoStyle: 'horizontal' },
 });
