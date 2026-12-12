@@ -1,4 +1,4 @@
-import { createOwner, expect, expectNoHorizontalScroll, test } from './fixtures';
+import { createOwner, expect, expectNoHorizontalScroll, ORIGIN, test } from './fixtures';
 
 test('team: per-person services, own hours and time off', async ({ page }) => {
   await createOwner(page);
@@ -34,4 +34,18 @@ test('team: per-person services, own hours and time off', async ({ page }) => {
   await expect(sheet.getByText('מילואים')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /רוני/ })).toBeVisible();
+});
+
+test('business page with a team of three stays inside a phone screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the team row only overflows on a narrow screen');
+  const { businessId, slug } = await createOwner(page);
+  for (const displayName of ['מילה', 'נוי', 'שירה'])
+    await page.context().request.post(`/api/v1/biz/${businessId}/staff`, {
+      headers: { origin: ORIGIN },
+      data: { displayName, title: 'ספרית' },
+    });
+  await page.context().clearCookies();
+  await page.goto(`/b/${slug}`);
+  await expect(page.getByRole('region', { name: /צוות/ })).toBeVisible();
+  await expectNoHorizontalScroll(page);
 });
