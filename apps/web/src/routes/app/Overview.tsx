@@ -512,6 +512,17 @@ export function OverviewPage() {
     window.addEventListener(DATA_CHANGED, onChanged);
     return () => window.removeEventListener(DATA_CHANGED, onChanged);
   }, []);
+  // Kept current on its own: every two minutes while on screen, and when the owner comes back to it.
+  useEffect(() => {
+    const visible = () => document.visibilityState === 'visible';
+    const t = setInterval(() => visible() && reload(), 120_000);
+    const back = () => visible() && reload();
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [reload]);
   const session = useSession();
   const firstName = session.user?.name?.trim().split(/\s+/)[0];
   const hour = Number(

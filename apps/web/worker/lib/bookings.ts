@@ -591,6 +591,8 @@ export function notificationStmts(
          SELECT ?1, ?2, 'push', ?3, ?4, ?5, ?6, ?7, ?6, ?6
           WHERE EXISTS (SELECT 1 FROM push_devices pd JOIN memberships m ON m.user_id = pd.user_id
                          WHERE m.business_id = ?2 AND m.role = 'business_owner' AND pd.user_id IS NOT ?8)
+             OR EXISTS (SELECT 1 FROM web_push_subscriptions ws JOIN memberships m ON m.user_id = ws.user_id
+                         WHERE m.business_id = ?2 AND m.role = 'business_owner' AND ws.user_id IS NOT ?8)
          ON CONFLICT (dedupe_key) DO NOTHING`,
       )
       .bind(
