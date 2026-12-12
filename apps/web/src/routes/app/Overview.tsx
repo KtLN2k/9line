@@ -1,8 +1,9 @@
-import { formatDuration, formatPrice } from '@9line/shared';
+import { formatDuration, formatPrice, parseIsoDate, weekdayOf } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Ban, CalendarDays, ChevronDown, type LucideIcon, Paintbrush, Plus, Share2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { StaffAvatar } from '../../components/booking/parts';
 import { PushPrompt } from '../../components/PushNotifications';
 import {
   type BookingStatus,
@@ -25,6 +26,7 @@ import { BlockDialog, BookingDetailDialog, NewBookingDialog } from './bookingDia
 import { CalendarPrompt } from './CalendarPrompt';
 import { ContactButtons } from './kit';
 import { ShareLink } from './publish';
+import { staffPhotoUrl } from './Team';
 
 const to = he.app.overview;
 
@@ -35,6 +37,7 @@ interface DayBooking {
   status: BookingStatus;
   serviceName: string;
   priceAgorot: number;
+  staffId?: string | null;
   customerName: string;
   customerPhone: string | null;
 }
@@ -48,6 +51,8 @@ interface OverviewData {
   week: { booked: number; canceled: number; estimateAgorot: number };
   upcomingCount: number;
   free: { minutes: number; staff: number };
+  /** Today and the six days after it, with the bookings each holds. */
+  days?: { date: string; count: number }[];
 }
 
 function Stat({
@@ -197,6 +202,120 @@ type TodayBooking = OverviewData['today'][number];
 
 const minutesOf = (b: { startsAt: number; endsAt: number }) => Math.round((b.endsAt - b.startsAt) / 60_000);
 
+/** Today at a glance: clients, the day's estimated income and the time still free. */
+function TodaySummary({
+  clients,
+  done,
+  incomeAgorot,
+  freeMinutes,
+  freeStaff,
+}: {
+  clients: number;
+  done: number;
+  incomeAgorot: number;
+  freeMinutes: number;
+  freeStaff: number;
+}) {
+  return (
+    <section aria-label={to.todaySummary} className="ov-summary">
+      <div className="ov-figure">
+        <span className="ov-figure-label">{to.todayClients}</span>
+        <span className="ov-figure-value">{clients}</span>
+        {done > 0 && <span className="ov-figure-hint">{to.completedToday(done)}</span>}
+      </div>
+      <div className="ov-figure">
+        <span className="ov-figure-label">
+          {to.todayIncome}
+          <span className="ov-tag">{to.estimateTag}</span>
+        </span>
+        <span className="ov-figure-value">{formatPrice(incomeAgorot)}</span>
+        <span className="ov-figure-hint">{to.todayIncomeHint}</span>
+      </div>
+      <div className="ov-figure">
+        <span className="ov-figure-label">{to.freeToday}</span>
+        <span className="ov-figure-value">{freeMinutes > 0 ? fmtMinutes(freeMinutes) : '—'}</span>
+        <span className="ov-figure-hint">{to.freeHint(freeStaff)}</span>
+      </div>
+    </section>
+  );
+}
+
+/** The coming week as a strip of days, each opening that day in the calendar. */
+function WeekStrip({ days }: { days: { date: string; count: number }[] }) {
+  return (
+    <nav aria-label={to.daysAhead} className="ov-days">
+      <ul>
+        {days.map((d, i) => {
+          const date = parseIsoDate(d.date);
+          if (!date) return null;
+          return (
+            <li key={d.date}>
+              <Link
+                to={`/app/calendar?view=day&date=${d.date}`}
+                className="ov-day press"
+                data-today={i === 0 || undefined}
+                data-busy={d.count > 0 || undefined}
+              >
+                <span className="ov-day-name">
+                  {i === 0 ? to.dayToday : he.weekdaysShort[weekdayOf(date)]}
+                </span>
+                <span className="ov-day-num">{date.day}</span>
+                <span className="ov-day-count" aria-hidden>
+                  {d.count || '·'}
+                </span>
+                <span className="sr-only">{`.${date.month}, ${to.dayBookings(d.count)}`}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** Filters the day's timeline by a member of the team, with each one's count for today. */
+function StaffChips({
+  staff,
+  counts,
+  total,
+  value,
+  onChange,
+}: {
+  staff: { id: string; displayName: string; photoVersion: number | null }[];
+  counts: Map<string, number>;
+  total: number;
+  value: string | null;
+  onChange: (id: string | null) => void;
+}) {
+  return (
+    <fieldset className="ov-chips">
+      <legend className="sr-only">{to.staffFilter}</legend>
+      <button
+        type="button"
+        className="ov-chip press"
+        aria-pressed={value === null}
+        onClick={() => onChange(null)}
+      >
+        {to.allStaff}
+        <span className="ov-chip-count">{total}</span>
+      </button>
+      {staff.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          className="ov-chip press"
+          aria-pressed={value === s.id}
+          onClick={() => onChange(value === s.id ? null : s.id)}
+        >
+          <StaffAvatar name={s.displayName} photo={staffPhotoUrl(s.id, s.photoVersion)} size="sm" />
+          {s.displayName}
+          <span className="ov-chip-count">{counts.get(s.id) ?? 0}</span>
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 /**
  * The answer to "who is here now, and who is next?". A treatment in progress is shown as "now" and
  * the following client separately, so the owner never mistakes one for the other. Canceled bookings
@@ -324,11 +443,14 @@ function DayRow({
   tz,
   onOpen,
   highlight,
+  staffName,
 }: {
   b: TodayBooking;
   tz: string;
   onOpen: (id: string) => void;
   highlight: boolean;
+  /** Shown when the team has more than one member and the list is not filtered. */
+  staffName?: string;
 }) {
   const canceled = b.status === 'canceled';
   return (
@@ -353,6 +475,7 @@ function DayRow({
           <span className="block truncate text-[14px] text-muted">
             {b.serviceName} · {fmtMinutes(minutesOf(b))}
             {b.priceAgorot > 0 && ` · ${formatPrice(b.priceAgorot)}`}
+            {staffName && ` · ${to.withStaff(staffName)}`}
           </span>
         </span>
         {b.status !== 'confirmed' && <StatusBadge status={b.status} />}
@@ -372,6 +495,7 @@ export function OverviewPage() {
   const [creating, setCreating] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [staffFilter, setStaffFilter] = useState<string | null>(null);
   // The booking that just changed (saved here or created) is marked for a moment after the refresh.
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
@@ -403,9 +527,19 @@ export function OverviewPage() {
   const done = active.filter((b) => b.status === 'completed').length;
   const current = active.find((b) => b.status === 'confirmed' && b.startsAt <= now && b.endsAt > now);
   const next = active.find((b) => b.status === 'confirmed' && b.startsAt > now);
-  const featured = new Set([current?.id, next?.id]);
-  const rest = (data?.today ?? []).filter((b) => b.endsAt > now && !featured.has(b.id));
-  const earlier = (data?.today ?? []).filter((b) => b.endsAt <= now && !featured.has(b.id));
+  const incomeAgorot = active.reduce((sum, b) => sum + (b.priceAgorot || 0), 0);
+  const team = bundle.staff.filter((s) => s.isActive);
+  const multiStaff = team.length > 1;
+  const staffName = new Map(team.map((s) => [s.id, s.displayName]));
+  const staffCounts = new Map<string, number>();
+  for (const b of active) if (b.staffId) staffCounts.set(b.staffId, (staffCounts.get(b.staffId) ?? 0) + 1);
+  const mine = (b: TodayBooking) => !staffFilter || b.staffId === staffFilter;
+  // With a filter, the list holds all of that person's day, the featured bookings included.
+  const featured = new Set(staffFilter ? [] : [current?.id, next?.id]);
+  const rest = (data?.today ?? []).filter((b) => b.endsAt > now && !featured.has(b.id) && mine(b));
+  const earlier = (data?.today ?? []).filter((b) => b.endsAt <= now && !featured.has(b.id) && mine(b));
+  const rowStaff = (b: TodayBooking) =>
+    multiStaff && !staffFilter && b.staffId ? staffName.get(b.staffId) : undefined;
   const later = data?.upcoming.filter((b) => b.startsAt >= now) ?? [];
   const published = bundle.business.status === 'published';
 
@@ -424,14 +558,18 @@ export function OverviewPage() {
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-accent-ink">
-            {to.timeGreeting(hour)}
-            {firstName ? `, ${firstName}` : ''}
+          <p className="text-[15px] font-semibold text-muted">
+            {to.timeGreeting(hour)} · {fmtTodayLong(now, tz)}
           </p>
-          <h1 className="text-[2.125rem] leading-[1.1] font-extrabold tracking-tight sm:text-[2.375rem]">
-            {he.app.nav.overview}
+          <h1 className="ov-hello text-[2.125rem] leading-[1.1] font-extrabold tracking-tight sm:text-[2.5rem]">
+            {firstName ? (
+              <>
+                {to.hello}, <span className="ov-hello-name">{firstName}</span>
+              </>
+            ) : (
+              he.app.nav.overview
+            )}
           </h1>
-          <p className="mt-1 text-[15px] text-muted">{fmtTodayLong(now, tz)}</p>
         </div>
         {/* Phones add from the tab bar's "+". */}
         <div className="hidden md:block">
@@ -446,6 +584,18 @@ export function OverviewPage() {
         <div className="flex flex-col gap-4">
           <Skeleton className="h-40 rounded-[var(--radius-card)]" />
           <Skeleton className="h-48 rounded-[var(--radius-card)]" />
+        </div>
+      )}
+      {data && (
+        <div className="mb-5 flex flex-col gap-4">
+          <TodaySummary
+            clients={active.length}
+            done={done}
+            incomeAgorot={incomeAgorot}
+            freeMinutes={data.free.minutes}
+            freeStaff={data.free.staff}
+          />
+          {data.days && data.days.length > 0 && <WeekStrip days={data.days} />}
         </div>
       )}
       {data && (
@@ -475,14 +625,32 @@ export function OverviewPage() {
                 </Link>
               }
             >
+              {multiStaff && data.today.length > 0 && (
+                <StaffChips
+                  staff={team}
+                  counts={staffCounts}
+                  total={active.length}
+                  value={staffFilter}
+                  onChange={setStaffFilter}
+                />
+              )}
               {data.today.length === 0 ? (
                 <p className="text-[15px] text-muted">{to.nothingToday}</p>
               ) : rest.length === 0 ? (
-                <p className="text-[15px] text-muted">{current || next ? to.noneLater : to.noMoreToday}</p>
+                <p className="text-[15px] text-muted">
+                  {staffFilter ? to.noneLaterStaff : current || next ? to.noneLater : to.noMoreToday}
+                </p>
               ) : (
                 <ul className="timeline" aria-label={to.timeline}>
                   {rest.map((b) => (
-                    <DayRow key={b.id} b={b} tz={tz} onOpen={setOpen} highlight={flash === b.id} />
+                    <DayRow
+                      key={b.id}
+                      b={b}
+                      tz={tz}
+                      onOpen={setOpen}
+                      highlight={flash === b.id}
+                      staffName={rowStaff(b)}
+                    />
                   ))}
                 </ul>
               )}
@@ -494,7 +662,14 @@ export function OverviewPage() {
                   </summary>
                   <ul className="timeline mt-2 opacity-80">
                     {earlier.map((b) => (
-                      <DayRow key={b.id} b={b} tz={tz} onOpen={setOpen} highlight={flash === b.id} />
+                      <DayRow
+                        key={b.id}
+                        b={b}
+                        tz={tz}
+                        onOpen={setOpen}
+                        highlight={flash === b.id}
+                        staffName={rowStaff(b)}
+                      />
                     ))}
                   </ul>
                 </details>
@@ -506,12 +681,6 @@ export function OverviewPage() {
           {/* Side column: the numbers, then what is coming. */}
           <div className="flex min-w-0 flex-col gap-5">
             <div className="grid grid-cols-2 gap-3">
-              <Stat label={to.todayCount} value={active.length} hint={to.completedToday(done)} />
-              <Stat
-                label={to.freeToday}
-                value={data.free.minutes > 0 ? fmtMinutes(data.free.minutes) : '—'}
-                hint={to.freeHint(data.free.staff)}
-              />
               <Stat label={to.upcomingTotal} value={data.upcomingCount} />
               <Stat label={to.canceledWeek} value={data.week.canceled} />
               <Stat

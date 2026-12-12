@@ -71,7 +71,7 @@ test.describe('sign in / sign up tabs', () => {
     await page.getByLabel('סיסמה', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'התחברות', exact: true }).click();
     await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'היום' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^(היום|שלום, .+)$/ })).toBeVisible();
 
     // A link to one booking's calendar day: sign in, then land there, not on "today".
     await page.context().request.post('/api/v1/auth/logout', { headers: { origin: ORIGIN }, data: {} });

@@ -4,6 +4,7 @@ import { localDatePlus, setupBusiness } from './helpers';
 interface Overview {
   free: { minutes: number; staff: number };
   upcomingCount: number;
+  days: { date: string; count: number }[];
 }
 
 describe('owner overview', () => {
@@ -32,6 +33,11 @@ describe('owner overview', () => {
     expect(res.status).toBe(201);
     const second = await read();
     expect(second.upcomingCount).toBe(1);
+    // The day strip starts today, covers seven days and counts tomorrow's booking.
+    expect(second.days).toHaveLength(7);
+    expect(second.days[0]?.date).toBe(localDatePlus(0));
+    expect(second.days[1]).toEqual({ date: date, count: 1 });
+    expect(second.days.reduce((n, d) => n + d.count, 0)).toBe(1);
     expect(second.free.minutes).toBe(first.free.minutes);
 
     // Closing today removes all of it.

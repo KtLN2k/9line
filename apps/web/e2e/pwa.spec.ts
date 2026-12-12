@@ -102,7 +102,7 @@ test.describe('PWA', () => {
   }) => {
     await createOwner(page);
     await page.goto('/app');
-    await expect(page.getByRole('heading', { level: 1, name: 'היום' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^(היום|שלום, .+)$/ })).toBeVisible();
     await context.setOffline(true);
     const notice = page.locator('[aria-live]').getByText('אין חיבור לאינטרנט.');
     await expect(notice).toBeVisible();
