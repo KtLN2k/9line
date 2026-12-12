@@ -60,7 +60,7 @@ test('business pages for design review', async ({ page, isMobile }) => {
     await page.mouse.wheel(0, -80);
     await page.waitForTimeout(300);
     await snap(page, '2b-services', isMobile, false);
-    await page.locator('.business-story').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.locator('.biz-about').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(300);
     await snap(page, '2c-about', isMobile, false);
   }

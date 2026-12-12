@@ -175,13 +175,36 @@ export const he = {
     followUs: 'עוקבים אחרינו',
     followNote: 'עוד מהעסק, ישירות ברשתות שלו',
     team: 'הצוות שלנו',
-    facts: {
-      online: 'קביעת תור אונליין, בכל שעה',
-      noPrepay: 'בלי תשלום מראש',
-      services: (n: number) => `${n} שירותים`,
-      team: (n: number) => `צוות של ${n}`,
-      combine: 'אפשר לשלב כמה שירותים בתור אחד',
+    // "About the business": highlights built from the page's real setup (never typed in by the
+    // business), each a title and a line or two under it.
+    perksTitle: 'טוב לדעת',
+    perks: {
+      online: {
+        title: 'קביעת תור אונליין',
+        note: 'בוחרים שירות ושעה פנויה, מכל מקום ובכל שעה, והתור נקבע מיד.',
+      },
+      noPrepay: {
+        title: 'בלי תשלום מראש',
+        note: 'לא צריך כרטיס אשראי כדי לקבוע. משלמים ישירות בעסק.',
+      },
+      services: (n: number) => ({
+        title: `${n} שירותים לבחירה`,
+        note: 'ליד כל שירות מופיעים המחיר והמשך, אז יודעים מראש למה לצפות.',
+      }),
+      team: (n: number) => ({
+        title: `צוות של ${n}`,
+        note: 'בוחרים אצל מי לקבוע, או קובעים אצל מי שפנוי בשעה שבחרתם.',
+      }),
+      combine: {
+        title: 'כמה שירותים בתור אחד',
+        note: 'משלבים טיפולים לביקור אחד, והמשך והמחיר מתעדכנים לבד.',
+      },
     },
+    aboutWelcome: 'ברוכים הבאים',
+    aboutWelcomeBook: 'כאן אפשר להכיר את העסק, לראות את השירותים ולקבוע תור אונליין.',
+    aboutWelcomeInfo: 'כאן אפשר לראות את השירותים ואת הדרכים ליצור קשר עם העסק.',
+    readMore: 'קראו עוד',
+    readLess: 'הצגת פחות',
     website: 'אתר',
     minutes: (n: number) => `${n} דק׳`,
     priceFrom: 'החל מ־',
