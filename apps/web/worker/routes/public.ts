@@ -778,7 +778,10 @@ publicApi.post('/my/phone/verify', async (c) => {
   const kept = myTokens(c);
   const keptItems = new Set([...(await myRows(c, kept)).values()].map((r) => r.item_id));
   const { results } = await bookingsByPhone(c, phone, MY_MAX);
-  const tokens = await issueManageTokens(c, results.filter((r) => !keptItems.has(r.id)));
+  const tokens = await issueManageTokens(
+    c,
+    results.filter((r) => !keptItems.has(r.id)),
+  );
   keepMyTokens(c, [...new Set([...tokens, ...kept])]);
   return c.json({ found: results.length });
 });
