@@ -129,6 +129,46 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     .bind(biz.id, input.idempotencyKey)
     .first();
   if (replay) return c.json({ booking: replay, manageToken: null, replay: true }, 200);
+  // The same for a request (manual approval), before the time it holds makes the slot look taken.
+  const asked = await c.env.DB.prepare(
+    `SELECT r.starts_at, r.ends_at, r.service_name, r.price_agorot, r.expires_at,
+            bk.id AS booking_id, bk.confirmation_code AS code
+       FROM booking_requests r
+       LEFT JOIN bookings bk ON bk.id = r.booking_id
+      WHERE r.business_id = ?1 AND r.idempotency_key = ?2`,
+  )
+    .bind(biz.id, input.idempotencyKey)
+    .first<{
+      starts_at: number;
+      ends_at: number;
+      service_name: string;
+      price_agorot: number;
+      expires_at: number;
+      booking_id: string | null;
+      code: string | null;
+    }>();
+  if (asked) {
+    const booking = {
+      code: asked.code ?? '',
+      startsAt: asked.starts_at,
+      endsAt: asked.ends_at,
+      serviceName: asked.service_name,
+      priceAgorot: asked.price_agorot,
+    };
+    if (asked.booking_id)
+      return c.json({ booking: { id: asked.booking_id, ...booking }, manageToken: null, replay: true }, 200);
+    return c.json(
+      {
+        booking,
+        manageToken: null,
+        replay: true,
+        pending: true,
+        expiresAt: asked.expires_at,
+        confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+      },
+      200,
+    );
+  }
   const staff = await eligibleStaffForAll(c.env.DB, biz.id, ids, input.staffId ?? null);
   if (staff.length === 0) throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
 

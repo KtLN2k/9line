@@ -95,11 +95,21 @@ export function useSession(): SessionState {
 
 const CURRENT_KEY = '9line.business';
 
+/**
+ * The business a link names (`?business=`), as a notification for one of several businesses
+ * opens the owner's home or the bookings of that business.
+ */
+export function linkedBusiness(pathname: string, search: string): string | null {
+  return pathname === '/app' || pathname === '/app/' || pathname === '/app/bookings'
+    ? new URLSearchParams(search).get('business')
+    : null;
+}
+
 /** The business the owner is working on (first one unless they switched). */
 export function useCurrentBusiness(): SessionBusiness | null {
   const { businesses } = useSession();
   const { pathname, search } = useLocation();
-  const linked = pathname === '/app/bookings' ? new URLSearchParams(search).get('business') : null;
+  const linked = linkedBusiness(pathname, search);
   const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(CURRENT_KEY) : null;
   return (
     businesses.find((b) => b.id === linked) ??

@@ -86,6 +86,8 @@ self.addEventListener('fetch', (event) => {
 function safePath(path) {
   if (typeof path !== 'string' || path.length > 200) return '/app';
   if (/^\/app(?:\/[a-z-]+)*$/.test(path)) return path;
+  // A request for one of several businesses opens the owner's home on that business.
+  if (/^\/app\?business=[A-Za-z0-9_-]{1,64}$/.test(path)) return path;
   // A customer's reminder opens that booking, or the list of their bookings.
   if (/^\/m\/[A-Za-z0-9_-]{20,100}$/.test(path) || path === '/my') return path;
   return /^\/app\/bookings\?booking=[A-Za-z0-9_-]{1,64}(?:&business=[A-Za-z0-9_-]{1,64})?$/.test(path)

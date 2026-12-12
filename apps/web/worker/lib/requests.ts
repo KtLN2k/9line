@@ -73,7 +73,10 @@ function ownerRequestStmts(
   ];
 }
 
-/** The customer hears when a request did not become a booking (declined or expired). */
+/**
+ * The customer hears when a request did not become a booking (declined or expired). Written only
+ * while the request really is in that state, so a batch that closed it some other way sends nothing.
+ */
 function customerClosedStmt(
   db: D1Database,
   businessId: string,
@@ -84,7 +87,8 @@ function customerClosedStmt(
   return db
     .prepare(
       `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, created_at, updated_at)
-       VALUES (?1, ?2, 'email', ?3, ?4, ?5, ?6, ?6, ?6)
+       SELECT ?1, ?2, 'email', ?3, ?4, ?5, ?6, ?6, ?6
+        WHERE EXISTS (SELECT 1 FROM booking_requests WHERE id = ?7 AND status = ?8)
        ON CONFLICT (dedupe_key) DO NOTHING`,
     )
     .bind(
@@ -94,6 +98,8 @@ function customerClosedStmt(
       JSON.stringify({ requestId }),
       `${requestId}:customer:${how}`,
       now,
+      requestId,
+      how,
     );
 }
 
@@ -335,27 +341,41 @@ export async function closeRequest(
   }
 }
 
-/** From the cron: requests nobody answered in time free their time, and the customer is told. */
+/**
+ * From the cron: requests nobody answered in time free their time, and the customer is told. Each
+ * request closes in one batch of its own (status, hold, the owner's inbox item, the customer's
+ * email), so a run cut short never leaves a request expired with its time still held.
+ */
 export async function expireRequests(env: Env, now = Date.now()): Promise<number> {
   const db = env.DB;
   const { results } = await db
     .prepare(
-      `UPDATE booking_requests SET status = 'expired', decided_at = ?1
-        WHERE status = 'pending' AND expires_at <= ?1
-       RETURNING id, business_id`,
+      `SELECT id, business_id FROM booking_requests WHERE status = 'pending' AND expires_at <= ?1 LIMIT 200`,
     )
     .bind(now)
     .all<{ id: string; business_id: string }>();
+  let expired = 0;
   for (const r of results) {
-    await db.batch([
-      releaseStmt(db, r.id),
+    // Every step after the first runs only if this run is the one that closed it.
+    const closedHere = `EXISTS (SELECT 1 FROM booking_requests WHERE id = ?1 AND status = 'expired' AND decided_at = ?2)`;
+    const [update] = await db.batch([
       db
-        .prepare(`DELETE FROM notifications WHERE type = 'booking_requested' AND body LIKE ?1`)
-        .bind(`%"${r.id}"%`),
+        .prepare(
+          `UPDATE booking_requests SET status = 'expired', decided_at = ?2
+            WHERE id = ?1 AND status = 'pending' AND expires_at <= ?2`,
+        )
+        .bind(r.id, now),
+      db.prepare(`DELETE FROM booking_reservations WHERE block_id = ?1 AND ${closedHere}`).bind(r.id, now),
+      db
+        .prepare(
+          `DELETE FROM notifications WHERE type = 'booking_requested' AND body LIKE ?3 AND ${closedHere}`,
+        )
+        .bind(r.id, now, `%"${r.id}"%`),
       customerClosedStmt(db, r.business_id, r.id, 'expired', now),
     ]);
+    if ((update?.meta.changes ?? 0) > 0) expired++;
   }
-  return results.length;
+  return expired;
 }
 
 /** The customer's link before approval: the request, read by the token's hash. */

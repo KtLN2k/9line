@@ -148,6 +148,34 @@ describe('manual approval', () => {
     expect(after.bookings[0]?.code).toMatch(/^[A-Z0-9]{6}$/);
   });
 
+  it('answers a retried request with the request itself, not "time taken"', async () => {
+    const biz = await approvalBusiness('approval-retry');
+    const { startsAt } = slotOn(7);
+    const client = new Client();
+    client.env = KEY;
+    const send = () =>
+      client.post(`/api/v1/public/businesses/${biz.slug}/bookings`, {
+        serviceId: biz.serviceId,
+        startsAt,
+        name: 'דנה לקוחה',
+        phone: '052-7654321',
+        idempotencyKey: 'retry-request-1',
+        consent: true,
+      });
+    expect((await send()).status).toBe(201);
+    const again = await send();
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ replay: true, pending: true, booking: { startsAt } });
+
+    const ov = (await (await biz.client.get(`/api/v1/biz/${biz.businessId}/overview`)).json()) as Overview;
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/requests/${ov.requests[0]?.id}/approve`);
+    const approved = await send();
+    expect(approved.status).toBe(200);
+    const body = (await approved.json()) as { pending?: boolean; booking: { code: string } };
+    expect(body.pending).toBeUndefined();
+    expect(body.booking.code).toMatch(/^[A-Z0-9]{6}$/);
+  });
+
   it('frees the time when the owner declines, and tells the customer', async () => {
     const biz = await approvalBusiness('approval-no');
     const { date, startsAt } = slotOn(4);
@@ -189,6 +217,27 @@ describe('manual approval', () => {
       request: { status: string };
     };
     expect(view.request.status).toBe('expired');
+    // Each closed request tells its customer once, and a later run changes nothing.
+    const id = await env.DB.prepare(
+      'SELECT id FROM booking_requests WHERE token_hash IS NOT NULL AND business_id = ?1 AND status = ?2',
+    )
+      .bind(biz.businessId, 'expired')
+      .first<string>('id');
+    expect(await expireRequests(env, made.expiresAt + 2)).toBe(0);
+    const mails = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM notification_outbox WHERE template = 'customer_request_expired' AND payload_json LIKE ?1`,
+    )
+      .bind(`%${id}%`)
+      .first<number>('n');
+    expect(mails).toBe(1);
+    // A withdrawn request is never told it expired.
+    const withdrawn = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM notification_outbox o JOIN booking_requests r ON o.payload_json LIKE '%' || r.id || '%'
+        WHERE r.business_id = ?1 AND r.status = 'withdrawn' AND o.template = 'customer_request_expired'`,
+    )
+      .bind(biz.businessId)
+      .first<number>('n');
+    expect(withdrawn).toBe(0);
   });
 
   describe('emails', () => {
