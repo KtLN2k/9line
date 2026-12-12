@@ -88,7 +88,16 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expectControlsToFit(page);
 
   // 2 · Hours: Friday is short, and a vacation day is blocked.
-  await page.getByLabel('שישי עד').selectOption('14:00');
+  const fridayEnd = page.getByLabel('שישי עד');
+  await fridayEnd.selectOption('14:00');
+  expect(
+    await fridayEnd.evaluate((control) => {
+      const style = getComputedStyle(control);
+      return (
+        control.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+      );
+    }),
+  ).toBeGreaterThanOrEqual(41);
   await page.getByText('חופשות וימים מיוחדים').click();
   const partial = page.getByText('חלק מהיום בלבד', { exact: true });
   await partial.click();

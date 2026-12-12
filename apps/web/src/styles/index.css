@@ -1091,14 +1091,6 @@
   transform-origin: 3px 2px;
   transition: transform 110ms var(--ease-out);
 }
-/* Compact times fit side by side, including in a 320px onboarding form. */
-.time-select select {
-  padding-inline: 0.6rem 1.65rem;
-}
-.time-select > svg {
-  inset-inline-end: 0.4rem;
-}
-
 .demo-cursor[data-down] svg {
   transform: scale(0.86);
 }
@@ -2407,17 +2399,25 @@ select:not([multiple]):not([size]) {
   background-repeat: no-repeat;
   background-position: left 0.8rem center;
   background-size: 1.05rem;
-  padding-inline-end: 2.4rem;
+  padding-inline-end: var(--select-end-padding, 2.4rem);
   font-weight: 600;
   text-overflow: ellipsis;
   cursor: pointer;
 }
 select:not([multiple]):not([size])[dir="ltr"] {
-  background-position: right 0.8rem center;
+  background-position: right var(--select-arrow-offset, 0.8rem) center;
 }
 select:not([multiple]):not([size]):disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+/* Times need room for the full time beside the arrow on narrow forms. */
+.time-select {
+  --select-arrow-offset: 0.35rem;
+  --select-end-padding: 1.5rem;
+}
+select.time-select {
+  padding-inline-start: 0.5rem;
 }
 @media (pointer: coarse) {
   select:not([multiple]):not([size]) {

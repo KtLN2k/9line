@@ -276,8 +276,7 @@ export function CalendarPage() {
             </label>
             <Select
               id="cal-staff"
-              className="w-auto"
-              controlClassName="!min-h-10 text-[14px]"
+              className="!min-h-10 !w-auto text-[14px]"
               value={staffId}
               onChange={(e) => setStaffId(e.target.value)}
             >
@@ -292,8 +291,7 @@ export function CalendarPage() {
         )}
         <Select
           id="cal-status"
-          className="w-auto"
-          controlClassName="!min-h-10 text-[14px]"
+          className="!min-h-10 !w-auto text-[14px]"
           value={status}
           onChange={(e) => setStatus(e.target.value as typeof status)}
         >

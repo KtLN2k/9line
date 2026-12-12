@@ -1,4 +1,4 @@
-import { AlertCircle, ChevronDown } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 
 const control =
@@ -49,24 +49,11 @@ export function Input({ className = '', ...props }: ComponentProps<'input'>) {
 }
 
 export function Textarea({ className = '', ...props }: ComponentProps<'textarea'>) {
-  return <textarea className={`${control} min-h-24 py-3 ${className}`} {...props} />;
+  return <textarea className={`${control} min-h-24 resize-y py-3 ${className}`} {...props} />;
 }
 
-export function Select({
-  className = '',
-  controlClassName = '',
-  dir,
-  ...props
-}: ComponentProps<'select'> & { controlClassName?: string }) {
-  return (
-    <div className={`relative min-w-0 max-w-full ${className}`} dir={dir}>
-      <select className={`${control} appearance-none pe-9 ${controlClassName}`} {...props} />
-      <ChevronDown
-        aria-hidden
-        className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-      />
-    </div>
-  );
+export function Select({ className = '', ...props }: ComponentProps<'select'>) {
+  return <select className={`${control} ${className}`} {...props} />;
 }
 
 export function FormError({ message }: { message: string | null }) {

@@ -171,8 +171,7 @@ export function TimeSelect({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       dir="ltr"
-      className={`time-select ${className}`}
-      controlClassName="tabular-nums"
+      className={`time-select tabular-nums ${className}`}
     >
       {options.map((o) => (
         <option key={o} value={o}>
