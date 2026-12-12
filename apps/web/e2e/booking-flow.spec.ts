@@ -17,6 +17,8 @@ test.describe('end-to-end: owner sets up, customer books, owner sees it', () => 
     await page.getByLabel('שם מלא').fill('דנה כהן');
     await page.getByLabel('אימייל').fill(email);
     await page.getByLabel('סיסמה', { exact: true }).fill('correct-horse-9');
+    await page.getByLabel('אימות סיסמה', { exact: true }).fill('correct-horse-9');
+    await page.getByRole('checkbox', { name: /לתנאי השימוש ולמדיניות הפרטיות/ }).check();
     await page.getByRole('button', { name: 'יצירת חשבון' }).click();
     await expect(page).toHaveURL(/\/onboarding$/);
 

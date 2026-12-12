@@ -35,7 +35,9 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await page.goto('/register');
   await page.getByLabel('שם מלא').fill('נועה בעלת עסק');
   await page.getByLabel('אימייל').fill(`journey-${tag}@example.com`);
-  await page.getByRole('textbox', { name: 'סיסמה' }).fill('journey-password-123');
+  await page.getByLabel('סיסמה', { exact: true }).fill('journey-password-123');
+  await page.getByLabel('אימות סיסמה', { exact: true }).fill('journey-password-123');
+  await page.getByRole('checkbox', { name: /לתנאי השימוש ולמדיניות הפרטיות/ }).check();
   await shot(page, 'register', isMobile);
   await page.getByRole('button', { name: /הרשמה|יצירת חשבון/ }).click();
   await expect(page).toHaveURL(/\/onboarding$/);

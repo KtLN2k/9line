@@ -1,7 +1,7 @@
-import { LoginInput, RegisterInput } from '@9line/shared';
+import { LoginInput, RegisterFormInput } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { CheckCircle2, Eye, EyeOff, Info } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { siApple } from 'simple-icons';
 import { Button, Field, FormError, Input, LinkButton, Skeleton } from '../../components/ui';
@@ -24,6 +24,7 @@ const submitClass = 'mt-1 w-full min-h-[3.25rem]! text-[17px]!';
 
 function PasswordInput({
   id,
+  name = 'password',
   describedBy,
   invalid,
   autoComplete,
@@ -32,6 +33,7 @@ function PasswordInput({
   onChange,
 }: {
   id: string;
+  name?: 'password' | 'confirmPassword';
   describedBy?: string;
   invalid: boolean;
   autoComplete: string;
@@ -40,11 +42,13 @@ function PasswordInput({
   onChange: (v: string) => void;
 }) {
   const [shown, setShown] = useState(false);
+  const showLabel = name === 'confirmPassword' ? a.showConfirmPassword : a.showPassword;
+  const hideLabel = name === 'confirmPassword' ? a.hideConfirmPassword : a.hidePassword;
   return (
     <div className="relative">
       <Input
         id={id}
-        name="password"
+        name={name}
         type={shown ? 'text' : 'password'}
         dir="ltr"
         autoComplete={autoComplete}
@@ -59,7 +63,7 @@ function PasswordInput({
       <button
         type="button"
         onClick={() => setShown((v) => !v)}
-        aria-label={shown ? a.hidePassword : a.showPassword}
+        aria-label={shown ? hideLabel : showLabel}
         aria-pressed={shown}
         className="absolute inset-y-0 end-0 inline-flex w-12 items-center justify-center rounded-e-[var(--radius-control)] text-muted transition-colors hover:text-ink"
       >
@@ -491,26 +495,32 @@ function RegisterForm({ email, setEmail }: { email: string; setEmail: (v: string
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const legalLinksId = useId();
+  const termsErrorId = useId();
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const fieldMessage = (key: string) =>
-    key === 'name'
-      ? a.errors.name
-      : key === 'email'
-        ? a.errors.email
-        : key === 'password'
-          ? a.errors.weakPassword
-          : '';
+  const messages: Record<string, string> = {
+    name: a.errors.name,
+    email: a.errors.email,
+    password: a.errors.weakPassword,
+    confirmPassword: confirmPassword ? a.errors.passwordMismatch : a.errors.confirmPasswordMissing,
+    acceptTerms: a.errors.termsRequired,
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    const parsed = RegisterInput.safeParse({ name, email, password });
+    const parsed = RegisterFormInput.safeParse({ name, email, password, confirmPassword, acceptTerms });
     if (!parsed.success) {
       const f: Record<string, string> = {};
-      for (const i of parsed.error.issues) f[String(i.path[0])] = fieldMessage(String(i.path[0]));
+      for (const i of parsed.error.issues) {
+        const key = String(i.path[0]);
+        f[key] = messages[key] ?? '';
+      }
       setFields(f);
       return;
     }
@@ -563,18 +573,50 @@ function RegisterForm({ email, setEmail }: { email: string; setEmail: (v: string
             <PasswordInput
               {...ids}
               autoComplete="new-password"
-              enterKeyHint="go"
+              enterKeyHint="next"
               value={password}
               onChange={setPassword}
             />
           )}
         </Field>
+        <Field label={a.confirmPassword} error={fields.confirmPassword || null}>
+          {(ids) => (
+            <PasswordInput
+              {...ids}
+              name="confirmPassword"
+              autoComplete="new-password"
+              enterKeyHint="done"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+            />
+          )}
+        </Field>
+        <div>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[14px] font-medium text-ink">
+            <input
+              type="checkbox"
+              name="acceptTerms"
+              required
+              checked={acceptTerms}
+              onChange={(e) => setAcceptTerms(e.target.checked)}
+              aria-invalid={Boolean(fields.acceptTerms) || undefined}
+              aria-describedby={fields.acceptTerms ? `${legalLinksId} ${termsErrorId}` : legalLinksId}
+              className="size-5 shrink-0 accent-accent"
+            />
+            {a.acceptTerms}
+          </label>
+          {fields.acceptTerms && (
+            <p id={termsErrorId} className="text-[13px] font-medium text-danger">
+              {fields.acceptTerms}
+            </p>
+          )}
+        </div>
         <Button type="submit" size="lg" className={submitClass} loading={busy}>
           {a.registerCta}
         </Button>
       </form>
       <OAuthButtons next="/onboarding" />
-      <p className="mt-4 text-center text-[13px] leading-relaxed text-muted">
+      <p id={legalLinksId} className="mt-4 text-center text-[13px] leading-relaxed text-muted">
         {a.terms}{' '}
         <span className="inline-block whitespace-nowrap">
           <Link to="/terms" className="underline underline-offset-2 hover:text-ink">
