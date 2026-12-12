@@ -221,27 +221,8 @@ test('premium stages for design review', async ({ page, browser, isMobile }) => 
     await c.goto(`/b/${slug}`);
     await expect(c.getByRole('heading', { level: 1 })).toBeVisible();
     await settle(c);
-    const wide = await c.evaluate(() => {
-      const de = document.documentElement;
-      const out: string[] = [`scrollWidth=${de.scrollWidth} vw=${de.clientWidth}`];
-      if (de.scrollWidth <= de.clientWidth) return out;
-      const culprits: HTMLElement[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>('body *')) {
-        const prev = el.style.display;
-        el.style.display = 'none';
-        const fixed = de.scrollWidth <= de.clientWidth;
-        el.style.display = prev;
-        if (fixed) culprits.push(el);
-      }
-      // The deepest elements whose hiding removes the extra width are the cause.
-      for (const el of culprits)
-        if (!culprits.some((o) => o !== el && el.contains(o)))
-          out.push(
-            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 90)} :: ${el.outerHTML.slice(0, 200)}`,
-          );
-      return out;
-    });
-    console.log(`[premium-review] ${d} wide:\n${wide.join('\n')}`);
+    const width = await c.evaluate(() => document.documentElement.scrollWidth);
+    console.log(`[premium-review] ${d} page width ${width}`);
     await c.screenshot({ path: `${OUT}/${d}-biz-top.png` });
     await c.screenshot({ path: `${OUT}/${d}-biz-full.png`, fullPage: true });
     const team = c.getByRole('region', { name: /צוות/ });
@@ -302,6 +283,8 @@ test('premium stages for design review', async ({ page, browser, isMobile }) => 
         await push.scrollIntoViewIfNeeded();
         await page.screenshot({ path: `${OUT}/${d}-settings-push.png` });
       }
+      await page.goto('/app/availability');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const approval = page.getByText('אישור ידני לכל תור חדש');
       await approval.scrollIntoViewIfNeeded();
       await settle(page);
