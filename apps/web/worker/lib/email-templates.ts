@@ -1,4 +1,4 @@
-import { formatDuration, formatLongDate, formatPrice, formatTime } from '@9line/shared';
+import { formatDuration, formatLongDate, formatPrice, formatTime, googleCalendarUrl } from '@9line/shared';
 import type { EmailContent } from './email';
 
 /** Hebrew copy for every email 9line sends. Layout lives in email.ts. */
@@ -55,6 +55,8 @@ export interface BookingEmailData {
   serviceName: string;
   priceAgorot: number;
   startsAt: number;
+  /** End of the visit, for the Google Calendar link; without it the email offers only the .ics file. */
+  endsAt?: number | null;
   timeZone: string;
   address: string | null;
   customerName: string;
@@ -100,7 +102,22 @@ function manageParts(b: BookingEmailData): Pick<EmailContent, 'action' | 'links'
   return {
     action: { label: 'ניהול התור', url: b.manage.manage },
     links: [
-      { label: 'הוספה ליומן', url: b.manage.ics },
+      ...(b.endsAt
+        ? [
+            {
+              label: 'הוספה ליומן Google',
+              url: googleCalendarUrl({
+                title: `${b.serviceName} · ${b.businessName}`,
+                startsAt: b.startsAt,
+                endsAt: b.endsAt,
+                details: 'נקבע דרך 9line',
+                location: b.address,
+                timeZone: b.timeZone,
+              }),
+            },
+            { label: 'הוספה ליומן iPhone / Outlook', url: b.manage.ics },
+          ]
+        : [{ label: 'הוספה ליומן', url: b.manage.ics }]),
       { label: 'שינוי מועד', url: b.manage.reschedule },
       { label: 'ביטול התור', url: b.manage.cancel },
     ],

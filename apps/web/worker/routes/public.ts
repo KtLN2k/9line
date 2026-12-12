@@ -400,7 +400,10 @@ publicApi.get('/manage/:token/ics', async (c) => {
   return new Response(ics, {
     headers: {
       'content-type': 'text/calendar; charset=utf-8',
-      'content-disposition': `attachment; filename="9line-${b.code}.ics"`,
+      // Inline, so Safari on iPhone and Mac offers "Add to Calendar" instead of saving a file.
+      // Other browsers still download it (they do not display calendars), and the page's own
+      // button asks for a download there.
+      'content-disposition': `inline; filename="9line-${b.code}.ics"`,
       'cache-control': 'no-store',
     },
   });

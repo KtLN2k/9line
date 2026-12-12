@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { utcStamp } from '@9line/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '../worker/lib/crypto';
 import { manageTokenFor } from '../worker/lib/manage-link';
@@ -58,7 +59,10 @@ async function book(
     consent: true,
   });
   expect(res.status).toBe(201);
-  return (await res.json()) as { booking: { id: string }; manageToken: string };
+  return (await res.json()) as {
+    booking: { id: string; startsAt: number; endsAt: number };
+    manageToken: string;
+  };
 }
 
 /** Waits out the queue run each booking request starts in the background. */
@@ -101,7 +105,17 @@ describe('manage links in customer emails', () => {
     expect(token).toBe(created.manageToken);
     expect(mail?.text).toContain(`/m/${token}?action=reschedule`);
     expect(mail?.text).toContain(`/m/${token}?action=cancel`);
+    expect(mail?.text).toContain('הוספה ליומן iPhone / Outlook: http');
     expect(mail?.text).toContain(`/api/v1/public/manage/${token}/ics`);
+    // Google gets a prefilled event for the visit's real start and end.
+    const google = (mail?.text ?? '').match(/הוספה ליומן Google: (\S+)/)?.[1];
+    expect(google).toBeTruthy();
+    const g = new URL(google ?? '');
+    expect(g.hostname).toBe('calendar.google.com');
+    expect(g.searchParams.get('dates')).toBe(
+      `${utcStamp(created.booking.startsAt)}/${utcStamp(created.booking.endsAt)}`,
+    );
+    expect(g.href).not.toContain(token);
     expect(mail?.text).toContain('משך: שעה');
     expect(mail?.text).toContain('טלפון העסק: ');
     expect(mail?.html).toContain('ניהול התור');

@@ -1,6 +1,7 @@
 import {
   addDays,
   addOnCandidates,
+  type CalendarEventInput,
   CustomerContactInput,
   fieldErrors,
   formatPrice,
@@ -12,7 +13,7 @@ import {
   weekdayOf,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarPlus, Check, Copy, Download, Info, Link2 } from 'lucide-react';
+import { Check, Copy, Info, Link2 } from 'lucide-react';
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
@@ -24,6 +25,7 @@ import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
 import { Button, buttonClass, Field, FormError, Input, Ltr, Skeleton, Textarea } from '../ui';
 import { ChevronBack } from '../ui/DirIcons';
 import { AddOnPicker } from './AddOnPicker';
+import { AddToCalendar } from './AddToCalendar';
 import { bookingBackend, type CreatedBooking, type DaySlots, pickServices } from './backend';
 
 const tb = he.booking;
@@ -37,19 +39,16 @@ function newKey(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-const gcalStamp = (ms: number) =>
-  new Date(ms)
-    .toISOString()
-    .replace(/[-:]/g, '')
-    .replace(/\.\d{3}/, '');
-
-export function calendarLinks(b: PublicBusiness, c: Created['booking'], manageUrl: string | null) {
-  const title = `${c.serviceName} · ${b.name}`;
-  const location = [b.address, b.city].filter(Boolean).join(', ');
-  const details = `${tb.confirmationNumber}: ${c.code}${manageUrl ? `\n${tb.manageLink}: ${manageUrl}` : ''}`;
-  const google = `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${gcalStamp(c.startsAt)}/${gcalStamp(c.endsAt)}`, details, location, ctz: b.timezone })}`;
-  const outlook = `https://outlook.live.com/calendar/0/deeplink/compose?${new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', subject: title, startdt: new Date(c.startsAt).toISOString(), enddt: new Date(c.endsAt).toISOString(), body: details, location })}`;
-  return { google, outlook };
+/** The event details sent to an external calendar must omit the private booking-management link. */
+function bookingCalendarEvent(b: PublicBusiness, c: Created['booking']): CalendarEventInput {
+  return {
+    title: `${c.serviceName} · ${b.name}`,
+    startsAt: c.startsAt,
+    endsAt: c.endsAt,
+    details: `${tb.confirmationNumber}: ${c.code}`,
+    location: [b.address, b.city].filter(Boolean).join(', ') || null,
+    timeZone: b.timezone,
+  };
 }
 
 /** Booking wizard: service → staff (if more than one) → date & time → details → confirm → success. */
@@ -655,7 +654,6 @@ function TimeStep({
 function Success({ business: b, created }: { business: PublicBusiness; created: Created }) {
   const c = created.booking;
   const manageUrl = created.manageToken ? `${siteOrigin()}/m/${created.manageToken}` : null;
-  const links = calendarLinks(b, c, manageUrl);
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-5" role="status">
@@ -694,40 +692,7 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
         </p>
       )}
       {!created.sandbox && (
-        <div>
-          <Heading level={3} className="mb-2 flex items-center gap-2 text-[15px] font-bold">
-            <CalendarPlus className="size-5" aria-hidden />
-            {tb.addToCalendar}
-          </Heading>
-          <div className="grid gap-2 @min-[40rem]:grid-cols-3">
-            <a
-              className={buttonClass('secondary', 'md')}
-              href={links.google}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Google
-            </a>
-            {created.manageToken && (
-              <a
-                className={buttonClass('secondary', 'md')}
-                href={`/api/v1/public/manage/${encodeURIComponent(created.manageToken)}/ics`}
-                download
-              >
-                <Download className="size-4" aria-hidden />
-                Apple / ICS
-              </a>
-            )}
-            <a
-              className={buttonClass('secondary', 'md')}
-              href={links.outlook}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Outlook
-            </a>
-          </div>
-        </div>
+        <AddToCalendar event={bookingCalendarEvent(b, c)} manageToken={created.manageToken} />
       )}
       {manageUrl && (
         <div className="flex flex-col gap-2 rounded-xl border border-line p-3">

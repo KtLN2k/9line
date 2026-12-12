@@ -21,6 +21,7 @@ import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/se
 import { useTaxonomy } from '../../lib/taxonomy';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusinessLoader } from '../app/BusinessContext';
+import { CalendarPrompt } from '../app/CalendarPrompt';
 import { DetailsForm, ExceptionsEditor, HoursEditor, ServicesEditor } from '../app/editors';
 import { describeFailure, fieldMessage } from '../app/kit';
 import { PublishPanel, ShareLink } from '../app/publish';
@@ -480,6 +481,7 @@ export function OnboardingPage() {
                       </span>
                     </div>
                     <ShareLink slug={bundle.business.slug} />
+                    <CalendarPrompt bundle={bundle} />
                     <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
                       <LinkButton to="/app" size="lg" variant="primary">
                         {t.publish.toDashboard}

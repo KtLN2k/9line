@@ -22,6 +22,7 @@ import { DATA_CHANGED, useLoad } from '../../lib/useLoad';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusiness } from './BusinessContext';
 import { BlockDialog, BookingDetailDialog, NewBookingDialog } from './bookingDialogs';
+import { CalendarPrompt } from './CalendarPrompt';
 import { ContactButtons } from './kit';
 import { ShareLink } from './publish';
 
@@ -451,6 +452,7 @@ export function OverviewPage() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-6">
           {/* Main column: who is here now, who is next, the rest of today. */}
           <div className="flex min-w-0 flex-col gap-5">
+            <CalendarPrompt bundle={bundle} />
             <PushPrompt />
             <NowNext
               current={current}
