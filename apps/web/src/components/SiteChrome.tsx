@@ -76,7 +76,7 @@ export function SiteHeader() {
           scrolled ? 'h-14 border-line shadow-[0_6px_14px_-12px_rgb(0_0_0/0.18)]' : 'h-16 border-line/70'
         }`}
       >
-        <Container className="flex h-full items-center gap-2 sm:gap-4 lg:gap-6">
+        <Container className="flex h-full items-center gap-2 lg:gap-6">
           <Link to="/" aria-label={he.a11y.homeLink} className="shrink-0">
             <Logo
               tone={onHome ? 'dark' : 'light'}
@@ -85,21 +85,21 @@ export function SiteHeader() {
           </Link>
           <nav
             aria-label={he.a11y.mainNav}
-            className="hidden flex-1 items-center justify-center gap-1 md:flex"
+            className="hidden flex-1 items-center justify-center lg:gap-1 md:flex"
           >
             {anchors.map((a) => (
               <a
                 key={a.href}
                 href={a.href}
                 onClick={(e) => goToSection(e, a.href)}
-                className="rounded-md px-3 py-2 text-[15px] font-medium whitespace-nowrap text-ink/75 transition-colors duration-[var(--duration-hover)] hover:text-ink"
+                className="rounded-md px-2 py-2 text-[14px] font-medium whitespace-nowrap text-ink/75 lg:px-3 lg:text-[15px] transition-colors duration-[var(--duration-hover)] hover:text-ink"
               >
                 {a.label}
               </a>
             ))}
             <Link
               to="/my"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-[15px] font-bold whitespace-nowrap text-ink hover:bg-ink/5"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-[14px] font-bold whitespace-nowrap text-ink hover:bg-ink/5 lg:text-[15px]"
             >
               <CalendarDays className="size-4" aria-hidden />
               {he.myBookings.navLink}
