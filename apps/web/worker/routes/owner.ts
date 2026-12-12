@@ -179,7 +179,7 @@ owner.get('/:businessId', async (c) => {
          FROM notification_settings WHERE business_id = ?1`,
     ).bind(id),
     c.env.DB.prepare(
-      `SELECT s.id, s.display_name AS displayName, s.is_active AS isActive, p.updated_at AS photoVersion
+      `SELECT s.id, s.display_name AS displayName, s.title, s.is_active AS isActive, p.updated_at AS photoVersion
          FROM staff s LEFT JOIN staff_photos p ON p.staff_id = s.id
         WHERE s.business_id = ?1 AND s.archived_at IS NULL ORDER BY s.sort_order, s.created_at`,
     ).bind(id),
@@ -643,10 +643,10 @@ owner.post('/:businessId/staff', async (c) => {
   const id = newId();
   const now = Date.now();
   await c.env.DB.prepare(
-    `INSERT INTO staff (id, business_id, display_name, is_active, sort_order, created_at, updated_at)
-     VALUES (?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM staff WHERE business_id = ?2), ?5, ?5)`,
+    `INSERT INTO staff (id, business_id, display_name, is_active, title, sort_order, created_at, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?6, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM staff WHERE business_id = ?2), ?5, ?5)`,
   )
-    .bind(id, bid(c), s.displayName, s.isActive ? 1 : 0, now)
+    .bind(id, bid(c), s.displayName, s.isActive ? 1 : 0, now, s.title || null)
     .run();
   return c.json({ id }, 201);
 });
@@ -663,9 +663,19 @@ owner.patch('/:businessId/staff/:staffId', async (c) => {
     if (!active?.n) throw new ApiError('BUSINESS_RULE');
   }
   const r = await c.env.DB.prepare(
-    'UPDATE staff SET display_name = ?3, is_active = ?4, updated_at = ?5 WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL',
+    `UPDATE staff SET display_name = ?3, is_active = ?4, updated_at = ?5,
+            title = CASE WHEN ?6 = 1 THEN ?7 ELSE title END
+      WHERE id = ?1 AND business_id = ?2 AND archived_at IS NULL`,
   )
-    .bind(c.req.param('staffId'), bid(c), s.displayName, s.isActive ? 1 : 0, Date.now())
+    .bind(
+      c.req.param('staffId'),
+      bid(c),
+      s.displayName,
+      s.isActive ? 1 : 0,
+      Date.now(),
+      s.title === undefined ? 0 : 1,
+      s.title || null,
+    )
     .run();
   if (!r.meta.changes) throw new ApiError('NOT_FOUND');
   return c.json({ ok: true });
@@ -674,12 +684,18 @@ owner.patch('/:businessId/staff/:staffId', async (c) => {
 // ───────────── Staff schedule, services, time off and photo ─────────────
 async function staffRow(c: Context<AppEnv>) {
   const s = await c.env.DB.prepare(
-    `SELECT s.id, s.display_name AS displayName, s.is_active AS isActive, p.updated_at AS photoVersion
+    `SELECT s.id, s.display_name AS displayName, s.title, s.is_active AS isActive, p.updated_at AS photoVersion
        FROM staff s LEFT JOIN staff_photos p ON p.staff_id = s.id
       WHERE s.id = ?1 AND s.business_id = ?2 AND s.archived_at IS NULL`,
   )
     .bind(c.req.param('staffId'), bid(c))
-    .first<{ id: string; displayName: string; isActive: number; photoVersion: number | null }>();
+    .first<{
+      id: string;
+      displayName: string;
+      title: string | null;
+      isActive: number;
+      photoVersion: number | null;
+    }>();
   if (!s) throw new ApiError('NOT_FOUND');
   return s;
 }

@@ -28,7 +28,13 @@ import { describeFailure, PageHeader, Section, Toggle } from './kit';
 const tt = he.app.team;
 
 interface StaffDetail {
-  staff: { id: string; displayName: string; isActive: boolean; photoVersion: number | null };
+  staff: {
+    id: string;
+    displayName: string;
+    title: string | null;
+    isActive: boolean;
+    photoVersion: number | null;
+  };
   hours: HourRow[] | null;
   serviceIds: string[];
   timeOff: { id: string; startsAt: number; endsAt: number; note: string | null }[];
@@ -180,15 +186,21 @@ function ProfileBlock({ detail, path, onChanged }: BlockProps) {
   const toast = useToast();
   const s = detail.staff;
   const [name, setName] = useState(s.displayName);
+  const [title, setTitle] = useState(s.title ?? '');
+  const dirty = !!name.trim() && (name.trim() !== s.displayName || title.trim() !== (s.title ?? ''));
   const [busy, setBusy] = useState(false);
   const [image, setImage] = useState<ImageBitmap | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  async function save(patch: { displayName?: string; isActive?: boolean }) {
+  async function save(patch: { displayName?: string; isActive?: boolean; title?: string }) {
     setBusy(true);
     try {
       await api(path(), {
         method: 'PATCH',
-        json: { displayName: patch.displayName ?? s.displayName, isActive: patch.isActive ?? s.isActive },
+        json: {
+          displayName: patch.displayName ?? s.displayName,
+          isActive: patch.isActive ?? s.isActive,
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+        },
       });
       toast(he.onboarding.saved);
       onChanged();
@@ -245,23 +257,30 @@ function ProfileBlock({ detail, path, onChanged }: BlockProps) {
       <FormError message={photoError} />
       <p className="mt-2 text-[13px] text-muted">{tt.photoHint}</p>
       <form
-        className="mt-4 flex flex-wrap items-end gap-2"
+        className="mt-4 flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && name.trim() !== s.displayName) void save({ displayName: name.trim() });
+          if (dirty) void save({ displayName: name.trim(), title: title.trim() });
         }}
       >
-        <Field label={tt.name} className="min-w-0 flex-1">
+        <Field label={tt.name}>
           {({ id }) => (
             <Input id={id} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
           )}
         </Field>
-        <Button
-          type="submit"
-          variant="secondary"
-          loading={busy}
-          disabled={!name.trim() || name.trim() === s.displayName}
-        >
+        <Field label={tt.role} optional hint={tt.roleHint}>
+          {({ id, describedBy }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              maxLength={40}
+              placeholder={tt.rolePlaceholder}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          )}
+        </Field>
+        <Button type="submit" variant="secondary" loading={busy} disabled={!dirty} className="self-start">
           {he.services.save}
         </Button>
       </form>

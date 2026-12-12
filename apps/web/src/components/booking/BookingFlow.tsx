@@ -84,7 +84,7 @@ export function BookingFlow({
     initialServiceId && initialStartsAt
       ? 'details'
       : initialServiceId
-        ? multiStaff
+        ? multiStaff && !initialStaffId
           ? 'staff'
           : 'time'
         : 'service',
@@ -344,7 +344,12 @@ export function BookingFlow({
             <fieldset className="grid grid-cols-2 gap-2.5">
               <legend className="sr-only">{tb.chooseStaff}</legend>
               {[
-                { id: null as string | null, name: tb.anyStaff, photo: null as string | null | undefined },
+                {
+                  id: null as string | null,
+                  name: tb.anyStaff,
+                  photo: null as string | null | undefined,
+                  title: null as string | null | undefined,
+                },
                 ...b.staff,
               ].map((s) => (
                 <button
@@ -361,6 +366,7 @@ export function BookingFlow({
                 >
                   <StaffAvatar name={s.name} photo={s.photo} any={!s.id} size="lg" />
                   <span className="block text-[15px] font-bold leading-tight">{s.name}</span>
+                  {s.title && <span className="block text-[12px] leading-snug text-muted">{s.title}</span>}
                   {!s.id && (
                     <span className="block text-[12px] leading-snug text-muted">{tb.anyStaffHint}</span>
                   )}

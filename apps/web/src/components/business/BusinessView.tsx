@@ -58,7 +58,7 @@ import { pickServices } from '../booking/backend';
 import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
 import { ArrowForward } from '../ui/DirIcons';
 import { Heading, HeadingOffset } from './heading';
-import { groupHours } from './hours';
+import { groupHours, type OpenStatus, openStatus } from './hours';
 import { InlineSchedule } from './InlineSchedule';
 import { businessPhotos, PhotoMosaic } from './PhotoMosaic';
 import { SavePageSheet, SavePrompt } from './SaveToPhone';
@@ -277,7 +277,7 @@ export function BusinessView({
     };
   }, [hasBar, embedded]);
 
-  const openBooking = (pick: { startsAt: number; staffId: string | null } | null = null) => {
+  const openBooking = (pick: { startsAt: number | null; staffId: string | null } | null = null) => {
     setBookingDone(false);
     setSlotsStale(false);
     // Counted on the real page only, not in the editor preview or the landing demo.
@@ -297,6 +297,14 @@ export function BusinessView({
     // A booking was made, or the chosen time was taken meanwhile: the inline times are out of date.
     if (slotsStale) setRefreshKey((k) => k + 1);
   };
+  // The page's main booking action: the inline card where it shows (wide screens), else the sheet.
+  const bookNow = canBook
+    ? () => {
+        const inline = document.getElementById(ids.booking);
+        if (inline && inline.offsetParent !== null) inline.scrollIntoView({ block: 'start' });
+        else openBooking();
+      }
+    : null;
   const [saveOpen, setSaveOpen] = useState(false);
   const section = useSectionSpy([ids.info, ids.services], !embedded);
   const MainTag = embedded ? 'div' : 'main';
@@ -348,12 +356,15 @@ export function BusinessView({
             <BusinessTopBar business={b} />
             <MainTag id={ids.main}>
               <BusinessCover business={b} />
-              <BusinessProfile business={b} contact={contact} canBook={canBook} servicesId={ids.services} />
+              <BusinessProfile business={b} contact={contact} onBook={bookNow} infoId={ids.info} />
               <div className="business-intro">
                 <Wrap>
                   <InfoStrip business={b} contact={contact} id={ids.info} />
                   <AboutSection business={b} canBook={canBook} embedded={embedded} />
-                  <TeamSection business={b} />
+                  <TeamSection
+                    business={b}
+                    onBook={canBook ? (staffId) => openBooking({ startsAt: null, staffId }) : null}
+                  />
                 </Wrap>
               </div>
               <Wrap className="pb-12">
@@ -406,18 +417,7 @@ export function BusinessView({
             </MainTag>
           </div>
 
-          <BusinessFooter
-            business={b}
-            onBook={
-              canBook
-                ? () => {
-                    const inline = document.getElementById(ids.booking);
-                    if (inline && inline.offsetParent !== null) inline.scrollIntoView({ block: 'start' });
-                    else openBooking();
-                  }
-                : null
-            }
-          />
+          <BusinessFooter business={b} onBook={bookNow} />
           {/* Room under the footer for the fixed booking bar, so the page's last line can scroll clear of it. */}
           {canBook && service && (
             <div
@@ -867,13 +867,13 @@ function QuickActions({ business: b, contact }: { business: PublicBusiness; cont
 function BusinessProfile({
   business: b,
   contact,
-  canBook,
-  servicesId,
+  onBook,
+  infoId,
 }: {
   business: PublicBusiness;
   contact: Contact;
-  canBook: boolean;
-  servicesId: string;
+  onBook: (() => void) | null;
+  infoId: string;
 }) {
   const kind = b.categoryLabel ?? he.categories[b.category];
   return (
@@ -893,15 +893,54 @@ function BusinessProfile({
             </span>
           )}
         </p>
-        <QuickActions business={b} contact={contact} />
-        {canBook && (
-          <button type="button" className="business-hero-action" onClick={() => glideTo(servicesId)}>
-            <CalendarPlus className="size-5" aria-hidden />
-            לבחירת שירות ותור
+        <OpenBadge business={b} />
+        <div className="biz-hero-ctas">
+          {onBook && (
+            <button type="button" className="biz-hero-book" onClick={onBook} data-demo="hero-book">
+              <CalendarPlus className="size-5" aria-hidden />
+              {t.heroBook}
+            </button>
+          )}
+          <button type="button" className="biz-hero-info" onClick={() => glideTo(infoId, true)}>
+            <Clock className="size-5" aria-hidden />
+            {t.heroInfo}
           </button>
-        )}
+        </div>
+        <QuickActions business={b} contact={contact} />
       </Wrap>
     </div>
+  );
+}
+
+/** "פתוח עכשיו · עד 19:00" or "סגור עכשיו · נפתח מחר ב־09:00", from the weekly hours. */
+function OpenBadge({ business: b }: { business: PublicBusiness }) {
+  // Computed after mount: the server's clock and the visitor's must not disagree on first paint.
+  const [status, setStatus] = useState<OpenStatus | null>(null);
+  useEffect(() => {
+    const tick = () => setStatus(openStatus(b.hours, b.timezone));
+    tick();
+    const id = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(id);
+  }, [b.hours, b.timezone]);
+  if (!status) return null;
+  const when = (n: { inDays: number; weekday: number }) =>
+    n.inDays === 0
+      ? t.opensToday
+      : n.inDays === 1
+        ? t.opensTomorrow
+        : t.opensOn(he.weekdays[n.weekday] ?? '');
+  return (
+    <p className="biz-open" data-open={status.open ? '' : undefined}>
+      <span className="biz-open-dot" aria-hidden />
+      <span className="font-extrabold">{status.open ? t.openNow : t.closedNow}</span>
+      {status.open ? (
+        <span>
+          · <Ltr>{t.openUntil(status.until)}</Ltr>
+        </span>
+      ) : (
+        status.next && <span>· {t.opensAt(when(status.next), status.next.at)}</span>
+      )}
+    </p>
   );
 }
 
@@ -1259,26 +1298,55 @@ function SocialLinks({ business: b }: { business: PublicBusiness }) {
   );
 }
 
-function TeamSection({ business: b }: { business: PublicBusiness }) {
+function TeamSection({
+  business: b,
+  onBook,
+}: {
+  business: PublicBusiness;
+  onBook: ((staffId: string) => void) | null;
+}) {
   if (b.staff.length < 2) return null;
   return (
     <section aria-label={t.team} className="biz-team" data-reveal="">
       <Heading level={2} className="text-2xl font-bold">
         {t.team}
       </Heading>
-      <ul className="mt-4 flex gap-3 overflow-x-auto pb-1 no-scrollbar">
-        {b.staff.map((m) => (
-          <li key={m.id} className="biz-team-card">
-            {m.photo ? (
-              <img src={m.photo} alt="" loading="lazy" decoding="async" className="biz-team-photo" />
-            ) : (
-              <span aria-hidden className="biz-team-photo biz-team-initial">
-                {m.name.slice(0, 1)}
-              </span>
-            )}
-            <span className="mt-2 block truncate text-[15px] font-bold">{m.name}</span>
-          </li>
-        ))}
+      <ul className="mt-4 flex gap-3 overflow-x-auto pb-2 no-scrollbar">
+        {b.staff.map((m) => {
+          const face = m.photo ? (
+            <img src={m.photo} alt="" loading="lazy" decoding="async" className="biz-team-photo" />
+          ) : (
+            <span aria-hidden className="biz-team-photo biz-team-initial">
+              {m.name.slice(0, 1)}
+            </span>
+          );
+          const text = (
+            <>
+              <span className="mt-2 block truncate text-[15px] font-bold">{m.name}</span>
+              {m.title && <span className="block truncate text-[13px] text-muted">{m.title}</span>}
+            </>
+          );
+          return (
+            <li key={m.id} className="biz-team-card">
+              {onBook ? (
+                <button type="button" className="biz-team-button" onClick={() => onBook(m.id)}>
+                  {face}
+                  <span className="sr-only">{t.teamBookPrefix} </span>
+                  {text}
+                  <span className="biz-team-book" aria-hidden>
+                    <CalendarPlus className="size-3.5" />
+                    {t.teamBookShort}
+                  </span>
+                </button>
+              ) : (
+                <>
+                  {face}
+                  {text}
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
