@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client, localDatePlus, setupBusiness, type TestEnv } from './helpers';
 
 const KEY: TestEnv = { TOKEN_ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=' };
@@ -115,5 +115,115 @@ describe('my bookings: private document', () => {
     expect(await result.json()).toMatchObject({
       bookings: [{ token: made.manageToken, code: made.booking.code }],
     });
+  });
+});
+
+describe('my bookings: every booking by phone, with a code by SMS', () => {
+  const TWILIO: TestEnv = {
+    ...KEY,
+    TWILIO_ACCOUNT_SID: 'AC00000000000000000000000000000000',
+    TWILIO_AUTH_TOKEN: 'test-token',
+    TWILIO_VERIFY_SERVICE_SID: 'VA00000000000000000000000000000000',
+  };
+  const navigation = { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' };
+
+  /** Stand-in for Twilio Verify: records each request and approves only CODE. */
+  const CODE = '482913';
+  let calls: { url: string; form: URLSearchParams; auth: string | null }[] = [];
+  const realFetch = globalThis.fetch;
+  beforeEach(() => {
+    calls = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (!url.startsWith('https://verify.twilio.com/')) return realFetch(input, init);
+      const form = new URLSearchParams(String(init?.body));
+      calls.push({ url, form, auth: new Headers(init?.headers).get('authorization') });
+      if (url.endsWith('/Verifications')) return Response.json({ status: 'pending' }, { status: 201 });
+      return Response.json({ status: form.get('Code') === CODE ? 'approved' : 'pending' });
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function privateList(browser: Client) {
+    const document = await browser.req('GET', '/my', undefined, navigation);
+    const [, key] = (await document.text()).match(/name="9line-my-view" content="([A-Za-z0-9_-]+)"/) ?? [];
+    if (!key) throw new Error('Private document did not include its view key');
+    const res = await browser.req('GET', '/api/v1/public/my', undefined, { 'X-9line-My-View': key });
+    expect(res.status).toBe(200);
+    return (await res.json()) as { bookings: { code: string }[]; phoneLookup: boolean };
+  }
+
+  it('is off, and says so, without the Twilio secrets', async () => {
+    const browser = new Client();
+    browser.env = KEY;
+    expect((await privateList(browser)).phoneLookup).toBe(false);
+    const res = await browser.post('/api/v1/public/my/phone/start', { phone: phoneOf() });
+    expect(res.status).toBe(422);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('texts a code and, with the right code, keeps every booking made with the phone', async () => {
+    const one = await setupBusiness('sms-one');
+    const two = await setupBusiness('sms-two');
+    const phone = phoneOf();
+    const a = await book(one.slug, one.serviceId, phone);
+    const b = await book(two.slug, two.serviceId, phone, 4);
+    await book(two.slug, two.serviceId, phoneOf(), 5);
+
+    const browser = new Client();
+    browser.env = TWILIO;
+    expect((await privateList(browser)).phoneLookup).toBe(true);
+    const start = await browser.post('/api/v1/public/my/phone/start', { phone });
+    expect(start.status).toBe(200);
+    expect(start.headers.get('cache-control')).toBe('no-store');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(
+      `https://verify.twilio.com/v2/Services/${TWILIO.TWILIO_VERIFY_SERVICE_SID}/Verifications`,
+    );
+    expect(calls[0]?.form.get('To')).toBe(`+972${phone.replace('-', '').slice(1)}`);
+    expect(calls[0]?.form.get('Channel')).toBe('sms');
+    expect(calls[0]?.auth).toBe(`Basic ${btoa(`${TWILIO.TWILIO_ACCOUNT_SID}:${TWILIO.TWILIO_AUTH_TOKEN}`)}`);
+
+    const wrong = await browser.post('/api/v1/public/my/phone/verify', { phone, code: '000000' });
+    expect(wrong.status).toBe(400);
+    expect((await privateList(browser)).bookings).toHaveLength(0);
+
+    const right = await browser.post('/api/v1/public/my/phone/verify', { phone, code: CODE });
+    expect(right.status).toBe(200);
+    expect(await right.json()).toEqual({ found: 2 });
+    const codes = (await privateList(browser)).bookings.map((x) => x.code).sort();
+    expect(codes).toEqual([a.booking.code, b.booking.code].sort());
+
+    // A second round, and a booking already kept from this device, add no duplicates.
+    await browser.post('/api/v1/public/my', { tokens: [a.manageToken] });
+    await browser.post('/api/v1/public/my/phone/verify', { phone, code: CODE });
+    expect((await privateList(browser)).bookings).toHaveLength(2);
+  });
+
+  it('sends nothing to a number with no bookings, and answers the same', async () => {
+    const browser = new Client();
+    browser.env = TWILIO;
+    const res = await browser.post('/api/v1/public/my/phone/start', { phone: phoneOf() });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('takes only Israeli mobile numbers, and limits codes per number', async () => {
+    const biz = await setupBusiness('sms-limits');
+    const phone = phoneOf();
+    await book(biz.slug, biz.serviceId, phone);
+    const browser = new Client();
+    browser.env = TWILIO;
+    const landline = await browser.post('/api/v1/public/my/phone/start', { phone: '03-5551234' });
+    expect(landline.status).toBe(400);
+    const statuses = [];
+    for (let i = 0; i < 4; i++) {
+      const other = new Client();
+      other.env = TWILIO;
+      statuses.push((await other.post('/api/v1/public/my/phone/start', { phone })).status);
+    }
+    expect(statuses).toEqual([200, 200, 200, 429]);
+    expect(calls).toHaveLength(3);
   });
 });

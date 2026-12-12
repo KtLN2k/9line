@@ -43,6 +43,7 @@ import { hasMyBookingsViewKey } from '../lib/my-bookings-view';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { closeRequest, createRequest, requestForToken } from '../lib/requests';
+import { checkSmsCode, isIsraeliMobile, sendSmsCode, smsConfigured } from '../lib/sms';
 import type { AppEnv } from '../lib/types';
 
 export const publicApi = new Hono<AppEnv>();
@@ -536,10 +537,21 @@ publicApi.post('/manage-lookup', async (c) => {
     .bind(input.code, phone, Date.now() - 30 * 86_400_000)
     .all<{ id: string; business_id: string; ends_at: number }>();
   if (results.length === 0) throw new ApiError('NOT_FOUND', he.myBookings.lookupNotFound);
+  const tokens = await issueManageTokens(c, results);
+  c.header('Cache-Control', 'no-store');
+  return c.json({ tokens });
+});
+
+/** A fresh manage link for each booking, working until 30 days after the booking ends. */
+async function issueManageTokens(
+  c: Context<AppEnv>,
+  rows: { id: string; business_id: string; ends_at: number }[],
+): Promise<string[]> {
+  if (rows.length === 0) return [];
   const now = Date.now();
   const tokens: string[] = [];
   const stmts: D1PreparedStatement[] = [];
-  for (const r of results) {
+  for (const r of rows) {
     const t = await issueManageToken(c.env);
     tokens.push(t.token);
     stmts.push(
@@ -549,9 +561,8 @@ publicApi.post('/manage-lookup', async (c) => {
     );
   }
   await c.env.DB.batch(stmts);
-  c.header('Cache-Control', 'no-store');
-  return c.json({ tokens });
-});
+  return tokens;
+}
 
 // ───────────── "My bookings" on this device ─────────────
 // The manage links a customer keeps on this device, without an account. They are bearer links,
@@ -586,6 +597,8 @@ function keepMyTokens(c: Context<AppEnv>, tokens: string[]): void {
 
 interface MyRow {
   token_hash: string;
+  /** The booking (or request) behind the link, so two links to one booking show once. */
+  item_id: string;
   code: string;
   status: string;
   starts_at: number;
@@ -603,7 +616,7 @@ async function myRows(c: Context<AppEnv>, tokens: string[]): Promise<Map<string,
   if (tokens.length === 0) return new Map();
   const hashes = await Promise.all(tokens.map((t) => sha256(t)));
   const { results } = await c.env.DB.prepare(
-    `SELECT t.token_hash, bk.confirmation_code AS code, bk.status, bk.starts_at, bk.ends_at, bk.service_name,
+    `SELECT t.token_hash, bk.id AS item_id, bk.confirmation_code AS code, bk.status, bk.starts_at, bk.ends_at, bk.service_name,
             biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone
        FROM booking_tokens t
        JOIN bookings bk ON bk.id = t.booking_id
@@ -617,7 +630,7 @@ async function myRows(c: Context<AppEnv>, tokens: string[]): Promise<Map<string,
   // A request keeps its link from the moment it is sent; once approved, the link moves to the booking.
   const now = Date.now();
   const requests = await c.env.DB.prepare(
-    `SELECT r.token_hash, r.status, r.expires_at, r.starts_at, r.ends_at, r.service_name,
+    `SELECT r.token_hash, 'request:' || r.id AS item_id, r.status, r.expires_at, r.starts_at, r.ends_at, r.service_name,
             biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone
        FROM booking_requests r
        JOIN businesses biz ON biz.id = r.business_id
@@ -631,6 +644,7 @@ async function myRows(c: Context<AppEnv>, tokens: string[]): Promise<Map<string,
     const request = r.status === 'pending' && r.expires_at <= now ? 'expired' : r.status;
     rows.set(r.token_hash, {
       token_hash: r.token_hash,
+      item_id: r.item_id,
       code: '',
       status: request === 'pending' ? 'confirmed' : 'canceled',
       starts_at: r.starts_at,
@@ -657,9 +671,12 @@ publicApi.get('/my', async (c) => {
   const rows = await myRows(c, tokens);
   const bookings = [];
   const live: string[] = [];
+  const seen = new Set<string>();
   for (const token of tokens) {
     const r = rows.get(await sha256(token));
-    if (!r) continue;
+    // Newest link first: an older link to the same booking drops out of the list and the cookie.
+    if (!r || seen.has(r.item_id)) continue;
+    seen.add(r.item_id);
     live.push(token);
     bookings.push({
       token,
@@ -675,7 +692,7 @@ publicApi.get('/my', async (c) => {
     });
   }
   if (live.length !== tokens.length) keepMyTokens(c, live);
-  return c.json({ bookings });
+  return c.json({ bookings, phoneLookup: smsConfigured(c.env) });
 });
 
 /** Keeps working links on this device, newest first. */
@@ -697,6 +714,76 @@ publicApi.post('/my/forget', async (c) => {
     myTokens(c).filter((t) => t !== token),
   );
   return c.json({ ok: true });
+});
+
+// ───────────── All my bookings by phone: a code by SMS (Twilio Verify) ─────────────
+// A customer with no account proves the phone is theirs with a one-time code, and every booking made
+// with that number, at any business, joins the list on this device. Codes go only to Israeli mobile
+// numbers, only when the number has bookings, and under tight limits per network, per number and in
+// all, because each SMS costs money and open SMS forms attract abuse.
+const SMS_LOOKBACK_MS = 30 * 86_400_000;
+const PhoneStartInput = z.object({ phone: z.string().trim().min(7).max(20) });
+const SMS_CODE_RE = /^\d{4,10}$/;
+const PhoneVerifyInput = z.object({
+  phone: z.string().trim().min(7).max(20),
+  code: z.string().trim().regex(SMS_CODE_RE),
+});
+
+function smsPhone(raw: string): string {
+  const phone = normalizeIsraeliPhone(raw);
+  if (!phone) throw new ApiError('VALIDATION_FAILED', he.myBookings.lookupPhoneInvalid, { phone: 'invalid' });
+  if (!isIsraeliMobile(phone)) {
+    throw new ApiError('VALIDATION_FAILED', he.myBookings.smsMobileOnly, { phone: 'mobile' });
+  }
+  return phone;
+}
+
+function bookingsByPhone(c: Context<AppEnv>, phone: string, limit: number) {
+  return c.env.DB.prepare(
+    `SELECT bk.id, bk.business_id, bk.ends_at FROM bookings bk JOIN customers cu ON cu.id = bk.customer_id
+      WHERE cu.phone_e164 = ?1 AND bk.ends_at > ?2
+      ORDER BY bk.starts_at DESC LIMIT ?3`,
+  )
+    .bind(phone, Date.now() - SMS_LOOKBACK_MS, limit)
+    .all<{ id: string; business_id: string; ends_at: number }>();
+}
+
+publicApi.post('/my/phone/start', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  if (!smsConfigured(c.env)) throw new ApiError('BUSINESS_RULE', he.myBookings.smsUnavailable);
+  await rateLimit(c, 'my-phone-start', { limit: 5, windowSeconds: 3600 });
+  const input = await body(c, PhoneStartInput);
+  const phone = smsPhone(input.phone);
+  await rateLimit(c, 'my-phone-start-phone', { limit: 3, windowSeconds: 3600, key: phone });
+  await rateLimit(c, 'my-phone-start-phone-day', { limit: 6, windowSeconds: 86_400, key: phone });
+  // The same answer either way, so the form does not tell strangers whether a number has bookings.
+  const { results } = await bookingsByPhone(c, phone, 1);
+  if (results.length === 0) return c.json({ ok: true });
+  await rateLimit(c, 'my-phone-start-all', { limit: 500, windowSeconds: 86_400, key: 'all' });
+  const sent = await sendSmsCode(c.env, phone);
+  if (!sent.ok) throw new ApiError('BUSINESS_RULE', he.myBookings.smsUnavailable);
+  return c.json({ ok: true });
+});
+
+publicApi.post('/my/phone/verify', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  if (!smsConfigured(c.env)) throw new ApiError('BUSINESS_RULE', he.myBookings.smsUnavailable);
+  await rateLimit(c, 'my-phone-verify', { limit: 20, windowSeconds: 3600 });
+  const input = await body(c, PhoneVerifyInput);
+  const phone = smsPhone(input.phone);
+  await rateLimit(c, 'my-phone-verify-phone', { limit: 10, windowSeconds: 3600, key: phone });
+  const result = await checkSmsCode(c.env, phone, input.code);
+  if (result === 'provider_error') throw new ApiError('BUSINESS_RULE', he.myBookings.smsUnavailable);
+  if (result === 'wrong') throw new ApiError('VALIDATION_FAILED', he.myBookings.smsWrong, { code: 'wrong' });
+  const kept = myTokens(c);
+  const keptItems = new Set([...(await myRows(c, kept)).values()].map((r) => r.item_id));
+  const { results } = await bookingsByPhone(c, phone, MY_MAX);
+  const tokens = await issueManageTokens(
+    c,
+    results.filter((r) => !keptItems.has(r.id)),
+  );
+  keepMyTokens(c, [...new Set([...tokens, ...kept])]);
+  return c.json({ found: results.length });
 });
 
 publicApi.get('/manage/:token/ics', async (c) => {

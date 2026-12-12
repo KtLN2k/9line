@@ -78,16 +78,37 @@ export function hasMyBookingsDocument(): boolean {
   return document.querySelector('meta[name="9line-my-view"]') !== null;
 }
 
+export interface MyBookingsList {
+  bookings: MyBooking[];
+  /** Whether a code by SMS can find every booking made with a phone number (Twilio is set up). */
+  phoneLookup: boolean;
+}
+
 /** The list as it stands now, with current booking details from the server. */
-export async function loadMyBookings(): Promise<MyBooking[]> {
-  if (!kept()) return [];
+export async function loadMyBookings(): Promise<MyBookingsList> {
+  if (!kept()) return { bookings: [], phoneLookup: false };
   const view = document.querySelector<HTMLMetaElement>('meta[name="9line-my-view"]')?.content;
   if (!view) throw new Error('Missing private bookings document');
-  const { bookings } = await api<{ bookings: MyBooking[] }>('/public/my', {
-    headers: { 'X-9line-My-View': view },
-  });
+  const { bookings, phoneLookup } = await api<{ bookings: MyBooking[]; phoneLookup?: boolean }>(
+    '/public/my',
+    { headers: { 'X-9line-My-View': view } },
+  );
   write(bookings.map(({ startsAt }) => startsAt));
-  return bookings;
+  return { bookings, phoneLookup: phoneLookup === true };
+}
+
+/** Texts a one-time code to the phone; the answer is the same whether or not it has bookings. */
+export async function sendPhoneCode(phone: string): Promise<void> {
+  await api('/public/my/phone/start', { method: 'POST', json: { phone } });
+}
+
+/** With the right code, every booking made with the phone joins the list here; returns how many. */
+export async function verifyPhoneCode(phone: string, code: string): Promise<number> {
+  const { found } = await api<{ found: number }>('/public/my/phone/verify', {
+    method: 'POST',
+    json: { phone, code },
+  });
+  return found;
 }
 
 export async function forgetBooking(token: string, startsAt: number): Promise<void> {

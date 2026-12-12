@@ -57,7 +57,7 @@ Step-by-step setup for each (Google Cloud, Apple Developer, Resend DNS, Cloudfla
 [docs/SETUP-INTEGRATIONS.md](docs/SETUP-INTEGRATIONS.md). The Apple Calendar subscription feed needs no setup.
 
 Not built yet: two-way calendar sync (9line writes to Google; Google edits do not flow back), WhatsApp/SMS
-messages, external ad networks (AdSense), R2 media storage, payments. See [ADR-0003](docs/adr/0003-auth.md) for
+messages (the one SMS is the code for finding bookings by phone), external ad networks (AdSense), R2 media storage, payments. See [ADR-0003](docs/adr/0003-auth.md) for
 auth details.
 
 ### חוויית בעל עסק עם נתוני דוגמה מקומיים

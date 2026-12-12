@@ -18,12 +18,22 @@ import {
 import { ChevronForward } from '../components/ui/DirIcons';
 import { ApiFailure, api } from '../lib/api';
 import { fmtLongDate, fmtTime } from '../lib/format';
-import { forgetBooking, keepLinks, loadMyBookings, type MyBooking } from '../lib/myBookings';
+import {
+  forgetBooking,
+  keepLinks,
+  loadMyBookings,
+  type MyBooking,
+  sendPhoneCode,
+  verifyPhoneCode,
+} from '../lib/myBookings';
 import { useTitle } from '../lib/useTitle';
 
 const tr = he.myBookings;
 
-type Loaded = { state: 'loading' } | { state: 'ready'; list: MyBooking[] } | { state: 'error' };
+type Loaded =
+  | { state: 'loading' }
+  | { state: 'ready'; list: MyBooking[]; phoneLookup: boolean }
+  | { state: 'error' };
 
 /** The list kept on this device, read fresh from each booking; `reload` after a change. */
 function useMyBookings(): [Loaded, () => void] {
@@ -33,7 +43,7 @@ function useMyBookings(): [Loaded, () => void] {
   useEffect(() => {
     let alive = true;
     loadMyBookings().then(
-      (list) => alive && setLoaded({ state: 'ready', list }),
+      ({ bookings, phoneLookup }) => alive && setLoaded({ state: 'ready', list: bookings, phoneLookup }),
       () => alive && setLoaded({ state: 'error' }),
     );
     return () => {
@@ -111,8 +121,33 @@ function BookingCard({ booking: b, onForget }: { booking: MyBooking; onForget: (
   );
 }
 
-function Lookup({ open: initiallyOpen, onFound }: { open: boolean; onFound: () => void }) {
-  const [open, setOpen] = useState(initiallyOpen);
+const failure = (err: unknown) => (err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+
+function PhoneField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label={tr.lookupPhone}>
+      {({ id, describedBy }) => (
+        <Input
+          id={id}
+          aria-describedby={describedBy}
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          dir="ltr"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          required
+        />
+      )}
+    </Field>
+  );
+}
+
+const linkButton =
+  'inline-flex min-h-11 items-center text-[14.5px] font-bold text-accent-ink underline-offset-4 hover:underline';
+
+/** Phone and the booking's confirmation code: finds that one booking. */
+function CodeLookup({ onFound }: { onFound: () => void }) {
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -137,11 +172,167 @@ function Lookup({ open: initiallyOpen, onFound }: { open: boolean; onFound: () =
       setFound(true);
       setCode('');
     } catch (err) {
-      setError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+      setError(failure(err));
     } finally {
       setBusy(false);
     }
   }
+  return (
+    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
+      <p className="text-[14px] text-muted">{tr.lookupBody}</p>
+      <PhoneField value={phone} onChange={setPhone} />
+      <Field label={tr.lookupCode} hint={tr.lookupCodeHint}>
+        {({ id, describedBy }) => (
+          <Input
+            id={id}
+            aria-describedby={describedBy}
+            dir="ltr"
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+            required
+          />
+        )}
+      </Field>
+      <FormError message={error} />
+      {found && (
+        <p role="status" className="rounded-lg bg-paper p-3 text-[14.5px] font-bold">
+          {tr.lookupFound}
+        </p>
+      )}
+      <div>
+        <Button type="submit" variant="dark" loading={busy} disabled={code.length !== 6 || !phone}>
+          {tr.lookupSubmit}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Phone and a one-time code by SMS: finds every booking made with that number. */
+function SmsLookup({ onFound }: { onFound: () => void }) {
+  const [phone, setPhone] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+
+  async function send(e?: FormEvent) {
+    e?.preventDefault();
+    setError(null);
+    setResult(null);
+    if (!normalizeIsraeliPhone(phone)) {
+      setError(tr.lookupPhoneInvalid);
+      return;
+    }
+    setBusy(true);
+    try {
+      await sendPhoneCode(phone);
+      setSentTo(phone);
+      setCode('');
+    } catch (err) {
+      setError(failure(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify(e: FormEvent) {
+    e.preventDefault();
+    if (!sentTo) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const found = await verifyPhoneCode(sentTo, code);
+      onFound();
+      setResult(found > 0 ? tr.smsFound(found) : tr.smsNone);
+      setSentTo(null);
+      setCode('');
+    } catch (err) {
+      setError(failure(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (sentTo) {
+    return (
+      <form onSubmit={(e) => void verify(e)} className="flex flex-col gap-3" noValidate>
+        <p role="status" className="rounded-lg bg-paper p-3 text-[14.5px] font-bold">
+          {tr.smsSent}
+        </p>
+        <Field label={tr.smsCode} hint={tr.smsCodeHint}>
+          {({ id, describedBy }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              dir="ltr"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={10}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              required
+            />
+          )}
+        </Field>
+        <FormError message={error} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Button type="submit" variant="dark" loading={busy} disabled={code.length < 4}>
+            {tr.smsVerify}
+          </Button>
+          <button type="button" className={linkButton} disabled={busy} onClick={() => void send()}>
+            {tr.smsResend}
+          </button>
+          <button
+            type="button"
+            className={linkButton}
+            disabled={busy}
+            onClick={() => {
+              setSentTo(null);
+              setError(null);
+            }}
+          >
+            {tr.smsOtherPhone}
+          </button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3" noValidate>
+      <p className="text-[14px] text-muted">{tr.smsBody}</p>
+      <PhoneField value={phone} onChange={setPhone} />
+      <FormError message={error} />
+      {result && (
+        <p role="status" className="rounded-lg bg-paper p-3 text-[14.5px] font-bold">
+          {result}
+        </p>
+      )}
+      <div>
+        <Button type="submit" variant="dark" loading={busy} disabled={!phone}>
+          {tr.smsSend}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Lookup({
+  open: initiallyOpen,
+  phoneLookup,
+  onFound,
+}: {
+  open: boolean;
+  phoneLookup: boolean;
+  onFound: () => void;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const [bySms, setBySms] = useState(phoneLookup);
   return (
     <section aria-labelledby="lookup-title" className="rounded-[var(--radius-card)] bg-white p-5 shadow-card">
       <h2 id="lookup-title">
@@ -157,51 +348,16 @@ function Lookup({ open: initiallyOpen, onFound }: { open: boolean; onFound: () =
         </button>
       </h2>
       {open && (
-        <form onSubmit={(e) => void submit(e)} className="mt-3 flex flex-col gap-3" noValidate>
-          <p className="text-[14px] text-muted">{tr.lookupBody}</p>
-          <Field label={tr.lookupPhone}>
-            {({ id, describedBy }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                dir="ltr"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                required
-              />
-            )}
-          </Field>
-          <Field label={tr.lookupCode} hint={tr.lookupCodeHint}>
-            {({ id, describedBy }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                dir="ltr"
-                autoCapitalize="characters"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={6}
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                required
-              />
-            )}
-          </Field>
-          <FormError message={error} />
-          {found && (
-            <p role="status" className="rounded-lg bg-paper p-3 text-[14.5px] font-bold">
-              {tr.lookupFound}
-            </p>
+        <div className="mt-3 flex flex-col gap-2">
+          {bySms ? <SmsLookup onFound={onFound} /> : <CodeLookup onFound={onFound} />}
+          {phoneLookup && (
+            <div>
+              <button type="button" className={linkButton} onClick={() => setBySms((v) => !v)}>
+                {bySms ? tr.byCode : tr.bySms}
+              </button>
+            </div>
           )}
-          <div>
-            <Button type="submit" variant="dark" loading={busy} disabled={code.length !== 6 || !phone}>
-              {tr.lookupSubmit}
-            </Button>
-          </div>
-        </form>
+        </div>
       )}
     </section>
   );
@@ -252,7 +408,13 @@ export function MyBookingsPage() {
             <ul className="flex flex-col gap-3">{upcoming.map(card)}</ul>
           </section>
         )}
-        {loaded.state !== 'loading' && <Lookup open={list.length === 0} onFound={reload} />}
+        {loaded.state !== 'loading' && (
+          <Lookup
+            open={list.length === 0}
+            phoneLookup={loaded.state === 'ready' && loaded.phoneLookup}
+            onFound={reload}
+          />
+        )}
         {past.length > 0 && (
           <section aria-labelledby="past-title" className="flex flex-col gap-3">
             <h2 id="past-title" className="text-[15px] font-bold text-muted">
