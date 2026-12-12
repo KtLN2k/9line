@@ -1632,7 +1632,7 @@ dialog.nav-drawer[data-closing]::backdrop {
   transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
   -webkit-tap-highlight-color: transparent;
 }
-.bottom-nav-add:has(> .lucide-plus) {
+.bottom-nav-add:has(> :is(.lucide-plus, .lucide-layout-dashboard)) {
   box-shadow: var(--bottom-nav-add-shadow);
 }
 .bottom-nav-add:active {

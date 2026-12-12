@@ -141,7 +141,7 @@ export function SiteHeader() {
           },
           {
             href: '/#how',
-            label: he.nav.howItWorks,
+            label: 'שלבים',
             Icon: Sparkles,
             onClick: (e) => goToSection(e, '/#how'),
           },
@@ -157,7 +157,7 @@ export function SiteHeader() {
         ]}
         center={
           user
-            ? { to: '/app', label: he.nav.dashboard, Icon: LayoutDashboard, caption: true }
+            ? { to: '/app', label: 'ניהול', Icon: LayoutDashboard, caption: true }
             : { to: '/register', label: 'פתיחת עסק', Icon: Plus, caption: true }
         }
       />
