@@ -99,7 +99,7 @@ test.describe('sign in / sign up tabs', () => {
     await expect(page).toHaveURL(/\/app$/);
   });
 
-  test('a new owner signs up and continues to business setup', async ({ page }) => {
+  test('registration requires matching passwords and agreement before business setup', async ({ page }) => {
     await page.goto('/login');
     await page.getByRole('tab', { name: 'הרשמה' }).click();
     await page.getByLabel('שם מלא').fill('אורית בעלת עסק');
@@ -107,7 +107,25 @@ test.describe('sign in / sign up tabs', () => {
       .getByLabel('אימייל')
       .fill(`tabs-${Date.now()}${Math.random().toString(36).slice(2, 6)}@example.com`);
     await page.getByLabel('סיסמה', { exact: true }).fill(PASSWORD);
-    await page.getByRole('button', { name: 'יצירת חשבון' }).click();
+    const confirmation = page.getByLabel('אימות סיסמה', { exact: true });
+    const terms = page.getByRole('checkbox', { name: /לתנאי השימוש ולמדיניות הפרטיות/ });
+    const submit = page.getByRole('button', { name: 'יצירת חשבון' });
+    await expect(confirmation).toHaveAttribute('autocomplete', 'new-password');
+    await expect(terms).not.toBeChecked();
+
+    await confirmation.fill('a-different-password');
+    await submit.click();
+    await expect(confirmation).toHaveAccessibleDescription('הסיסמאות אינן תואמות.');
+    await expect(page.getByText('יש לאשר את תנאי השימוש ומדיניות הפרטיות.')).toBeVisible();
+    await expect(page).toHaveURL(/\/register$/);
+
+    await confirmation.fill(PASSWORD);
+    await submit.click();
+    await expect(page.getByText('יש לאשר את תנאי השימוש ומדיניות הפרטיות.')).toBeVisible();
+    await expect(page).toHaveURL(/\/register$/);
+
+    await terms.check();
+    await submit.click();
     await expect(page).toHaveURL(/\/onboarding$/);
   });
 

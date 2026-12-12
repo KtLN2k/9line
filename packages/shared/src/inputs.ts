@@ -17,7 +17,27 @@ const optionalText = (max: number) =>
 export const Email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 export const Password = z.string().min(10).max(200);
 
-export const RegisterInput = z.object({ name: trimmed(80).min(1), email: Email, password: Password });
+const PasswordConfirmation = z.string().min(1).max(200);
+// Previously installed clients send neither field. Once a client sends either, validate both.
+export const RegisterInput = z
+  .object({
+    name: trimmed(80).min(1),
+    email: Email,
+    password: Password,
+    confirmPassword: PasswordConfirmation.optional(),
+    acceptTerms: z.boolean().optional(),
+  })
+  .superRefine((input, ctx) => {
+    if (input.confirmPassword === undefined && input.acceptTerms === undefined) return;
+    if (input.confirmPassword !== input.password)
+      ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: 'password_mismatch' });
+    if (input.acceptTerms !== true)
+      ctx.addIssue({ code: 'custom', path: ['acceptTerms'], message: 'terms_required' });
+  });
+export const RegisterFormInput = RegisterInput.safeExtend({
+  confirmPassword: PasswordConfirmation,
+  acceptTerms: z.boolean(),
+});
 export const LoginInput = z.object({ email: Email, password: z.string().min(1).max(200) });
 export const ForgotInput = z.object({ email: Email });
 export const ResetInput = z.object({ token: z.string().min(20).max(200), password: Password });

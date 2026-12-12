@@ -163,7 +163,12 @@ auth.post('/register', async (c) => {
     c.env.DB.prepare(
       `INSERT INTO auth_accounts (id, user_id, provider_id, account_id, created_at, updated_at) VALUES (?1, ?2, 'email', ?3, ?4, ?4)`,
     ).bind(newId(), id, input.email, now),
-    auditStmt(c.env.DB, 'user.register', { actorUserId: id, targetType: 'user', targetId: id }),
+    auditStmt(c.env.DB, 'user.register', {
+      actorUserId: id,
+      targetType: 'user',
+      targetId: id,
+      data: input.acceptTerms ? { acceptedTerms: true } : undefined,
+    }),
     welcomeStmt(c.env.DB, id, now),
   ]);
   defer(c, processOutbox(c.env, 5));

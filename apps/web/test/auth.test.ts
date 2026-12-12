@@ -7,7 +7,13 @@ describe('email + password auth', () => {
   it('registers, keeps a hashed password, and opens an HttpOnly session', async () => {
     const c = new Client();
     const email = uniqueEmail();
-    const res = await c.post('/api/v1/auth/register', { name: 'דנה', email, password: 'a-long-password' });
+    const res = await c.post('/api/v1/auth/register', {
+      name: 'דנה',
+      email,
+      password: 'a-long-password',
+      confirmPassword: 'a-long-password',
+      acceptTerms: true,
+    });
     expect(res.status).toBe(201);
     const setCookie = res.headers.getSetCookie().join(';');
     expect(setCookie).toMatch(/HttpOnly/i);
@@ -22,6 +28,30 @@ describe('email + password auth', () => {
     };
     expect(me.user.email).toBe(email);
     expect(me.user.emailVerified).toBe(false);
+  });
+
+  it('rejects a registration with mismatched passwords or missing consent before writing a user', async () => {
+    const email = uniqueEmail();
+    const payload = { name: 'דנה', email, password: 'a-long-password' };
+    const c = new Client();
+    const wrong = await c.post('/api/v1/auth/register', {
+      ...payload,
+      confirmPassword: 'a-different-password',
+      acceptTerms: false,
+    });
+    expect(wrong.status).toBe(400);
+    expect(((await wrong.json()) as ApiErrorBody).error.fields).toMatchObject({
+      confirmPassword: 'password_mismatch',
+      acceptTerms: 'terms_required',
+    });
+    const incomplete = await c.post('/api/v1/auth/register', {
+      ...payload,
+      confirmPassword: payload.password,
+    });
+    expect(incomplete.status).toBe(400);
+    expect(((await incomplete.json()) as ApiErrorBody).error.fields?.acceptTerms).toBe('terms_required');
+    const user = await env.DB.prepare('SELECT id FROM users WHERE email = ?1').bind(email).first();
+    expect(user).toBeNull();
   });
 
   it('rejects duplicates, short passwords and bad emails', async () => {
