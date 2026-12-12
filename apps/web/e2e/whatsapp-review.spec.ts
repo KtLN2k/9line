@@ -26,7 +26,7 @@ test('whatsapp for design review', async ({ page, isMobile }) => {
   await info.screenshot({ path: `${OUT}/${d}-contact.png` });
 
   await createOwner(page);
-  await page.goto('/app/settings');
+  await page.goto('/app/page');
   const whatsapp = page.getByRole('textbox', { name: /^וואטסאפ/ });
   await page.getByRole('textbox', { name: /^טלפון העסק/ }).fill('052-1234567');
   await whatsapp.scrollIntoViewIfNeeded();

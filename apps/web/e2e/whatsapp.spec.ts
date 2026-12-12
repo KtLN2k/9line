@@ -38,9 +38,9 @@ test.describe('WhatsApp on the business page', () => {
     await expect(page.getByRole('link', { name: new RegExp(BUTTON) })).toHaveCount(0);
   });
 
-  test('the owner turns it on in settings, with the phone number in one tap', async ({ page }) => {
+  test('the owner turns it on in the page editor, with the phone number in one tap', async ({ page }) => {
     const { slug } = await createOwner(page);
-    await page.goto('/app/settings');
+    await page.goto('/app/page');
     const phone = page.getByRole('textbox', { name: /^טלפון העסק/ });
     const whatsapp = page.getByRole('textbox', { name: /^וואטסאפ/ });
     await expect(whatsapp).toHaveAccessibleDescription(/יופיע בעמוד העסק כפתור וואטסאפ/);
@@ -61,9 +61,9 @@ test.describe('WhatsApp on the business page', () => {
     await expect(quick).toHaveAttribute('href', /^https:\/\/wa\.me\/972521234567\?text=/);
   });
 
-  test('a number that is not Israeli is refused in settings', async ({ page }) => {
+  test('a number that is not Israeli is refused in the page editor', async ({ page }) => {
     await createOwner(page);
-    await page.goto('/app/settings');
+    await page.goto('/app/page');
     const whatsapp = page.getByRole('textbox', { name: /^וואטסאפ/ });
     await whatsapp.fill('12345');
     await whatsapp
