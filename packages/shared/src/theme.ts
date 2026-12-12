@@ -38,7 +38,7 @@ export const FONTS: Record<FontKey, { label: string; family: string; style: stri
 /** 9line's own typeface: always bundled; a business page without a chosen font uses it. */
 export const DEFAULT_FONT = 'ibm-plex-sans-hebrew' satisfies FontKey;
 
-export const LOGO_STYLES = ['horizontal', 'round', 'text'] as const;
+export const LOGO_STYLES = ['auto', 'horizontal', 'round', 'text'] as const;
 export type LogoStyle = (typeof LOGO_STYLES)[number];
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/;
@@ -48,10 +48,11 @@ export const PageTheme = z.object({
   accent: z.string().trim().toLowerCase().regex(HEX_COLOR).nullable().default(null),
   /** null = the 9line font (DEFAULT_FONT). */
   font: z.enum(FONT_KEYS).nullable().default(null),
-  logoStyle: z.enum(LOGO_STYLES).default('horizontal'),
+  logoStyle: z.enum(LOGO_STYLES).default('auto'),
+  gradientEnd: z.string().trim().toLowerCase().regex(HEX_COLOR).nullable().optional(),
 });
 export type PageTheme = z.infer<typeof PageTheme>;
-export const DEFAULT_THEME: PageTheme = { accent: null, font: null, logoStyle: 'horizontal' };
+export const DEFAULT_THEME: PageTheme = { accent: null, font: null, logoStyle: 'auto' };
 
 /** Curated accents that work on white with dark or light text. The first one is the default brand accent. */
 export const ACCENT_PALETTE: { hex: string; name: string }[] = [
@@ -162,7 +163,9 @@ export function accentTheme(hex: string): AccentTheme {
 }
 
 /** CSS custom properties for a business page container; empty for the default brand look. */
-export function themeCssVars(theme: Pick<PageTheme, 'accent' | 'font'>): Record<string, string> {
+export function themeCssVars(
+  theme: Pick<PageTheme, 'accent' | 'font' | 'gradientEnd'>,
+): Record<string, string> {
   const vars: Record<string, string> = {};
   if (theme.accent && theme.accent !== BRAND_ACCENT) {
     const t = accentTheme(theme.accent);
@@ -175,6 +178,12 @@ export function themeCssVars(theme: Pick<PageTheme, 'accent' | 'font'>): Record<
     vars['--color-cta'] = t.accent;
     vars['--color-cta-hover'] = t.accentHover;
     vars['--color-on-cta'] = t.onAccent;
+  }
+  if (theme.gradientEnd) {
+    const start = theme.accent ?? BRAND_ACCENT;
+    vars['--biz-theme-gradient'] = `linear-gradient(125deg, ${start}, ${theme.gradientEnd})`;
+    vars['--biz-profile-surface'] =
+      `linear-gradient(125deg, color-mix(in srgb, ${start} 16%, white), color-mix(in srgb, ${theme.gradientEnd} 16%, white) 55%, white)`;
   }
   if (theme.font && theme.font !== DEFAULT_FONT) {
     vars['--font-sans'] =

@@ -1,4 +1,4 @@
-import { BusinessDetailsInput, baseCategory, fieldErrors } from '@9line/shared';
+import { BusinessDetailsInput, baseCategory, fieldErrors, type PageTheme } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import {
   Check,
@@ -259,9 +259,11 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
               )}
             </Field>
             <Field label={tb.city} optional error={errors.city}>
-              {({ id }) => (
+              {({ id, describedBy, invalid }) => (
                 <Input
                   id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
                   autoComplete="address-level2"
                   value={v.city}
                   onChange={(e) => setV({ ...v, city: e.target.value })}
@@ -300,7 +302,7 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
           </div>
         )}
       </Slide>
-      <div className="flex items-center gap-3 border-t border-line pt-5">
+      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
         <Button type="submit" size="lg" loading={busy}>
           {part < PARTS - 1 ? 'המשך' : t.saveAndContinue}
         </Button>
@@ -321,13 +323,14 @@ function VerifyBanner() {
   return (
     <div
       role="note"
-      className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3 text-[14px]"
+      className="mb-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1.5 rounded-xl border border-line bg-white p-3 text-[14px] sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center"
     >
-      <MailWarning className="size-5 shrink-0 text-accent-hover" aria-hidden />
-      <span className="flex-1">כדאי לאמת את כתובת האימייל כדי שנוכל לשלוח לך התראות על תורים.</span>
+      <MailWarning className="mt-0.5 size-5 text-accent-hover sm:mt-0" aria-hidden />
+      <span>כדאי לאמת את כתובת האימייל כדי שנוכל לשלוח לך התראות על תורים.</span>
       <Button
         variant="ghost"
         size="sm"
+        className="col-start-2 justify-self-start sm:col-start-auto"
         disabled={sent}
         onClick={() => {
           setSent(true);
@@ -359,10 +362,10 @@ export function OnboardingPage() {
     lastStep.current = active;
   }, [active]);
 
-  async function complete(n: number, accent?: string | null) {
+  async function complete(n: number, theme?: Pick<PageTheme, 'accent' | 'gradientEnd' | 'logoStyle'>) {
     if (!bundle) return;
-    if (accent !== undefined || n === 4) {
-      await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n, accent } });
+    if (n === 4) {
+      await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n, ...theme } });
     } else if (n < 4 && n > done) {
       await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n } }).catch(() => {});
     }
@@ -461,7 +464,7 @@ export function OnboardingPage() {
                 key={bundle.business.id}
                 bundle={bundle}
                 reload={reload}
-                onNext={(accent) => complete(4, accent)}
+                onNext={(theme) => complete(4, theme)}
               />
             )}
             {bundle && active === 5 && (

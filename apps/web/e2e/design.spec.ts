@@ -1,4 +1,4 @@
-import { createStudio, expect, test } from './fixtures';
+import { createStudio, expect, ORIGIN, test } from './fixtures';
 
 test.describe('page editor: colours, fonts, photos, draft and publish', () => {
   test('changes show live in the preview, a draft stays private, publishing updates the page', async ({
@@ -27,6 +27,9 @@ test.describe('page editor: colours, fonts, photos, draft and publish', () => {
     await page.getByLabel('קוד צבע').fill('#d8a31a');
     await expect(page.getByText(/בגוון כהה יותר/)).toBeVisible();
     await page.getByLabel('קוד צבע').fill('#1f5f4a');
+    await page.getByRole('button', { name: 'הוספת גרדיאנט' }).click();
+    await page.getByLabel('צבע שני לגרדיאנט').selectOption('#d48a9a');
+    await expect(preview.locator('.business-profile')).toHaveCSS('background-image', /linear-gradient/);
 
     // Font.
     await page.getByRole('tab', { name: 'גופן' }).click();
@@ -48,14 +51,74 @@ test.describe('page editor: colours, fonts, photos, draft and publish', () => {
     await pub.goto(`/b/${slug}`);
     await expect(pub.getByRole('heading', { level: 1 })).toBeVisible();
     expect(await accentOf(pub.locator('[data-business-page]'))).toBe('#4c51e6');
+    await expect(pub.locator('.business-profile')).toHaveCSS('background-image', 'none');
 
     // Publish.
     await page.getByRole('button', { name: 'פרסום השינויים' }).click();
     await expect(page.getByText('העמוד מעודכן: כל השינויים פורסמו')).toBeVisible();
     await pub.reload();
     await expect.poll(() => accentOf(pub.locator('[data-business-page]'))).toBe('#1f5f4a');
+    await expect(pub.locator('.business-profile')).toHaveCSS('background-image', /linear-gradient/);
     await expect(pub.getByRole('img', { name: 'בקבוקי לק בגוונים חמים' })).toHaveCount(0);
     await pub.close();
+  });
+
+  test('an uploaded transparent wordmark is kept wide and the owner can switch it to a circle', async ({
+    page,
+  }) => {
+    const { slug, businessId } = await createStudio(page);
+    await page.goto('/app/page');
+    const image = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 180;
+      canvas.height = 60;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas is unavailable');
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText('STUDIO', 12, 38);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    const uploaded = await page.request.post(
+      `/api/v1/biz/${businessId}/media?kind=logo&alt=studio&w=180&h=60`,
+      {
+        headers: { origin: ORIGIN, 'content-type': 'image/png' },
+        data: Buffer.from(image ?? '', 'base64'),
+      },
+    );
+    expect(uploaded.ok()).toBeTruthy();
+    const { id } = await uploaded.json();
+    const nativeImage = await page.request.get(`/api/v1/media/${id}`, {
+      headers: { origin: 'capacitor://localhost' },
+    });
+    expect(nativeImage.headers()['access-control-allow-origin']).toBe('capacitor://localhost');
+    expect(nativeImage.headers().vary).toContain('Origin');
+    const published = await page.context().newPage();
+    await published.goto(`/b/${slug}`);
+    await expect(published.locator('.business-profile .biz-avatar')).toHaveClass(/biz-avatar-wide/);
+
+    await page.reload();
+    await page.getByRole('tab', { name: 'לוגו' }).click();
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: /תמונת פרופיל או לוגו עגול/ }) })
+      .click();
+    await page.getByRole('button', { name: 'פרסום השינויים' }).click();
+    await expect(page.getByText('העמוד מעודכן: כל השינויים פורסמו')).toBeVisible();
+    await published.reload();
+    const profile = published.locator('.business-profile .biz-avatar');
+    await expect(profile.locator('img')).toHaveCSS('object-fit', 'cover');
+    await expect(profile).not.toHaveClass(/biz-avatar-wide/);
+    const preview = page.getByRole('figure', { name: 'תצוגה מקדימה בטלפון' });
+    const previewImage = preview.locator('.biz-avatar img');
+    await expect
+      .poll(() => previewImage.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: /התאמה אוטומטית/ }) })
+      .click();
+    await expect(preview.locator('.biz-avatar')).toHaveClass(/biz-avatar-wide/);
+    await published.close();
   });
 
   test('replacing a shown photo at the limit keeps unsaved edits, then saves, publishes and reloads', async ({

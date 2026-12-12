@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { BusinessMark, BusinessView } from '../../components/business/BusinessView';
+import { BUSINESS_IMAGE_STYLES, GradientPicker } from '../../components/business/DesignControls';
 import {
   type Aspect,
   CropDialog,
@@ -38,7 +39,7 @@ import {
 } from '../../components/editor/CropDialog';
 import { ScaledPage } from '../../components/editor/ScaledPage';
 import { PhoneMockup } from '../../components/landing/PhoneMockup';
-import { Button, Dialog, Skeleton } from '../../components/ui';
+import { Button, Dialog, Input, Skeleton } from '../../components/ui';
 import { api, fetchPublicBusiness, mediaUrl } from '../../lib/api';
 import { loadFont } from '../../lib/fonts';
 import { siteOrigin } from '../../lib/native';
@@ -298,7 +299,12 @@ export function PageDesigner({
             key={tab}
           >
             {tab === 'color' && (
-              <ColorPanel accent={design.theme.accent} onChange={(accent) => setTheme({ accent })} />
+              <ColorPanel
+                accent={design.theme.accent}
+                gradientEnd={design.theme.gradientEnd ?? null}
+                onChange={(accent) => setTheme({ accent })}
+                onGradientChange={(gradientEnd) => setTheme({ gradientEnd })}
+              />
             )}
             {tab === 'font' && (
               <FontPanel
@@ -430,12 +436,23 @@ function Ratio({ ok, children }: { ok: boolean; children: ReactNode }) {
   );
 }
 
-function ColorPanel({ accent, onChange }: { accent: string | null; onChange: (hex: string | null) => void }) {
+function ColorPanel({
+  accent,
+  gradientEnd,
+  onChange,
+  onGradientChange,
+}: {
+  accent: string | null;
+  gradientEnd: string | null;
+  onChange: (hex: string | null) => void;
+  onGradientChange: (hex: string | null) => void;
+}) {
   const current = accent ?? BRAND_ACCENT;
   const [hex, setHex] = useState(current);
   useEffect(() => setHex(current), [current]);
   const t = accentTheme(current);
   const name = useId();
+  const hexId = useId();
   return (
     <div className="flex flex-col gap-5">
       <fieldset>
@@ -477,9 +494,10 @@ function ColorPanel({ accent, onChange }: { accent: string | null; onChange: (he
             className="h-11 w-16 cursor-pointer rounded-lg border border-line bg-white p-1"
           />
         </label>
-        <label className="flex flex-col gap-1 text-[14px] font-bold">
+        <label htmlFor={hexId} className="flex flex-col gap-1 text-[14px] font-bold">
           קוד צבע
-          <input
+          <Input
+            id={hexId}
             dir="ltr"
             value={hex}
             maxLength={7}
@@ -489,7 +507,7 @@ function ColorPanel({ accent, onChange }: { accent: string | null; onChange: (he
               if (HEX_COLOR.test(v)) onChange(v === BRAND_ACCENT ? null : v);
             }}
             aria-invalid={!HEX_COLOR.test(hex)}
-            className="h-11 w-28 rounded-[var(--radius-control)] border border-field px-3 font-mono text-[15px]"
+            className="!w-28 font-mono"
           />
         </label>
         {accent && (
@@ -498,6 +516,7 @@ function ColorPanel({ accent, onChange }: { accent: string | null; onChange: (he
           </Button>
         )}
       </div>
+      <GradientPicker accent={current} end={gradientEnd} onChange={onGradientChange} />
       <div className="rounded-xl border border-line p-4">
         <p className="mb-3 text-[14px] font-bold">בדיקת קריאות אוטומטית</p>
         <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -701,12 +720,6 @@ async function removeMedia(bundle: BusinessBundle, id: string) {
 
 // ───────────── Logo ─────────────
 
-const LOGO_STYLES: { key: LogoStyle; label: string; hint: string }[] = [
-  { key: 'horizontal', label: 'לוגו אופקי', hint: 'לוגו רחב, למשל שם העסק בעיצוב שלכם' },
-  { key: 'round', label: 'לוגו עגול', hint: 'סמל או אייקון, מוצג בעיגול לצד השם' },
-  { key: 'text', label: 'שם העסק בלבד', hint: 'בלי תמונה: השם מעוצב בגופן העמוד' },
-];
-
 function LogoPanel({
   bundle,
   business,
@@ -725,19 +738,25 @@ function LogoPanel({
   const group = useId();
   const logo = bundle.media.find((m) => m.id === bundle.business.logoMediaId) ?? null;
   const aspects: Aspect[] =
-    logoStyle === 'round'
-      ? [{ label: 'עגול', value: 1 }]
-      : [
-          { label: '3:1', value: 3 },
-          { label: '4:1', value: 4 },
-          { label: '2:1', value: 2 },
+    logoStyle === 'auto'
+      ? [
           { label: 'מקורי', value: null },
-        ];
+          { label: 'ריבוע', value: 1 },
+          { label: '3:1', value: 3 },
+        ]
+      : logoStyle === 'round'
+        ? [{ label: 'עגול', value: 1 }]
+        : [
+            { label: '3:1', value: 3 },
+            { label: '4:1', value: 4 },
+            { label: '2:1', value: 2 },
+            { label: 'מקורי', value: null },
+          ];
   return (
     <div className="flex flex-col gap-5">
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-[15px] font-bold">סגנון הלוגו</legend>
-        {LOGO_STYLES.map((s) => (
+        <legend className="mb-2 text-[15px] font-bold">תמונת פרופיל או לוגו</legend>
+        {BUSINESS_IMAGE_STYLES.map((s) => (
           <label
             key={s.key}
             className="press flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3 transition-colors hover:border-ink/40 has-checked:border-ink has-checked:bg-paper has-focus-visible:outline-3 has-focus-visible:outline-accent"
@@ -766,7 +785,7 @@ function LogoPanel({
       </fieldset>
       {logoStyle !== 'text' && (
         <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
-          <p className="text-[14px] font-bold">קובץ הלוגו</p>
+          <p className="text-[14px] font-bold">התמונה של העסק</p>
           {logo ? (
             <div
               className={`flex items-center justify-center bg-[repeating-conic-gradient(#eee_0_25%,#fff_0_50%)] bg-[length:14px_14px] ${logoStyle === 'round' ? 'size-24 self-start rounded-full' : 'h-20 rounded-lg'}`}
@@ -791,7 +810,12 @@ function LogoPanel({
                 void choose(
                   f,
                   {
-                    title: logoStyle === 'round' ? 'חיתוך לוגו עגול' : 'חיתוך לוגו אופקי',
+                    title:
+                      logoStyle === 'round'
+                        ? 'חיתוך לוגו עגול'
+                        : logoStyle === 'auto'
+                          ? 'חיתוך תמונת העסק'
+                          : 'חיתוך לוגו אופקי',
                     aspects,
                     round: logoStyle === 'round',
                     maxSide: logoStyle === 'round' ? 512 : 1200,
@@ -819,7 +843,7 @@ function LogoPanel({
             )}
           </div>
           <p className="text-[12px] text-muted">
-            PNG שקוף נשמר עם השקיפות. קובץ הלוגו מתעדכן בעמוד מיד עם השמירה.
+            PNG שקוף נשמר עם השקיפות. התמונה מתעדכנת בעמוד מיד בהעלאה או בהחלפה.
           </p>
           {error && (
             <p role="alert" className="text-[13px] font-medium text-danger">
