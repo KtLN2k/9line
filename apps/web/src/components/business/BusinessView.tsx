@@ -28,7 +28,6 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
-  Store,
   Users,
   X,
 } from 'lucide-react';
@@ -1107,10 +1106,8 @@ function AboutSection({
       data-photos={photos.length || undefined}
     >
       <header className="biz-about-head">
-        <span className="biz-about-badge" aria-hidden>
-          <Store />
-        </span>
         <div className="min-w-0">
+          <span className="biz-about-mark" aria-hidden />
           <Heading level={2} id={titleId} className="biz-about-title">
             {t.about}
           </Heading>
@@ -1138,8 +1135,19 @@ function AboutSection({
                 {t.perksTitle}
               </p>
               <ul className="biz-steps" aria-labelledby={`${titleId}-perks`}>
-                {perks.map((p) => (
-                  <li key={p.title} className="biz-step">
+                {perks.map((p, i) => (
+                  <li
+                    key={p.title}
+                    className="biz-step"
+                    // Where this item sits on the line, 0 at the top and 1 at the bottom, for the
+                    // dark-to-light colour of its icon and of the stretch of line under it.
+                    style={
+                      {
+                        '--t': perks.length > 1 ? i / (perks.length - 1) : 0,
+                        '--t-next': perks.length > 1 ? (i + 1) / (perks.length - 1) : 0,
+                      } as CSSProperties
+                    }
+                  >
                     <span className="biz-step-icon">{p.icon}</span>
                     <span className="min-w-0">
                       <span className="biz-step-title">{p.title}</span>
