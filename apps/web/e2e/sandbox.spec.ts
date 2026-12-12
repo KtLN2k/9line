@@ -20,6 +20,7 @@ test.describe('sandbox: sample page and landing phone demo', () => {
     await expect(page).toHaveTitle('MILA סטודיו לציפורניים · קביעת תור אונליין');
     await expect(page.getByRole('heading', { level: 1, name: 'MILA סטודיו לציפורניים' })).toBeVisible();
     await expect(page.getByRole('note').first()).toContainText('שום תור לא נקבע');
+    await expect(page.locator('[data-mila-showcase] main > .mila-booking + .business-intro')).toHaveCount(1);
 
     await page
       .locator('label:has(input[type=radio])')
@@ -71,6 +72,7 @@ test.describe('sandbox: sample page and landing phone demo', () => {
     await page.goto('/');
     const phone = page.getByRole('figure', { name: /הדגמה חיה: קביעת תור/ });
     await expect(phone).toBeVisible();
+    await expect(phone.locator('[data-mila-showcase]')).toHaveCount(0);
     // Success screen of the sandbox flow inside the phone.
     const success = phone.getByText('זו הדגמה: לא נקבע תור');
     await expect(success).toBeVisible({ timeout: 45_000 });
