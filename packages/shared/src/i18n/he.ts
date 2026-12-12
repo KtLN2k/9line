@@ -168,6 +168,8 @@ export const he = {
     openNow: 'פתוח עכשיו',
     contact: 'פרטי קשר',
     call: 'התקשרות',
+    whatsapp: 'וואטסאפ',
+    whatsappMessage: 'שליחת הודעה בוואטסאפ',
     navigate: 'ניווט',
     instagram: 'אינסטגרם',
     facebook: 'פייסבוק',

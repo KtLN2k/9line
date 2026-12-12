@@ -6,6 +6,8 @@ import {
   type PublicService,
   SAMPLE_SLUG,
   themeCssVars,
+  whatsappGreeting,
+  whatsappLink,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import {
@@ -60,7 +62,7 @@ import { groupHours } from './hours';
 import { InlineSchedule } from './InlineSchedule';
 import { businessPhotos, PhotoMosaic } from './PhotoMosaic';
 import { SavePageSheet, SavePrompt } from './SaveToPhone';
-import { SocialGlyph, type SocialKind, socialHandles, socialHref } from './social';
+import { SocialGlyph, type SocialKind, socialHandles, socialHref, WhatsAppGlyph } from './social';
 
 const t = he.business;
 const tb = he.booking;
@@ -116,7 +118,8 @@ function contactOf(b: PublicBusiness): Contact {
         ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
         : null,
     phoneHref: b.phone && live ? `tel:${b.phone.replace(/[^+\d]/g, '')}` : null,
-    whatsappHref: b.whatsapp && live ? `https://wa.me/${b.whatsapp.replace(/[^\d]/g, '')}` : null,
+    // The chat opens with a short greeting already typed; the customer can edit it before sending.
+    whatsappHref: b.whatsapp && live ? whatsappLink(b.whatsapp, whatsappGreeting(b.name)) : null,
   };
 }
 
@@ -808,14 +811,14 @@ function QuickActions({ business: b, contact }: { business: PublicBusiness; cont
           <ContactLink
             kind="whatsapp"
             href={contact.whatsappHref}
-            label={`וואטסאפ ל${b.name}`}
+            label={`${t.whatsapp}: שליחת הודעה ל${b.name}`}
             className="biz-action"
           >
             <span className="biz-action-icon">
-              <MessageCircle aria-hidden />
+              <WhatsAppGlyph />
             </span>
             <span className="biz-action-label" aria-hidden>
-              וואטסאפ
+              {t.whatsapp}
             </span>
           </ContactLink>
         </li>
@@ -1406,9 +1409,9 @@ function InfoStrip({ business: b, contact, id }: { business: PublicBusiness; con
             )}
             {contact.whatsappHref && (
               <li className="inline-flex items-center gap-2">
-                <MessageCircle className="size-4 text-muted" aria-hidden />
+                <WhatsAppGlyph className="size-4 text-muted" />
                 <ContactLink kind="whatsapp" href={contact.whatsappHref} className={link}>
-                  וואטסאפ
+                  {t.whatsappMessage}
                 </ContactLink>
               </li>
             )}

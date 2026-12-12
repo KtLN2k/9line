@@ -22,7 +22,7 @@ import { useTaxonomy } from '../../lib/taxonomy';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusinessLoader } from '../app/BusinessContext';
 import { CalendarPrompt } from '../app/CalendarPrompt';
-import { DetailsForm, ExceptionsEditor, HoursEditor, ServicesEditor } from '../app/editors';
+import { DetailsForm, ExceptionsEditor, HoursEditor, ServicesEditor, WHATSAPP_HINT } from '../app/editors';
 import { describeFailure, fieldMessage } from '../app/kit';
 import { PublishPanel, ShareLink } from '../app/publish';
 import { FullPageSpinner } from '../RequireAuth';
@@ -285,20 +285,31 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
                 />
               )}
             </Field>
-            <Field label="וואטסאפ" optional error={errors.whatsapp}>
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  aria-describedby={describedBy}
-                  aria-invalid={invalid}
-                  type="tel"
-                  inputMode="tel"
-                  dir="ltr"
-                  value={v.whatsapp}
-                  onChange={(e) => setV({ ...v, whatsapp: e.target.value })}
-                />
+            <div>
+              <Field label="וואטסאפ" optional error={errors.whatsapp} hint={WHATSAPP_HINT}>
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid}
+                    type="tel"
+                    inputMode="tel"
+                    dir="ltr"
+                    value={v.whatsapp}
+                    onChange={(e) => setV({ ...v, whatsapp: e.target.value })}
+                  />
+                )}
+              </Field>
+              {v.phone.trim() && !v.whatsapp.trim() && (
+                <button
+                  type="button"
+                  className="mt-1.5 cursor-pointer text-[13px] font-bold text-accent-ink underline-offset-4 hover:underline"
+                  onClick={() => setV({ ...v, whatsapp: v.phone })}
+                >
+                  אותו מספר כמו הטלפון
+                </button>
               )}
-            </Field>
+            </div>
           </div>
         )}
       </Slide>
