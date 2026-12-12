@@ -16,16 +16,12 @@
 | מסד נתונים | D1 בשם `9line-db`, נפרד לגמרי מ־`9line-preview-db` |
 | מיגרציות | `../../migrations`, אותן מיגרציות כמו ב־preview |
 
-חסר רק מזהה ה־D1 (`database_id`), שנוצר בשלב 2 למטה. עד שהוא מוגדר, פריסה לייצור נכשלת, וזה בכוונה.
+מסד הייצור `9line-db` קיים ב־Cloudflare והמזהה שלו מוגדר ב־`wrangler.jsonc`.
 
 ## 2. הקמה, צעד אחרי צעד
 
 1. **הדומיין פעיל ב־Cloudflare.** הסטטוס של `9line.co.il` צריך להיות Active (הסעיף "הדומיין 9line.co.il" ב־`APP-PLAN.md`).
-2. **יצירת מסד הנתונים:**
-   ```sh
-   pnpm exec wrangler d1 create 9line-db
-   ```
-   הפקודה מחזירה `database_id`. מעתיקים אותו במקום `REPLACE_WITH_PRODUCTION_D1_ID` ב־`wrangler.jsonc`. זה מזהה, לא סוד, ואפשר לשמור אותו ב־Git.
+2. **אימות מסד הנתונים:** בודקים שה־binding בשם `DB` בסביבת `production` מפנה ל־`9line-db` בחשבון Cloudflare.
 3. **החלת המיגרציות על הייצור** (0001 עד 0010, לפי הסדר):
    ```sh
    pnpm exec wrangler d1 migrations list 9line-db --env production --remote

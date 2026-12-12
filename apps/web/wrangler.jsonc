@@ -1,6 +1,6 @@
 // 9line Worker: serves the SPA (static assets) and the Hono API from one deployable (ADR-0001).
 // Local dev uses Miniflare's local D1 — no Cloudflare account needed.
-// Preview is connected to Cloudflare D1. Production is configured but not created yet (docs/PRODUCTION.md).
+// Preview and production use separate Cloudflare D1 databases (docs/PRODUCTION.md).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "9line-dev",
@@ -51,8 +51,7 @@
         {
           "binding": "DB",
           "database_name": "9line-db",
-          // From `wrangler d1 create 9line-db` (docs/PRODUCTION.md, step 2). Deploys fail until it is set.
-          "database_id": "REPLACE_WITH_PRODUCTION_D1_ID",
+          "database_id": "e5b61e77-ff13-4d6c-9cf4-b339f91bde1a",
           "migrations_dir": "../../migrations"
         }
       ]
