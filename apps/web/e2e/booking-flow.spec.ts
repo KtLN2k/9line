@@ -27,8 +27,7 @@ test.describe('end-to-end: owner sets up, customer books, owner sees it', () => 
     await page.getByRole('button', { name: 'המשך', exact: true }).click();
     await expect(page.getByRole('heading', { name: /במה העסק עוסק/ })).toBeVisible();
     await page.getByRole('button', { name: 'המשך', exact: true }).click();
-    await page.getByLabel('טלפון העסק').fill('050-1234567');
-    await page.getByRole('button', { name: 'שמירה והמשך' }).click();
+    await page.getByRole('button', { name: 'המשך לשעות הפעילות' }).click();
     // 2. Hours: open every day so the test does not depend on the weekday it runs on.
     await expect(page.getByRole('heading', { level: 1, name: 'מתי אפשר לקבוע תור?' })).toBeVisible();
     for (const day of ['שישי', 'שבת']) {
