@@ -52,7 +52,9 @@ const BUSINESS_JSON = /\/api\/v1\/public\/businesses\/[^/?]+(\?.*)?$/;
 function about(page: Page) {
   return page
     .getByRole('heading', { name: 'על העסק', exact: true })
-    .locator('xpath=ancestor::*[contains(@class,"business-story") or contains(@class,"biz-about")][1]');
+    .locator(
+      'xpath=ancestor::*[contains(@class,"business-story") or contains(concat(" ",normalize-space(@class)," ")," biz-about ")][1]',
+    );
 }
 
 test('about section for design review', async ({ page, isMobile }) => {

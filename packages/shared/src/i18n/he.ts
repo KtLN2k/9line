@@ -177,15 +177,14 @@ export const he = {
     team: 'הצוות שלנו',
     // "About the business": short highlights, each a title and a line under it.
     perks: {
-      online: { title: 'תור אונליין', note: 'בכל שעה, גם מחוץ לשעות הפתיחה' },
+      online: { title: 'תור אונליין', note: 'מכל מקום, בכל שעה' },
       noPrepay: { title: 'בלי תשלום מראש', note: 'משלמים ישירות בעסק' },
       services: (n: number) => ({ title: `${n} שירותים`, note: 'לבחירה בהמשך העמוד' }),
       team: (n: number) => ({ title: `צוות של ${n}`, note: 'בוחרים אצל מי' }),
       combine: { title: 'כמה שירותים בתור אחד', note: 'הכול בביקור אחד' },
     },
     aboutWelcome: 'ברוכים הבאים',
-    aboutWelcomeBook:
-      'כאן אפשר לראות את השירותים, לבחור שעה פנויה ולקבוע תור אונליין. התור נקבע מיד, בלי לחכות לאישור.',
+    aboutWelcomeBook: 'כאן בוחרים שירות ושעה פנויה וקובעים תור אונליין. התור נקבע מיד.',
     aboutWelcomeInfo: 'כאן אפשר לראות את השירותים ואת הדרכים ליצור קשר עם העסק.',
     readMore: 'קראו עוד',
     readLess: 'הצגת פחות',
