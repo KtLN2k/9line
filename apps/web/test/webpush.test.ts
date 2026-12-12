@@ -43,7 +43,11 @@ async function browser() {
       [],
     );
     const secret = new Uint8Array(
-      await crypto.subtle.deriveBits({ name: 'ECDH', public: as }, keys.privateKey, 256),
+      await crypto.subtle.deriveBits(
+        { name: 'ECDH', public: as } as unknown as SubtleCryptoDeriveKeyAlgorithm,
+        keys.privateKey,
+        256,
+      ),
     );
     const prkKey = await hmac(authSecret, secret);
     const ikm = await hmac(
@@ -72,7 +76,7 @@ async function vapid() {
     'sign',
     'verify',
   ])) as CryptoKeyPair;
-  const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const jwk = (await crypto.subtle.exportKey('jwk', pair.privateKey)) as JsonWebKey;
   const pub = new Uint8Array((await crypto.subtle.exportKey('raw', pair.publicKey)) as ArrayBuffer);
   const cfg: TestEnv = {
     VAPID_PUBLIC_KEY: b64url(pub),

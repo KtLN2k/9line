@@ -85,6 +85,14 @@ function importPublic(raw: Uint8Array<ArrayBuffer>, usage: 'ecdh' | 'ecdsa') {
 const RECORD_SIZE = 4096;
 
 /**
+ * The ECDH parameters. The runtime reads the standard `public` member; its type file names it
+ * `$public` (a C++ keyword workaround), so the object is typed by hand.
+ */
+function ecdhWith(publicKey: CryptoKey): SubtleCryptoDeriveKeyAlgorithm {
+  return { name: 'ECDH', public: publicKey } as unknown as SubtleCryptoDeriveKeyAlgorithm;
+}
+
+/**
  * Encrypts `plaintext` for one browser subscription (RFC 8291 §3.4, RFC 8188). `salt` and
  * `serverKeys` are for tests only; in use both are fresh for every message.
  */
@@ -105,11 +113,7 @@ export async function encryptPayload(
     ])) as CryptoKeyPair);
   const asPublic = new Uint8Array((await crypto.subtle.exportKey('raw', keys.publicKey)) as ArrayBuffer);
   const ecdhSecret = new Uint8Array(
-    await crypto.subtle.deriveBits(
-      { name: 'ECDH', public: await importPublic(uaPublic, 'ecdh') },
-      keys.privateKey,
-      256,
-    ),
+    await crypto.subtle.deriveBits(ecdhWith(await importPublic(uaPublic, 'ecdh')), keys.privateKey, 256),
   );
   // PRK_key = HMAC(auth_secret, ecdh_secret); IKM = HMAC(PRK_key, key_info || 0x01).
   const prkKey = await hmac(authSecret, ecdhSecret);
