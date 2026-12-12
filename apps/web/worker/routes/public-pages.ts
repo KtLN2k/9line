@@ -4,6 +4,7 @@ import { type Context, Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { adsPageCsp, adsTxt, externalAdsOn, newNonce } from '../lib/adsense';
 import { getPublishedBusiness } from '../lib/businesses';
+import { myBookingsViewKey } from '../lib/my-bookings-view';
 import { escapeHtml } from '../lib/security';
 import { sessionCookieName } from '../lib/session';
 import type { AppEnv } from '../lib/types';
@@ -73,6 +74,31 @@ publicPages.get('/', async (c) => {
   // out, so pass on a copy rather than the response itself.
   if (!ads) return new Response(shell.body, shell);
   return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, { nonce: newNonce() });
+});
+
+/**
+ * A private top-level document. A fetch or frame gets no view key. COOP (set by the Worker)
+ * plus COEP isolates this window from openers on the site's AdSense documents, even on the
+ * same origin. The service worker never caches a private navigation.
+ */
+publicPages.get('/my', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  if (c.req.header('Sec-Fetch-Mode') !== 'navigate' || c.req.header('Sec-Fetch-Dest') !== 'document') {
+    return c.text('Open this page in a browser tab.', 403);
+  }
+  const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url));
+  if (!shell.ok) return new Response(shell.body, shell);
+  const { key, cookie } = myBookingsViewKey(c);
+  const headers = new Headers(shell.headers);
+  headers.set('Cache-Control', 'private, no-store');
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  if (cookie) headers.append('Set-Cookie', cookie);
+  headers.delete('ETag');
+  return new HTMLRewriter()
+    .on('head', {
+      element: (el) => void el.append(`<meta name="9line-my-view" content="${key}">`, { html: true }),
+    })
+    .transform(new Response(shell.body, { status: 200, headers }));
 });
 
 publicPages.get('/b/:slug/*', (c) => renderBusinessShell(c.req.param('slug'), c));

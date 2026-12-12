@@ -3,6 +3,7 @@ import {
   formatPrice,
   getZonedParts,
   type LocalDate,
+  normalizeIsraeliPhone,
   PublicBookingInput,
   parseIsoDate,
   ReportInput,
@@ -11,6 +12,7 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { externalAdsOn } from '../lib/adsense';
 import { countStmt, deviceOf } from '../lib/analytics';
@@ -34,9 +36,10 @@ import { getPublishedBusiness } from '../lib/businesses';
 import { newId, sha256 } from '../lib/crypto';
 import { emailConfigured } from '../lib/email';
 import { ApiError, errorResponse } from '../lib/errors';
-import { body, clientIp, defer } from '../lib/http';
+import { body, clientIp, defer, isLocalEnv } from '../lib/http';
 import { bookingIcs } from '../lib/ics';
 import { issueManageToken } from '../lib/manage-link';
+import { hasMyBookingsViewKey } from '../lib/my-bookings-view';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import type { AppEnv } from '../lib/types';
@@ -381,6 +384,166 @@ publicApi.post('/manage/:token/reschedule', async (c) => {
   const staffId = slot.staffIds.includes(b.staff_id) ? b.staff_id : (slot.staffIds[0] as string);
   await rescheduleBooking(c.env.DB, b, input.startsAt, staffId, { type: 'customer', userId: null });
   defer(c, processOutbox(c.env, 10));
+  return c.json({ ok: true });
+});
+
+// ───────────── Finding a booking again: phone and confirmation code ─────────────
+const LookupInput = z.object({
+  phone: z.string().trim().min(7).max(20),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{6}$/),
+});
+
+/**
+ * For a customer who lost the link: the phone the booking was made with and its confirmation code
+ * give a fresh manage link. Both must match; strict limits per network and per phone keep guessing
+ * out of reach, and a miss says only that nothing was found.
+ */
+publicApi.post('/manage-lookup', async (c) => {
+  await rateLimit(c, 'manage-lookup', { limit: 10, windowSeconds: 3600 });
+  const input = await body(c, LookupInput);
+  const phone = normalizeIsraeliPhone(input.phone);
+  if (!phone) throw new ApiError('VALIDATION_FAILED', he.myBookings.lookupPhoneInvalid, { phone: 'invalid' });
+  await rateLimit(c, 'manage-lookup-phone', { limit: 10, windowSeconds: 86_400, key: phone });
+  const { results } = await c.env.DB.prepare(
+    `SELECT bk.id, bk.business_id, bk.ends_at FROM bookings bk JOIN customers cu ON cu.id = bk.customer_id
+      WHERE bk.confirmation_code = ?1 AND cu.phone_e164 = ?2 AND bk.ends_at > ?3
+      ORDER BY bk.starts_at DESC LIMIT 3`,
+  )
+    .bind(input.code, phone, Date.now() - 30 * 86_400_000)
+    .all<{ id: string; business_id: string; ends_at: number }>();
+  if (results.length === 0) throw new ApiError('NOT_FOUND', he.myBookings.lookupNotFound);
+  const now = Date.now();
+  const tokens: string[] = [];
+  const stmts: D1PreparedStatement[] = [];
+  for (const r of results) {
+    const t = await issueManageToken(c.env);
+    tokens.push(t.token);
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO booking_tokens (id, business_id, booking_id, token_hash, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+      ).bind(t.id, r.business_id, r.id, await sha256(t.token), r.ends_at + 30 * 86_400_000, now),
+    );
+  }
+  await c.env.DB.batch(stmts);
+  c.header('Cache-Control', 'no-store');
+  return c.json({ tokens });
+});
+
+// ───────────── "My bookings" on this device ─────────────
+// The manage links a customer keeps on this device, without an account. They are bearer links,
+// so they live in an HttpOnly cookie that only these routes receive, never in storage that a page
+// script can read: the website's ad pages run Google's scripts in the same origin.
+const MY_COOKIE = 'nl_my_bookings';
+const MY_PATH = '/api/v1/public/my';
+const MY_MAX = 30;
+/** Manage links stop working 30 days after the booking; the cookie outlives none of them by much. */
+const MY_MAX_AGE = 32 * 86_400;
+const MANAGE_TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
+
+function myTokens(c: Context<AppEnv>): string[] {
+  const raw = getCookie(c, MY_COOKIE) ?? '';
+  return [...new Set(raw.split('.').filter((t) => MANAGE_TOKEN_RE.test(t)))].slice(0, MY_MAX);
+}
+
+function keepMyTokens(c: Context<AppEnv>, tokens: string[]): void {
+  const secure = !isLocalEnv(c);
+  if (tokens.length === 0) {
+    deleteCookie(c, MY_COOKIE, { path: MY_PATH, secure });
+    return;
+  }
+  setCookie(c, MY_COOKIE, tokens.slice(0, MY_MAX).join('.'), {
+    httpOnly: true,
+    secure,
+    sameSite: 'Strict',
+    path: MY_PATH,
+    maxAge: MY_MAX_AGE,
+  });
+}
+
+interface MyRow {
+  token_hash: string;
+  code: string;
+  status: string;
+  starts_at: number;
+  ends_at: number;
+  service_name: string;
+  b_slug: string;
+  b_name: string;
+  b_timezone: string;
+}
+
+/** The bookings behind these links that still work, keyed by the link's hash. */
+async function myRows(c: Context<AppEnv>, tokens: string[]): Promise<Map<string, MyRow>> {
+  if (tokens.length === 0) return new Map();
+  const hashes = await Promise.all(tokens.map((t) => sha256(t)));
+  const { results } = await c.env.DB.prepare(
+    `SELECT t.token_hash, bk.confirmation_code AS code, bk.status, bk.starts_at, bk.ends_at, bk.service_name,
+            biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone
+       FROM booking_tokens t
+       JOIN bookings bk ON bk.id = t.booking_id
+       JOIN businesses biz ON biz.id = bk.business_id
+      WHERE t.token_hash IN (${hashes.map((_, i) => `?${i + 2}`).join(', ')})
+        AND t.revoked_at IS NULL AND t.expires_at > ?1`,
+  )
+    .bind(Date.now(), ...hashes)
+    .all<MyRow>();
+  return new Map(results.map((r) => [r.token_hash, r]));
+}
+
+const MyAddInput = z.object({ tokens: z.array(z.string().regex(MANAGE_TOKEN_RE)).min(1).max(3) });
+const MyForgetInput = z.object({ token: z.string().regex(MANAGE_TOKEN_RE) });
+
+/** The list, read fresh from each booking; links that stopped working drop out of the cookie. */
+publicApi.get('/my', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  if (!hasMyBookingsViewKey(c)) return errorResponse(c, 'FORBIDDEN');
+  await rateLimit(c, 'my-bookings', { limit: 120, windowSeconds: 300 });
+  const tokens = myTokens(c);
+  const rows = await myRows(c, tokens);
+  const bookings = [];
+  const live: string[] = [];
+  for (const token of tokens) {
+    const r = rows.get(await sha256(token));
+    if (!r) continue;
+    live.push(token);
+    bookings.push({
+      token,
+      code: r.code,
+      status: r.status,
+      startsAt: r.starts_at,
+      endsAt: r.ends_at,
+      serviceName: r.service_name,
+      businessName: r.b_name,
+      slug: r.b_slug,
+      timezone: r.b_timezone,
+    });
+  }
+  if (live.length !== tokens.length) keepMyTokens(c, live);
+  return c.json({ bookings });
+});
+
+/** Keeps working links on this device, newest first. */
+publicApi.post('/my', async (c) => {
+  await rateLimit(c, 'my-bookings-add', { limit: 60, windowSeconds: 3600 });
+  const { tokens } = await body(c, MyAddInput);
+  const rows = await myRows(c, tokens);
+  const found: string[] = [];
+  for (const t of tokens) if (rows.has(await sha256(t))) found.push(t);
+  if (found.length === 0) throw new ApiError('NOT_FOUND');
+  keepMyTokens(c, [...new Set([...found, ...myTokens(c)])]);
+  return c.json({ ok: true });
+});
+
+publicApi.post('/my/forget', async (c) => {
+  const { token } = await body(c, MyForgetInput);
+  keepMyTokens(
+    c,
+    myTokens(c).filter((t) => t !== token),
+  );
   return c.json({ ok: true });
 });
 

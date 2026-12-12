@@ -16,7 +16,6 @@ import { inboxAlertStmt } from './inbox';
 import { manageTokenFor, manageUrls } from './manage-link';
 import { type PushDevice, sendPush } from './push';
 import type { AppEnv } from './types';
-import { sendWebPush, type WebPushSubscription } from './webpush';
 
 interface OutboxRow {
   id: string;
@@ -163,20 +162,9 @@ async function deliverPush(env: AppEnv['Bindings'], row: OutboxRow): Promise<Out
   )
     .bind(row.business_id, payload.actorUserId ?? null)
     .all<PushDevice>();
-  const { results: browsers } = await env.DB.prepare(
-    `SELECT ws.id, ws.endpoint, ws.p256dh, ws.auth FROM web_push_subscriptions ws
-       JOIN memberships m ON m.user_id = ws.user_id
-       JOIN users u ON u.id = ws.user_id
-      WHERE m.business_id = ?1 AND m.role = 'business_owner' AND u.deleted_at IS NULL AND u.blocked_at IS NULL
-        AND ws.user_id IS NOT ?2
-      ORDER BY ws.id`,
-  )
-    .bind(row.business_id, payload.actorUserId ?? null)
-    .all<WebPushSubscription>();
   const done = new Set(payload.done ?? []);
   const todo = devices.filter((d) => !done.has(d.id));
-  const browserTodo = browsers.filter((d) => !done.has(d.id));
-  if (devices.length === 0 && browsers.length === 0) return 'no_recipient';
+  if (devices.length === 0) return 'no_recipient';
   const message = {
     ...ownerPushText(kind, {
       customerName: b.customer_name,
@@ -193,14 +181,6 @@ async function deliverPush(env: AppEnv['Bindings'], row: OutboxRow): Promise<Out
     const r = await sendPush(env, d, message).catch(() => 'error' as const);
     if (r === 'sent') done.add(d.id);
     else if (r === 'gone') await env.DB.prepare('DELETE FROM push_devices WHERE id = ?1').bind(d.id).run();
-    else if (r === 'error') failed = true;
-    if (r !== 'not_configured') configured = true;
-  }
-  for (const w of browserTodo) {
-    const r = await sendWebPush(env, w, message).catch(() => 'error' as const);
-    if (r === 'sent') done.add(w.id);
-    else if (r === 'gone')
-      await env.DB.prepare('DELETE FROM web_push_subscriptions WHERE id = ?1').bind(w.id).run();
     else if (r === 'error') failed = true;
     if (r !== 'not_configured') configured = true;
   }

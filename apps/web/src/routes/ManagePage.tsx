@@ -21,6 +21,7 @@ import {
 } from '../components/ui';
 import { ApiFailure, api } from '../lib/api';
 import { fmtLongDate, fmtPhone, fmtTime } from '../lib/format';
+import { keepBooking } from '../lib/myBookings';
 import { useLoad } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
 
@@ -69,6 +70,11 @@ export function ManagePage() {
     if (data.booking.canChange && (action === 'cancel' || action === 'reschedule')) setMode(action);
     setParams({}, { replace: true });
   }, [data, action, setParams]);
+  // Opening the link on a device keeps the booking in "My bookings" there too.
+  useEffect(() => {
+    if (!data) return;
+    void keepBooking(token, data.booking.startsAt);
+  }, [data, token]);
 
   async function cancel() {
     setBusy(true);
@@ -199,6 +205,9 @@ export function ManagePage() {
               )}
               <Link className={buttonClass('ghost')} to={`/b/${biz.slug}`}>
                 {b.status === 'canceled' ? tm.bookAgain : he.notifications.viewBusiness}
+              </Link>
+              <Link className={buttonClass('ghost')} to="/my">
+                {he.myBookings.navLink}
               </Link>
             </div>
           </div>

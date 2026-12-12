@@ -1,28 +1,15 @@
 /**
- * Notifications for business owners: asking permission, registering this phone or browser with
- * the server, and opening the booking when a notification is tapped. In the iOS and Android apps
- * they come through Apple and Firebase (worker/lib/push.ts); on the website, through the browser's
- * own push service (./webPush.ts, worker/lib/webpush.ts).
+ * Phone notifications in the iOS and Android apps: asking permission, registering this phone with
+ * the server, and opening the booking when a notification is tapped. The server sends them
+ * (worker/lib/push.ts). On the website nothing here runs.
  */
 
 import type { PushNotificationsPlugin } from '@capacitor/push-notifications';
 import { api } from './api';
-import { playChime } from './chime';
 import { isNativeApp, nativePlatform } from './native';
 import { pushTapPath } from './nativeLinks';
-import { DATA_CHANGED } from './useLoad';
-import {
-  disableWebPush,
-  enableWebPush,
-  prepareWebPushLogout,
-  refreshWebPush,
-  webPushNeedsInstall,
-  webPushState,
-  webPushSupported,
-} from './webPush';
 
-/** `install`: an iPhone in the browser, where notifications need 9line on the home screen first. */
-export type PushState = 'unavailable' | 'off' | 'on' | 'blocked' | 'install';
+export type PushState = 'unavailable' | 'off' | 'on' | 'blocked';
 
 /** The token this phone registered, kept so the person can switch notifications off again. */
 const STORED_TOKEN = '9line:push-token';
@@ -35,8 +22,7 @@ const CHANNEL_ID = 'bookings';
  */
 const ANDROID_READY = import.meta.env.VITE_ANDROID_PUSH === 'true';
 
-/** Native app notifications (Apple or Firebase), as opposed to the browser's. */
-function nativePush(): boolean {
+export function pushAvailable(): boolean {
   if (!isNativeApp()) return false;
   const platform = nativePlatform();
   return platform === 'ios' || (platform === 'android' && ANDROID_READY);
@@ -67,14 +53,8 @@ function storeToken(token: string | null) {
   }
 }
 
-export function pushAvailable(): boolean {
-  if (isNativeApp()) return nativePush();
-  return webPushSupported() || webPushNeedsInstall();
-}
-
 export async function pushState(): Promise<PushState> {
-  if (!isNativeApp()) return pushAvailable() ? webPushState() : 'unavailable';
-  if (!nativePush()) return 'unavailable';
+  if (!pushAvailable()) return 'unavailable';
   const { receive } = await (await push()).checkPermissions();
   if (receive === 'denied') return 'blocked';
   return receive === 'granted' && storedToken() ? 'on' : 'off';
@@ -126,9 +106,7 @@ async function sendToken(token: string, version: number): Promise<boolean> {
 
 /** Turns notifications on for the signed-in person: the phone's permission prompt, then registration. */
 export async function enablePush(): Promise<PushState> {
-  if (!isNativeApp())
-    return webPushSupported() ? enableWebPush() : webPushNeedsInstall() ? 'install' : 'unavailable';
-  if (!nativePush()) return 'unavailable';
+  if (!pushAvailable()) return 'unavailable';
   const version = registrationVersion;
   const p = await push();
   let { receive } = await p.checkPermissions();
@@ -142,12 +120,11 @@ export async function enablePush(): Promise<PushState> {
 
 async function stopLocalPush(): Promise<void> {
   storeToken(null);
-  if (nativePush()) await (await push()).unregister();
+  if (pushAvailable()) await (await push()).unregister();
 }
 
 /** Stops notifications to this phone. Keep the token available for retry if the server is offline. */
 export async function disablePush(): Promise<void> {
-  if (!isNativeApp()) return disableWebPush();
   registrationVersion++;
   await pendingRegistration?.catch(() => {});
   const token = storedToken();
@@ -158,7 +135,6 @@ export async function disablePush(): Promise<void> {
 
 /** Retire the token on-device and let the backend remove it together with the session. */
 export async function preparePushLogout(): Promise<string | null> {
-  if (!isNativeApp()) return prepareWebPushLogout();
   registrationVersion++;
   await pendingRegistration?.catch(() => {});
   const token = storedToken();
@@ -171,8 +147,7 @@ export async function preparePushLogout(): Promise<string | null> {
  * notifications are on. If the person turned them off in the phone's settings, tell the server.
  */
 export async function refreshPush(): Promise<void> {
-  if (!isNativeApp()) return refreshWebPush();
-  if (!nativePush() || !storedToken()) return;
+  if (!pushAvailable() || !storedToken()) return;
   const version = registrationVersion;
   const { receive } = await (await push()).checkPermissions();
   if (version !== registrationVersion) return;
@@ -184,34 +159,11 @@ export async function refreshPush(): Promise<void> {
   if (token) await sendToken(token, version).catch(() => {});
 }
 
-/** A notification arrived while 9line is open: refresh what is on screen, and chime if wanted. */
-function arrived(): void {
-  window.dispatchEvent(new CustomEvent(DATA_CHANGED, { detail: {} }));
-  playChime();
-}
-
-/**
- * Opens the booking when a notification is tapped, also when the tap started the app, and keeps
- * the open screen current when one arrives.
- */
+/** Opens the booking when a notification is tapped, also when the tap started the app. */
 export async function listenForPushTaps(navigate: (path: string) => void): Promise<void> {
-  if (!isNativeApp()) {
-    if (!webPushSupported()) return;
-    navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
-      const msg = e.data as { type?: string; path?: unknown } | null;
-      if (msg?.type === '9line-push') arrived();
-      else if (msg?.type === '9line-push-open') {
-        const path = pushTapPath(msg);
-        if (path) navigate(path);
-      }
-    });
-    return;
-  }
-  if (!nativePush()) return;
-  const p = await push();
-  await p.addListener('pushNotificationActionPerformed', ({ notification }) => {
+  if (!pushAvailable()) return;
+  await (await push()).addListener('pushNotificationActionPerformed', ({ notification }) => {
     const path = pushTapPath(notification.data);
     if (path) navigate(path);
   });
-  await p.addListener('pushNotificationReceived', arrived);
 }

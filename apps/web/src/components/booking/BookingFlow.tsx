@@ -18,6 +18,7 @@ import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, 
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
+import { keepBooking } from '../../lib/myBookings';
 import { siteOrigin } from '../../lib/native';
 import { AdSlot } from '../AdSlot';
 import { Heading } from '../business/heading';
@@ -740,6 +741,11 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
   const c = created.booking;
   const manageUrl = created.manageToken ? `${siteOrigin()}/m/${created.manageToken}` : null;
   const [copied, setCopied] = useState(false);
+  // Keep the booking on this device, so "My bookings" can list it without an account.
+  useEffect(() => {
+    if (created.sandbox || !created.manageToken) return;
+    void keepBooking(created.manageToken, c.startsAt);
+  }, [created, c.startsAt]);
   return (
     <div className="flex flex-col gap-5" role="status">
       <div className="flex flex-col items-center gap-3 pt-2 text-center">

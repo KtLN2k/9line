@@ -7,7 +7,8 @@ import { OfflineBanner } from './components/OfflineBanner';
 import { needsFreshLoad } from './lib/adsense';
 import { ownerRoute } from './lib/lazyRoute';
 import { useRouteManifest } from './lib/manifest';
-import { loadSessionToken, setupNativeApp } from './lib/native';
+import { hasMyBookingsDocument } from './lib/myBookings';
+import { isNativeApp, loadSessionToken, setupNativeApp } from './lib/native';
 import { listenForPushTaps } from './lib/push';
 import { setupPwa } from './lib/pwa';
 import { SessionProvider } from './lib/session';
@@ -21,6 +22,7 @@ import {
 import { BusinessPage } from './routes/BusinessPage';
 import { Landing } from './routes/Landing';
 import { ManagePage } from './routes/ManagePage';
+import { MyBookingsPage } from './routes/MyBookingsPage';
 import { FullPageSpinner, RequireAuth } from './routes/RequireAuth';
 import { SearchPage } from './routes/Search';
 import { AccessibilityPage, ContactPage, NotFoundPage, PrivacyPage, TermsPage } from './routes/StaticPages';
@@ -45,8 +47,12 @@ function Root() {
  */
 function freshLoadGuard({ request }: { request: Request }) {
   const url = new URL(request.url);
-  if (!needsFreshLoad(url.pathname, url.search)) return null;
-  window.location.assign(`${url.pathname}${url.search}${url.hash}`);
+  const myBookings = url.pathname.replace(/\/$/, '') === '/my';
+  const privateDocument = hasMyBookingsDocument();
+  const needsPrivateLoad = myBookings && !privateDocument && !isNativeApp();
+  const leavesPrivateDocument = privateDocument && !myBookings && !url.pathname.startsWith('/m/');
+  if (!needsPrivateLoad && !leavesPrivateDocument && !needsFreshLoad(url.pathname, url.search)) return null;
+  window.location.assign(`${myBookings ? '/my' : url.pathname}${url.search}${url.hash}`);
   return new Promise<null>(() => {});
 }
 
@@ -70,6 +76,7 @@ const router = createBrowserRouter([
       { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/b/:slug', element: <BusinessPage /> },
       { path: '/m/:token', element: <ManagePage /> },
+      { path: '/my', element: <MyBookingsPage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },
