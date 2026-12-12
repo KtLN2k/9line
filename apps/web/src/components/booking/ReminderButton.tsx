@@ -1,7 +1,7 @@
 import { he } from '@9line/shared/i18n';
 import { BellRing, Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { savedBookings, updateSaved } from '../../lib/myBookings';
+import { markReminder, reminderSet } from '../../lib/myBookings';
 import { reminderAvailable, subscribeReminder, unsubscribeReminder } from '../../lib/webPush';
 
 const tr = he.myBookings;
@@ -10,9 +10,9 @@ const tr = he.myBookings;
  * "Remind me in my phone two hours before": a browser notification for this one booking, with no
  * account. Shown only where the browser can get one and the booking is more than a few minutes away.
  */
-export function ReminderButton({ token, startsAt }: { token: string; startsAt: number }) {
+export function ReminderButton({ token, code, startsAt }: { token: string; code: string; startsAt: number }) {
   const [available, setAvailable] = useState(false);
-  const [on, setOn] = useState(() => savedBookings().some((b) => b.token === token && b.reminder));
+  const [on, setOn] = useState(() => reminderSet(code));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
@@ -31,7 +31,7 @@ export function ReminderButton({ token, startsAt }: { token: string; startsAt: n
       const r = await subscribeReminder(token);
       if (r === 'on') {
         setOn(true);
-        updateSaved(token, { reminder: true });
+        markReminder(code, startsAt, true);
       } else if (r === 'blocked') setNote(tr.reminderBlocked);
     } catch {
       setNote(tr.reminderFailed);
@@ -44,7 +44,7 @@ export function ReminderButton({ token, startsAt }: { token: string; startsAt: n
     try {
       await unsubscribeReminder(token);
       setOn(false);
-      updateSaved(token, { reminder: false });
+      markReminder(code, startsAt, false);
     } catch {
       setNote(tr.reminderFailed);
     } finally {

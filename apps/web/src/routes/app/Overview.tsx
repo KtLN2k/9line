@@ -692,7 +692,10 @@ export function OverviewPage() {
   const done = active.filter((b) => b.status === 'completed').length;
   const current = active.find((b) => b.status === 'confirmed' && b.startsAt <= now && b.endsAt > now);
   const next = active.find((b) => b.status === 'confirmed' && b.startsAt > now);
-  const incomeAgorot = active.reduce((sum, b) => sum + (b.priceAgorot || 0), 0);
+  // Same rule as the weekly estimate: a visit counts once it is confirmed or done, never a no-show.
+  const incomeAgorot = active
+    .filter((b) => b.status === 'confirmed' || b.status === 'completed')
+    .reduce((sum, b) => sum + (b.priceAgorot || 0), 0);
   const team = bundle.staff.filter((s) => s.isActive);
   const multiStaff = team.length > 1;
   const staffName = new Map(team.map((s) => [s.id, s.displayName]));

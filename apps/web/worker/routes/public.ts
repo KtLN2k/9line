@@ -12,6 +12,7 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { externalAdsOn } from '../lib/adsense';
 import { countStmt, deviceOf } from '../lib/analytics';
@@ -35,7 +36,7 @@ import { getPublishedBusiness } from '../lib/businesses';
 import { newId, sha256 } from '../lib/crypto';
 import { emailConfigured } from '../lib/email';
 import { ApiError, errorResponse } from '../lib/errors';
-import { body, clientIp, defer } from '../lib/http';
+import { body, clientIp, defer, isLocalEnv } from '../lib/http';
 import { bookingIcs } from '../lib/ics';
 import { issueManageToken } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
@@ -555,6 +556,151 @@ publicApi.post('/manage-lookup', async (c) => {
   await c.env.DB.batch(stmts);
   c.header('Cache-Control', 'no-store');
   return c.json({ tokens });
+});
+
+// ───────────── "My bookings" on this device ─────────────
+// The manage links a customer keeps on this device, without an account. They are bearer links,
+// so they live in an HttpOnly cookie that only these routes receive, never in storage that a page
+// script can read: the website's ad pages run Google's scripts in the same origin.
+const MY_COOKIE = 'nl_my_bookings';
+const MY_PATH = '/api/v1/public/my';
+const MY_MAX = 30;
+/** Manage links stop working 30 days after the booking; the cookie outlives none of them by much. */
+const MY_MAX_AGE = 32 * 86_400;
+const MANAGE_TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
+
+function myTokens(c: Context<AppEnv>): string[] {
+  const raw = getCookie(c, MY_COOKIE) ?? '';
+  return [...new Set(raw.split('.').filter((t) => MANAGE_TOKEN_RE.test(t)))].slice(0, MY_MAX);
+}
+
+function keepMyTokens(c: Context<AppEnv>, tokens: string[]): void {
+  const secure = !isLocalEnv(c);
+  if (tokens.length === 0) {
+    deleteCookie(c, MY_COOKIE, { path: MY_PATH, secure });
+    return;
+  }
+  setCookie(c, MY_COOKIE, tokens.slice(0, MY_MAX).join('.'), {
+    httpOnly: true,
+    secure,
+    sameSite: 'Strict',
+    path: MY_PATH,
+    maxAge: MY_MAX_AGE,
+  });
+}
+
+interface MyRow {
+  token_hash: string;
+  code: string;
+  status: string;
+  starts_at: number;
+  ends_at: number;
+  service_name: string;
+  b_slug: string;
+  b_name: string;
+  b_timezone: string;
+  /** Still a request (manual approval): its state, the way the manage page shows it. */
+  request?: 'pending' | 'declined' | 'expired' | 'withdrawn';
+}
+
+/** The bookings (or requests not yet approved) behind these links that still work, keyed by the link's hash. */
+async function myRows(c: Context<AppEnv>, tokens: string[]): Promise<Map<string, MyRow>> {
+  if (tokens.length === 0) return new Map();
+  const hashes = await Promise.all(tokens.map((t) => sha256(t)));
+  const { results } = await c.env.DB.prepare(
+    `SELECT t.token_hash, bk.confirmation_code AS code, bk.status, bk.starts_at, bk.ends_at, bk.service_name,
+            biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone
+       FROM booking_tokens t
+       JOIN bookings bk ON bk.id = t.booking_id
+       JOIN businesses biz ON biz.id = bk.business_id
+      WHERE t.token_hash IN (${hashes.map((_, i) => `?${i + 2}`).join(', ')})
+        AND t.revoked_at IS NULL AND t.expires_at > ?1`,
+  )
+    .bind(Date.now(), ...hashes)
+    .all<MyRow>();
+  const rows = new Map(results.map((r) => [r.token_hash, r]));
+  // A request keeps its link from the moment it is sent; once approved, the link moves to the booking.
+  const now = Date.now();
+  const requests = await c.env.DB.prepare(
+    `SELECT r.token_hash, r.status, r.expires_at, r.starts_at, r.ends_at, r.service_name,
+            biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone
+       FROM booking_requests r
+       JOIN businesses biz ON biz.id = r.business_id
+      WHERE r.token_hash IN (${hashes.map((_, i) => `?${i + 2}`).join(', ')})
+        AND r.status != 'approved' AND r.ends_at > ?1`,
+  )
+    .bind(now - 30 * 86_400_000, ...hashes)
+    .all<Omit<MyRow, 'code' | 'request'> & { status: NonNullable<MyRow['request']>; expires_at: number }>();
+  for (const r of requests.results) {
+    if (rows.has(r.token_hash)) continue;
+    const request = r.status === 'pending' && r.expires_at <= now ? 'expired' : r.status;
+    rows.set(r.token_hash, {
+      token_hash: r.token_hash,
+      code: '',
+      status: request === 'pending' ? 'confirmed' : 'canceled',
+      starts_at: r.starts_at,
+      ends_at: r.ends_at,
+      service_name: r.service_name,
+      b_slug: r.b_slug,
+      b_name: r.b_name,
+      b_timezone: r.b_timezone,
+      request,
+    });
+  }
+  return rows;
+}
+
+const MyAddInput = z.object({ tokens: z.array(z.string().regex(MANAGE_TOKEN_RE)).min(1).max(3) });
+const MyForgetInput = z.object({ token: z.string().regex(MANAGE_TOKEN_RE) });
+
+/** The list, read fresh from each booking; links that stopped working drop out of the cookie. */
+publicApi.get('/my', async (c) => {
+  await rateLimit(c, 'my-bookings', { limit: 120, windowSeconds: 300 });
+  c.header('Cache-Control', 'no-store');
+  const tokens = myTokens(c);
+  const rows = await myRows(c, tokens);
+  const bookings = [];
+  const live: string[] = [];
+  for (const token of tokens) {
+    const r = rows.get(await sha256(token));
+    if (!r) continue;
+    live.push(token);
+    bookings.push({
+      token,
+      code: r.code,
+      status: r.status,
+      startsAt: r.starts_at,
+      endsAt: r.ends_at,
+      serviceName: r.service_name,
+      businessName: r.b_name,
+      slug: r.b_slug,
+      timezone: r.b_timezone,
+      ...(r.request ? { request: r.request } : {}),
+    });
+  }
+  if (live.length !== tokens.length) keepMyTokens(c, live);
+  return c.json({ bookings });
+});
+
+/** Keeps working links on this device, newest first. */
+publicApi.post('/my', async (c) => {
+  await rateLimit(c, 'my-bookings-add', { limit: 60, windowSeconds: 3600 });
+  const { tokens } = await body(c, MyAddInput);
+  const rows = await myRows(c, tokens);
+  const found: string[] = [];
+  for (const t of tokens) if (rows.has(await sha256(t))) found.push(t);
+  if (found.length === 0) throw new ApiError('NOT_FOUND');
+  keepMyTokens(c, [...new Set([...found, ...myTokens(c)])]);
+  return c.json({ ok: true });
+});
+
+publicApi.post('/my/forget', async (c) => {
+  const { token } = await body(c, MyForgetInput);
+  keepMyTokens(
+    c,
+    myTokens(c).filter((t) => t !== token),
+  );
+  return c.json({ ok: true });
 });
 
 publicApi.get('/manage/:token/ics', async (c) => {

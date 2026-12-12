@@ -60,6 +60,8 @@ export async function sendCustomerReminders(env: Env, now = Date.now()): Promise
         body: he.myBookings.reminderBody(r.service_name, time),
         path: token ? `/m/${token}` : '/my',
         collapseId: `reminder:${r.booking_id}`,
+        // A reminder that arrives after the booking has started is no use: let it expire by then.
+        ttlSeconds: (r.starts_at - now) / 1000,
       },
     ).catch(() => 'error' as const);
     if (result === 'gone') {

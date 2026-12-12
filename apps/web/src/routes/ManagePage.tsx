@@ -22,7 +22,7 @@ import {
 } from '../components/ui';
 import { ApiFailure, api } from '../lib/api';
 import { fmtLongDate, fmtPhone, fmtTime } from '../lib/format';
-import { saveBooking } from '../lib/myBookings';
+import { keepBooking } from '../lib/myBookings';
 import { useLoad } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
 
@@ -87,13 +87,7 @@ export function ManagePage() {
   useEffect(() => {
     if (!data) return;
     const item = 'booking' in data ? data.booking : data.request;
-    saveBooking({
-      token,
-      slug: data.business.slug,
-      businessName: data.business.name,
-      serviceName: item.serviceName,
-      startsAt: item.startsAt,
-    });
+    void keepBooking(token, { code: 'booking' in data ? data.booking.code : '', startsAt: item.startsAt });
   }, [data, token]);
 
   async function cancel() {
@@ -204,7 +198,7 @@ export function ManagePage() {
               )}
               {b.status === 'confirmed' && b.endsAt > Date.now() && (
                 <div className="mt-5">
-                  <ReminderButton token={token} startsAt={b.startsAt} />
+                  <ReminderButton token={token} code={b.code} startsAt={b.startsAt} />
                 </div>
               )}
               {b.status === 'confirmed' && b.endsAt > Date.now() && (

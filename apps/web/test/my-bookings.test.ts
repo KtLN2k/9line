@@ -151,6 +151,8 @@ describe('my bookings: a reminder in the browser', () => {
     expect(await sendCustomerReminders(cfg, startsAt - REMINDER_LEAD_MS + 60_000)).toBe(1);
     expect(seen[0]?.url).toBe(ENDPOINT);
     expect(seen[0]?.headers.get('authorization')).toMatch(/^vapid t=.+, k=/);
+    // It may wait for an offline browser only until the booking starts, not a full day.
+    expect(Number(seen[0]?.headers.get('ttl'))).toBe((REMINDER_LEAD_MS - 60_000) / 1000);
     expect(await sendCustomerReminders(cfg, startsAt - REMINDER_LEAD_MS + 120_000)).toBe(0);
     expect(seen).toHaveLength(1);
 
@@ -188,5 +190,48 @@ describe('my bookings: a reminder in the browser', () => {
       .bind(made.booking.id)
       .first<{ n: number }>();
     expect(left?.n).toBe(0);
+  });
+});
+
+describe('my bookings: kept on this device', () => {
+  it('keeps the links in a cookie that page scripts cannot read, and lists them fresh', async () => {
+    const biz = await setupBusiness('my-cookie');
+    const first = await book(biz.slug, biz.serviceId, phoneOf());
+    const second = await book(biz.slug, biz.serviceId, phoneOf(), 4);
+    const device = new Client();
+
+    expect((await (await device.get('/api/v1/public/my')).json()) as unknown).toEqual({ bookings: [] });
+
+    const add = await device.post('/api/v1/public/my', { tokens: [first.manageToken] });
+    expect(add.status).toBe(200);
+    const set = add.headers.getSetCookie().join('\n');
+    expect(set).toMatch(/nl_my_bookings=/);
+    expect(set).toMatch(/HttpOnly/i);
+    expect(set).toMatch(/Path=\/api\/v1\/public\/my/i);
+    expect(set).toMatch(/SameSite=Strict/i);
+    expect(await (await device.post('/api/v1/public/my', { tokens: [second.manageToken] })).status).toBe(200);
+    // A made-up link is not kept.
+    expect(
+      (await device.post('/api/v1/public/my', { tokens: ['not-a-real-token-at-all-xxxxx'] })).status,
+    ).toBe(404);
+
+    const list = (await (await device.get('/api/v1/public/my')).json()) as {
+      bookings: { token: string; code: string; status: string; businessName: string }[];
+    };
+    expect(list.bookings.map((b) => b.token)).toEqual([second.manageToken, first.manageToken]);
+    expect(list.bookings[0]?.code).toBe(second.booking.code);
+    expect(list.bookings[0]?.status).toBe('confirmed');
+
+    // Another device has none of them.
+    expect((await (await new Client().get('/api/v1/public/my')).json()) as unknown).toEqual({ bookings: [] });
+
+    // A link that stopped working drops out; a forgotten one too.
+    await env.DB.prepare('UPDATE booking_tokens SET revoked_at = ?2 WHERE booking_id = ?1')
+      .bind(first.booking.id, Date.now())
+      .run();
+    const after = (await (await device.get('/api/v1/public/my')).json()) as { bookings: { token: string }[] };
+    expect(after.bookings.map((b) => b.token)).toEqual([second.manageToken]);
+    expect((await device.post('/api/v1/public/my/forget', { token: second.manageToken })).status).toBe(200);
+    expect((await (await device.get('/api/v1/public/my')).json()) as unknown).toEqual({ bookings: [] });
   });
 });

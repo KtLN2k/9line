@@ -124,6 +124,30 @@ describe('manual approval', () => {
     expect(again.status).toBe(409);
   });
 
+  it('keeps a request in "my bookings" on this device, and the booking after approval', async () => {
+    const biz = await approvalBusiness('approval-my');
+    const { startsAt } = slotOn(6);
+    const { res, client } = await ask(biz.slug, biz.serviceId, startsAt);
+    const made = (await res.json()) as { manageToken: string };
+    expect((await client.post('/api/v1/public/my', { tokens: [made.manageToken] })).status).toBe(200);
+    type My = { bookings: { token: string; code: string; request?: string; startsAt: number }[] };
+    const before = (await (await client.get('/api/v1/public/my')).json()) as My;
+    expect(before.bookings).toHaveLength(1);
+    expect(before.bookings[0]).toMatchObject({
+      token: made.manageToken,
+      code: '',
+      request: 'pending',
+      startsAt,
+    });
+
+    const ov = (await (await biz.client.get(`/api/v1/biz/${biz.businessId}/overview`)).json()) as Overview;
+    await biz.client.post(`/api/v1/biz/${biz.businessId}/requests/${ov.requests[0]?.id}/approve`);
+    const after = (await (await client.get('/api/v1/public/my')).json()) as My;
+    expect(after.bookings).toHaveLength(1);
+    expect(after.bookings[0]?.request).toBeUndefined();
+    expect(after.bookings[0]?.code).toMatch(/^[A-Z0-9]{6}$/);
+  });
+
   it('frees the time when the owner declines, and tells the customer', async () => {
     const biz = await approvalBusiness('approval-no');
     const { date, startsAt } = slotOn(4);

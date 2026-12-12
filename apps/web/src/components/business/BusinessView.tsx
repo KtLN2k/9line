@@ -47,7 +47,7 @@ import { Link } from 'react-router';
 import { adsPolicyOpen } from '../../lib/adsense';
 import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
-import { useSavedBookings } from '../../lib/myBookings';
+import { useUpcomingCount } from '../../lib/myBookings';
 import { isNativeApp } from '../../lib/native';
 import { countPageEvent } from '../../lib/pageStats';
 import { useSectionSpy } from '../../lib/useSectionSpy';
@@ -717,10 +717,8 @@ function BusinessTopBar({ business: b }: { business: PublicBusiness }) {
 /** A way back to the bookings kept on this device, once there is one still ahead. */
 function MyBookingsChip() {
   const page = usePage();
-  const saved = useSavedBookings();
+  const ahead = useUpcomingCount();
   if (page.embedded || page.sandbox) return null;
-  const now = Date.now();
-  const ahead = saved.filter((x) => x.startsAt > now).length;
   if (!ahead) return null;
   return (
     <Link to="/my" className="biz-chip my-nav-chip" aria-label={he.myBookings.navLinkCount(ahead)}>
