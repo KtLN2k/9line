@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { AddToCalendar } from '../components/booking/AddToCalendar';
 import { DayStrip, TimeSlots } from '../components/calendar/SlotPicker';
+import { LegalLinks } from '../components/LegalLinks';
 import {
   type BookingStatus,
   Button,
@@ -235,6 +236,7 @@ export function ManagePage() {
           </div>
         )}
       </main>
+      <LegalLinks />
       <Dialog
         open={mode === 'cancel'}
         onClose={() => setMode('view')}

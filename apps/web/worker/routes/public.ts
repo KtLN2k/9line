@@ -169,6 +169,9 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
       200,
     );
   }
+  // One network cannot fill a business's calendar (retries above are not counted).
+  const network = `${biz.id}|${clientIp(c)}`;
+  await rateLimit(c, 'booking-business-ip', { limit: 10, windowSeconds: 86_400, key: network });
   const staff = await eligibleStaffForAll(c.env.DB, biz.id, ids, input.staffId ?? null);
   if (staff.length === 0) throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
 

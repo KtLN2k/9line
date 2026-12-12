@@ -28,14 +28,14 @@ function slotOn(daysAhead: number, hourUtc = 8) {
   return { date, startsAt: Date.UTC(y, m - 1, d, hourUtc, 0) };
 }
 
-async function ask(slug: string, serviceId: string, startsAt: number) {
+async function ask(slug: string, serviceId: string, startsAt: number, phone = phoneOf()) {
   const client = new Client();
   client.env = KEY;
   const res = await client.post(`/api/v1/public/businesses/${slug}/bookings`, {
     serviceId,
     startsAt,
     name: 'דנה לקוחה',
-    phone: phoneOf(),
+    phone,
     email: 'dana@example.test',
     idempotencyKey: `k-${Math.random()}`,
     consent: true,
@@ -54,6 +54,34 @@ async function free(slug: string, serviceId: string, date: string, startsAt: num
 type Overview = { requests: { id: string; customerName: string; expiresAt: number }[] };
 
 describe('manual approval', () => {
+  it('shares the customer limit between confirmed visits and pending requests', async () => {
+    const biz = await approvalBusiness('approval-limit');
+    const phone = phoneOf();
+    for (const daysAhead of [3, 4, 5, 6]) {
+      const { startsAt } = slotOn(daysAhead);
+      expect((await ask(biz.slug, biz.serviceId, startsAt, phone)).res.status).toBe(201);
+    }
+
+    const overview = (await (
+      await biz.client.get(`/api/v1/biz/${biz.businessId}/overview`)
+    ).json()) as Overview;
+    const approved = await biz.client.post(
+      `/api/v1/biz/${biz.businessId}/requests/${overview.requests[0]?.id}/approve`,
+    );
+    expect(approved.status).toBe(200);
+
+    const { date, startsAt } = slotOn(7);
+    const fifth = await ask(biz.slug, biz.serviceId, startsAt, phone);
+    expect(fifth.res.status).toBe(422);
+    expect(await fifth.res.json()).toMatchObject({ error: { code: 'BUSINESS_RULE' } });
+    expect(await free(biz.slug, biz.serviceId, date, startsAt)).toBe(true);
+
+    for (const request of overview.requests.slice(1)) {
+      const declined = await biz.client.post(`/api/v1/biz/${biz.businessId}/requests/${request.id}/decline`);
+      expect(declined.status).toBe(200);
+    }
+  });
+
   it('turns a booking into a request that holds the time until the owner approves', async () => {
     const biz = await approvalBusiness('approval-yes');
     const page = await new Client().get(`/api/v1/public/businesses/${biz.slug}`);

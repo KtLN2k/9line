@@ -99,6 +99,17 @@ describe('email + password auth', () => {
     expect(last).toBe(429);
   });
 
+  it('does not lock the owner out when someone else guesses from another network', async () => {
+    const email = uniqueEmail();
+    const owner = new Client();
+    await owner.post('/api/v1/auth/register', { name: 'א', email, password: 'a-long-password' });
+    const stranger = new Client();
+    const wrong = { email, password: 'wrong-wrong-wrong' };
+    for (let i = 0; i < 12; i++) await stranger.post('/api/v1/auth/login', wrong);
+    const login = await new Client().post('/api/v1/auth/login', { email, password: 'a-long-password' });
+    expect(login.status).toBe(200);
+  });
+
   it('verifies email with a single-use token', async () => {
     const c = new Client();
     const res = await c.post('/api/v1/auth/register', {

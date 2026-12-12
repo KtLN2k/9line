@@ -129,6 +129,37 @@ describe('sign in with Google', () => {
     expect((await me(c)).user).toBeNull();
   });
 
+  it('pre-hijacking guard: a password reset removes Google sign-in from an unverified account', async () => {
+    const email = uniqueEmail('reset-unlink');
+    // Someone signs up with a Google account that only claims the victim's (third-party) address.
+    g.who = { ...g.who, sub: `google-${crypto.randomUUID()}`, email, hd: undefined };
+    const attacker = new Client();
+    attacker.env = GOOGLE;
+    await signIn(attacker, g);
+    expect((await me(attacker)).user).toMatchObject({ email, emailVerified: false });
+
+    // The owner of the inbox resets the password.
+    const owner = new Client();
+    const asked = await owner.post('/api/v1/auth/forgot', { email });
+    const token = ((await asked.json()) as { devLink?: string }).devLink?.split('#token=')[1];
+    const reset = await owner.post('/api/v1/auth/reset', { token, password: 'owner-new-password' });
+    expect(reset.status).toBe(200);
+    expect((await me(owner)).user).toMatchObject({ email, emailVerified: true });
+
+    // That Google account can no longer sign in to it.
+    expect((await me(attacker)).user).toBeNull();
+    const again = new Client();
+    again.env = GOOGLE;
+    expect((await signIn(again, g)).headers.get('location')).toBe('/login?oauth=email_unverified');
+    const links = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM auth_accounts a JOIN users u ON u.id = a.user_id
+        WHERE u.email = ?1 AND a.provider_id = 'google'`,
+    )
+      .bind(email)
+      .first<{ n: number }>();
+    expect(links?.n).toBe(0);
+  });
+
   it('requires 9line verification for a Google account with a third-party email address', async () => {
     const email = uniqueEmail('third-party');
     g.who = { ...g.who, email, hd: undefined };
@@ -143,6 +174,24 @@ describe('sign in with Google', () => {
     second.env = GOOGLE;
     expect((await signIn(second, g)).headers.get('location')).toBe('/login?oauth=email_unverified');
     expect((await me(second)).user).toBeNull();
+  });
+
+  it('only finishes a sign-in in the browser that started it', async () => {
+    const victim = new Client();
+    victim.env = GOOGLE;
+    const attacker = new Client();
+    attacker.env = GOOGLE;
+    g.who.email = uniqueEmail('csrf');
+    const start = await attacker.get('/api/v1/auth/oauth/google/start');
+    const url = new URL(start.headers.get('location') ?? '');
+    g.nonce = url.searchParams.get('nonce') ?? '';
+    const cb = `/api/v1/auth/oauth/google/callback?code=c&state=${url.searchParams.get('state')}`;
+    // A callback link opened in another browser is refused before the code is redeemed.
+    expect((await victim.get(cb)).headers.get('location')).toBe('/login?oauth=expired');
+    expect(g.tokenCalls).toBe(0);
+    expect((await me(victim)).user).toBeNull();
+    // The browser that started it can still finish.
+    expect((await attacker.get(cb)).headers.get('location')).toBe('/app');
   });
 
   it('handles cancel, replayed state, and unsafe return paths', async () => {

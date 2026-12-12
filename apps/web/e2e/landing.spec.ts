@@ -109,24 +109,23 @@ test.describe('landing', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'MILA סטודיו לציפורניים' })).toBeVisible();
   });
 
-  test('register opens a working form and shows unconfigured auth providers as off', async ({ page }) => {
+  test('register opens a working form and hides providers that are not set up', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('main').getByRole('link', { name: 'פתיחת עסק בחינם' }).first().click();
     await expect(page).toHaveURL(/\/register$/);
     await expect(page.getByRole('heading', { level: 1, name: 'העסק שלך מתחיל כאן.' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'יצירת חשבון' })).toBeEnabled();
-    // No Google/Apple credentials in this environment: both stay visibly off, never a working link.
+    // No Google/Apple credentials in this environment: neither is offered, as a link or as a button.
     await expect(page.getByRole('link', { name: /Google|Apple/ })).toHaveCount(0);
-    for (const name of [/Google/, /Apple/]) await expect(page.getByRole('button', { name })).toBeDisabled();
-    await expect(
-      page.getByText('ההתחברות עם Google ועם Apple עדיין לא פעילה כאן.', { exact: false }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /Google|Apple/ })).toHaveCount(0);
   });
 
-  test('footer legal pages show the draft notice', async ({ page }) => {
+  test('footer legal pages show the operator and the last update, with no draft notice', async ({ page }) => {
     await page.goto('/privacy');
     await expect(page.getByRole('heading', { level: 1, name: 'מדיניות פרטיות' })).toBeVisible();
-    await expect(page.getByRole('note')).toContainText('טיוטה בלבד');
+    await expect(page.getByText('עודכן לאחרונה: 12.12.2026')).toBeVisible();
+    await expect(page.getByText('טיוטה בלבד')).toHaveCount(0);
+    await expect(page.getByText('מפעיל המערכת: 9line', { exact: false })).toBeVisible();
   });
 
   test('works at 320px with no horizontal scroll', async ({ page }) => {

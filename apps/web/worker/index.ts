@@ -9,6 +9,7 @@ import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, STRICT_TRANSPORT_SECURITY } 
 import type { AppEnv } from './lib/types';
 import { api } from './routes/api';
 import { publicPages } from './routes/public-pages';
+import { seo } from './routes/seo';
 import { wellKnown } from './routes/well-known';
 
 export const app = new Hono<AppEnv>();
@@ -26,6 +27,8 @@ app.use('*', async (c, next) => {
     c.res.headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
   if (c.env.APP_ENV !== 'development' && new URL(c.req.url).protocol === 'https:')
     c.res.headers.set('Strict-Transport-Security', STRICT_TRANSPORT_SECURITY);
+  // Only the production site belongs in search results; preview and test copies never do.
+  if (c.env.APP_ENV !== 'production') c.res.headers.set('X-Robots-Tag', 'noindex, nofollow');
   // routePath (pattern), never the raw URL: query strings may carry tokens.
   log('info', 'request', {
     traceId,
@@ -45,6 +48,7 @@ app.onError((err, c) => {
 app.route('/api/v1', api);
 app.all('/api/*', (c) => errorResponse(c, 'NOT_FOUND'));
 app.route('/', wellKnown);
+app.route('/', seo);
 app.route('/', publicPages);
 // Anything else routed to the Worker falls through to static assets / SPA.
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));

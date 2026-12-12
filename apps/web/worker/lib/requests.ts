@@ -1,7 +1,14 @@
 import { occupiedTicks } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { auditStmt } from './audit';
-import { type BookingBusiness, type BookingService, createBooking, loadCombinedService } from './bookings';
+import {
+  type BookingBusiness,
+  type BookingService,
+  checkCustomerBookingLimitError,
+  createBooking,
+  customerBookingLimitGuard,
+  loadCombinedService,
+} from './bookings';
 import { newId, sha256 } from './crypto';
 import { ApiError } from './errors';
 import { issueManageToken } from './manage-link';
@@ -172,11 +179,13 @@ export async function createRequest(env: Env, a: CreateRequestArgs) {
             expiresAt,
             now,
           ),
+        customerBookingLimitGuard(db, a.business.id, a.customerId, now),
         ...holdStmts(db, a.business.id, staffId, id, ticks),
         ...ownerRequestStmts(db, a.business.id, id, a.startsAt, now),
       ]);
       return { id, token: token.token, expiresAt, replay: false };
     } catch (err) {
+      checkCustomerBookingLimitError(err);
       const msg = String((err as Error)?.message ?? err);
       if (msg.includes('UNIQUE constraint failed') && msg.includes('booking_reservations')) continue;
       if (msg.includes('UNIQUE constraint failed') && msg.includes('idempotency')) {

@@ -529,3 +529,38 @@ describe('customer changes follow the business cancellation window', () => {
     expect((await c.post(`/api/v1/public/manage/${far}/cancel`, {})).status).toBe(200);
   });
 });
+
+describe('limits on one person filling a calendar', () => {
+  it('caps the upcoming times one phone number holds at a business', async () => {
+    const b = await setupBusiness('open-cap');
+    const phone = '0529990001';
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const s = (await slotsFor(b.slug, b.serviceId, localDatePlus(2 + i)))[1];
+      if (!s) throw new Error('no slot');
+      const res = await new Client().post(
+        `/api/v1/public/businesses/${b.slug}/bookings`,
+        booking(b.serviceId, s.startsAt, { phone }),
+      );
+      statuses.push(res.status);
+      if (res.status !== 201) expect(((await res.json()) as ApiErrorBody).error.code).toBe('BUSINESS_RULE');
+    }
+    expect(statuses).toEqual([201, 201, 201, 201, 422]);
+  });
+
+  it('caps new bookings from one network at one business per day', async () => {
+    const b = await setupBusiness('ip-cap');
+    const c = new Client();
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const slots = await slotsFor(b.slug, b.serviceId, localDatePlus(2 + (i % 5)));
+      const s = slots[Math.floor(i / 5)];
+      if (!s) throw new Error('no slot');
+      const url = `/api/v1/public/businesses/${b.slug}/bookings`;
+      const res = await c.post(url, booking(b.serviceId, s.startsAt));
+      statuses.push(res.status);
+    }
+    expect(statuses.slice(0, 10).every((s) => s === 201)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+});
