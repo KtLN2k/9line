@@ -2,6 +2,8 @@ import { whatsappGreeting } from '@9line/shared';
 import { createOwner, createStudio, expect, test } from './fixtures';
 
 const BUTTON = 'שליחת הודעה בוואטסאפ';
+/** The round quick-action button: its name starts with the word shown under it. */
+const QUICK = 'וואטסאפ: שליחת הודעה ל';
 
 /** The message a wa.me link opens the chat with, or null when it has none. */
 function typedMessage(href: string | null): string | null {
@@ -16,7 +18,7 @@ test.describe('WhatsApp on the business page', () => {
     await page.context().clearCookies();
     await page.goto(`/b/${slug}`);
     const name = 'MILA סטודיו לציפורניים';
-    const quick = page.getByRole('link', { name: `${BUTTON} ל${name}` });
+    const quick = page.getByRole('link', { name: `${QUICK}${name}` });
     await expect(quick).toBeVisible();
     const href = await quick.getAttribute('href');
     expect(href).toMatch(/^https:\/\/wa\.me\/972507635290\?text=/);
@@ -36,6 +38,7 @@ test.describe('WhatsApp on the business page', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('a[href^="https://wa.me/9"]')).toHaveCount(0);
     await expect(page.getByRole('link', { name: new RegExp(BUTTON) })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: new RegExp(`^${QUICK}`) })).toHaveCount(0);
   });
 
   test('the owner turns it on in the page editor, with the phone number in one tap', async ({ page }) => {
@@ -57,7 +60,7 @@ test.describe('WhatsApp on the business page', () => {
     await expect(page.getByText('נשמר', { exact: true }).first()).toBeVisible();
 
     await page.goto(`/b/${slug}`);
-    const quick = page.getByRole('link', { name: new RegExp(`^${BUTTON} ל`) });
+    const quick = page.getByRole('link', { name: new RegExp(`^${QUICK}`) });
     await expect(quick).toHaveAttribute('href', /^https:\/\/wa\.me\/972521234567\?text=/);
   });
 

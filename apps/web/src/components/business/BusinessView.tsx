@@ -810,7 +810,7 @@ function QuickActions({ business: b, contact }: { business: PublicBusiness; cont
           <ContactLink
             kind="whatsapp"
             href={contact.whatsappHref}
-            label={`${t.whatsappMessage} ל${b.name}`}
+            label={`${t.whatsapp}: שליחת הודעה ל${b.name}`}
             className="biz-action"
           >
             <span className="biz-action-icon">
