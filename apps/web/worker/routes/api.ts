@@ -82,6 +82,7 @@ api.get('/media/:id', async (c) => {
     headers: {
       'content-type': row.mime_type,
       'cache-control': 'public, max-age=31536000, immutable',
+      vary: 'Origin',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'",
     },

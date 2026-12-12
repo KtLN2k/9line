@@ -44,6 +44,7 @@ import { Link } from 'react-router';
 import { adsPolicyOpen } from '../../lib/adsense';
 import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
+import { isNativeApp } from '../../lib/native';
 import { countPageEvent } from '../../lib/pageStats';
 import { useSectionSpy } from '../../lib/useSectionSpy';
 import { BottomNav, BottomNavSpacer } from '../../routes/app/BottomNav';
@@ -657,7 +658,8 @@ function useImageFit(image: PublicBusiness['logo'], style: PublicBusiness['theme
           setDetected({ src, shape: automaticImageFit(event.currentTarget) });
         }
       : undefined;
-  return { src, shape, onLoad };
+  const crossOrigin = image && !image.src && isNativeApp() ? 'anonymous' : undefined;
+  return { src, shape, onLoad, crossOrigin } as const;
 }
 
 /**
@@ -665,12 +667,14 @@ function useImageFit(image: PublicBusiness['logo'], style: PublicBusiness['theme
  * the name, or the name alone as a wordmark (also the fallback when no logo was uploaded).
  */
 export function BusinessMark({ business: b, small = false }: { business: PublicBusiness; small?: boolean }) {
-  const { src, shape, onLoad } = useImageFit(b.logo, b.theme.logoStyle);
+  const { src, shape, onLoad, crossOrigin } = useImageFit(b.logo, b.theme.logoStyle);
   if (!src || shape === 'text') return <Wordmark name={b.name} small={small} />;
   const round = shape === 'round';
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <img
+        key={b.theme.logoStyle}
+        crossOrigin={crossOrigin}
         src={src}
         alt={round ? '' : b.name}
         onLoad={onLoad}
@@ -773,7 +777,7 @@ export function ProfileAvatar({
   style: PublicBusiness['theme']['logoStyle'];
   name: string;
 }) {
-  const { src, shape, onLoad } = useImageFit(image, style);
+  const { src, shape, onLoad, crossOrigin } = useImageFit(image, style);
   if (!src || shape === 'text') {
     return (
       <span aria-hidden className="biz-avatar biz-avatar-initial">
@@ -784,6 +788,8 @@ export function ProfileAvatar({
   return (
     <span className={`biz-avatar ${shape === 'horizontal' ? 'biz-avatar-wide' : ''}`}>
       <img
+        key={style}
+        crossOrigin={crossOrigin}
         src={src}
         alt=""
         onLoad={onLoad}

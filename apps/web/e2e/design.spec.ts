@@ -86,6 +86,12 @@ test.describe('page editor: colours, fonts, photos, draft and publish', () => {
       },
     );
     expect(uploaded.ok()).toBeTruthy();
+    const { id } = await uploaded.json();
+    const nativeImage = await page.request.get(`/api/v1/media/${id}`, {
+      headers: { origin: 'capacitor://localhost' },
+    });
+    expect(nativeImage.headers()['access-control-allow-origin']).toBe('capacitor://localhost');
+    expect(nativeImage.headers().vary).toContain('Origin');
     const published = await page.context().newPage();
     await published.goto(`/b/${slug}`);
     await expect(published.locator('.business-profile .biz-avatar')).toHaveClass(/biz-avatar-wide/);
@@ -102,6 +108,16 @@ test.describe('page editor: colours, fonts, photos, draft and publish', () => {
     const profile = published.locator('.business-profile .biz-avatar');
     await expect(profile.locator('img')).toHaveCSS('object-fit', 'cover');
     await expect(profile).not.toHaveClass(/biz-avatar-wide/);
+    const preview = page.getByRole('figure', { name: 'תצוגה מקדימה בטלפון' });
+    const previewImage = preview.locator('.biz-avatar img');
+    await expect
+      .poll(() => previewImage.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: /התאמה אוטומטית/ }) })
+      .click();
+    await expect(preview.locator('.biz-avatar')).toHaveClass(/biz-avatar-wide/);
     await published.close();
   });
 
