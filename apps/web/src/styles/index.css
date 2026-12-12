@@ -952,9 +952,9 @@
 /* The business's colour, from dark to light: the icons and the line in the highlights, the bar
    over the title and the line beside the owner's words. The light end still reads on white. */
 .biz-about {
-  --biz-shade-dark: color-mix(in oklab, var(--color-accent-ink) 62%, var(--color-ink));
-  --biz-shade-light: color-mix(in oklab, var(--color-accent-ink) 72%, var(--color-accent));
-  --biz-line-light: color-mix(in oklab, var(--color-accent) 38%, white);
+  --biz-shade-dark: color-mix(in oklab, var(--color-accent-ink) 55%, var(--color-ink));
+  --biz-shade-light: color-mix(in oklab, var(--color-accent-ink) 62%, var(--color-accent));
+  --biz-line-light: color-mix(in oklab, var(--color-accent) 26%, white);
 }
 .biz-about-head {
   display: flex;
@@ -1095,9 +1095,9 @@
   position: absolute;
   top: calc(var(--step-pad) + var(--step-icon) / 2);
   height: 100%;
-  inset-inline-start: calc(var(--step-icon) / 2 - 1px);
-  width: 2px;
-  border-radius: 2px;
+  inset-inline-start: calc(var(--step-icon) / 2 - 1.5px);
+  width: 3px;
+  border-radius: 3px;
   background: linear-gradient(
     to bottom,
     color-mix(in oklab, var(--biz-shade-dark) calc((1 - var(--t, 0)) * 100%), var(--biz-line-light)),
@@ -1117,10 +1117,12 @@
   color: var(--step-color);
   transition: transform var(--duration-fast) var(--ease-out);
 }
+/* Two tones: the outline in the item's shade and a light wash of it inside the shape. */
 .biz-step-icon svg {
   width: 1.55rem;
   height: 1.55rem;
   stroke-width: 1.75;
+  fill: color-mix(in oklab, var(--step-color) 16%, transparent);
 }
 .biz-step:hover .biz-step-icon {
   transform: translateY(-2px);
