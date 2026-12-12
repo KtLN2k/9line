@@ -350,6 +350,8 @@ export const he = {
     removeLabel: (service: string) => `הסרת ${service} מהרשימה`,
     unavailable: 'לא הצלחנו לטעון את התור. אפשר לנסות שוב בעוד רגע.',
     gone: 'הקישור לתור הזה כבר לא פעיל.',
+    listUnavailable: 'לא הצלחנו לטעון את התורים. אפשר לנסות שוב בעוד רגע.',
+    retry: 'לנסות שוב',
     lookupTitle: 'מציאת תור',
     lookupBody: 'הטלפון שאיתו נקבע התור ומספר האישור שקיבלתם.',
     lookupPhone: 'טלפון',

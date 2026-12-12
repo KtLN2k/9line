@@ -18,7 +18,7 @@ import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, 
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
-import { saveBooking } from '../../lib/myBookings';
+import { keepBooking } from '../../lib/myBookings';
 import { siteOrigin } from '../../lib/native';
 import { AdSlot } from '../AdSlot';
 import { Heading } from '../business/heading';
@@ -745,14 +745,8 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
   // Keep the booking on this device, so "My bookings" can list it without an account.
   useEffect(() => {
     if (created.sandbox || !created.manageToken) return;
-    saveBooking({
-      token: created.manageToken,
-      slug: b.slug,
-      businessName: b.name,
-      serviceName: c.serviceName,
-      startsAt: c.startsAt,
-    });
-  }, [created, b.slug, b.name, c.serviceName, c.startsAt]);
+    void keepBooking(created.manageToken, { code: c.code, startsAt: c.startsAt });
+  }, [created, c.code, c.startsAt]);
   return (
     <div className="flex flex-col gap-5" role="status">
       <div className="flex flex-col items-center gap-3 pt-2 text-center">
@@ -793,7 +787,7 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
         </p>
       )}
       {!created.sandbox && created.manageToken && (
-        <ReminderButton token={created.manageToken} startsAt={c.startsAt} />
+        <ReminderButton token={created.manageToken} code={c.code} startsAt={c.startsAt} />
       )}
       {!created.sandbox && (
         <AddToCalendar event={bookingCalendarEvent(b, c)} manageToken={created.manageToken} />

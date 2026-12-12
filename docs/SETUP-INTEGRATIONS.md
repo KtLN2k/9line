@@ -254,9 +254,10 @@ The same keys also send customers the reminder they can ask for on the booking c
 the manage page ("תזכורת בטלפון שעתיים לפני"): one notification about two hours before the
 booking, from the cron, again after a reschedule and never after a cancellation. It needs
 migration `0013_customer_reminders.sql`. Customers also get "התורים שלי" (`/my`): the bookings
-made or opened on that device, kept in the browser only, plus a lookup by phone and confirmation
-code that issues a fresh manage link (limited to 10 tries an hour per network and 10 a day per
-phone).
+made or opened on that device, plus a lookup by phone and confirmation code that issues a fresh
+manage link (limited to 10 tries an hour per network and 10 a day per phone). The manage links for
+that list live in an HttpOnly cookie that only `/api/v1/public/my` reads, so no script on the page
+(an ad included) can see them; the browser keeps just the confirmation code and time.
 
 ## 5b. Google AdSense (ads on the website's business pages and home page)
 

@@ -195,7 +195,8 @@ export async function sendWebPush(env: Env, sub: WebPushSubscription, msg: PushM
       authorization: await vapidAuthorization(env, sub.endpoint),
       'content-encoding': 'aes128gcm',
       'content-type': 'application/octet-stream',
-      ttl: String(24 * 3600),
+      // How long the push service may hold it for a browser that is offline (at most a day).
+      ttl: String(Math.max(0, Math.min(24 * 3600, Math.floor(msg.ttlSeconds ?? 24 * 3600)))),
       urgency: 'high',
       topic: await topicOf(msg.collapseId),
     },

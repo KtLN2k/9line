@@ -5,7 +5,6 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ReminderButton } from '../components/booking/ReminderButton';
 import {
-  type BookingStatus,
   Button,
   Container,
   Field,
@@ -19,131 +18,95 @@ import {
 import { ChevronForward } from '../components/ui/DirIcons';
 import { ApiFailure, api } from '../lib/api';
 import { fmtLongDate, fmtTime } from '../lib/format';
-import {
-  forgetBooking,
-  type SavedBooking,
-  saveBooking,
-  updateSaved,
-  useSavedBookings,
-} from '../lib/myBookings';
+import { forgetBooking, keepLinks, loadMyBookings, type MyBooking } from '../lib/myBookings';
 import { useTitle } from '../lib/useTitle';
 
 const tr = he.myBookings;
 
-interface Live {
-  status: BookingStatus;
-  startsAt: number;
-  endsAt: number;
-  serviceName: string;
-  code: string;
-  businessName: string;
-  slug: string;
-  timezone: string;
-}
+type Loaded = { state: 'loading' } | { state: 'ready'; list: MyBooking[] } | { state: 'error' };
 
-interface ManageData {
-  booking: { code: string; status: BookingStatus; startsAt: number; endsAt: number; serviceName: string };
-  business: { slug: string; name: string; timezone: string };
-}
-
-/** Reads each saved booking's current state, so a change made elsewhere shows here too. */
-function useLive(list: SavedBooking[]) {
-  const [live, setLive] = useState<Record<string, Live | 'gone' | 'error'>>({});
-  const tokens = list.map((b) => b.token).join(',');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the tokens on the list
+/** The list kept on this device, read fresh from each booking; `reload` after a change. */
+function useMyBookings(): [Loaded, () => void] {
+  const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
+  const [round, setRound] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: round asks for a fresh read
   useEffect(() => {
-    const ctrl = new AbortController();
-    for (const b of list) {
-      api<ManageData>(`/public/manage/${encodeURIComponent(b.token)}`, { signal: ctrl.signal }).then(
-        (d) => {
-          const v: Live = {
-            status: d.booking.status,
-            startsAt: d.booking.startsAt,
-            endsAt: d.booking.endsAt,
-            serviceName: d.booking.serviceName,
-            code: d.booking.code,
-            businessName: d.business.name,
-            slug: d.business.slug,
-            timezone: d.business.timezone,
-          };
-          setLive((m) => ({ ...m, [b.token]: v }));
-          if (v.startsAt !== b.startsAt || v.serviceName !== b.serviceName)
-            updateSaved(b.token, { startsAt: v.startsAt, serviceName: v.serviceName });
-        },
-        (err) => {
-          if ((err as Error).name === 'AbortError') return;
-          setLive((m) => ({
-            ...m,
-            [b.token]: err instanceof ApiFailure && err.code === 'NOT_FOUND' ? 'gone' : 'error',
-          }));
-        },
-      );
-    }
-    return () => ctrl.abort();
-  }, [tokens]);
-  return live;
+    let alive = true;
+    loadMyBookings().then(
+      (list) => alive && setLoaded({ state: 'ready', list }),
+      () => alive && setLoaded({ state: 'error' }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [round]);
+  return [loaded, () => setRound((n) => n + 1)];
 }
 
-function BookingCard({ saved, live }: { saved: SavedBooking; live: Live | 'gone' | 'error' | undefined }) {
-  const l = typeof live === 'object' ? live : null;
-  const tz = l?.timezone ?? 'Asia/Jerusalem';
-  const startsAt = l?.startsAt ?? saved.startsAt;
-  const past = (l?.endsAt ?? saved.startsAt) < Date.now();
-  const service = l?.serviceName ?? saved.serviceName;
-  const day = new Intl.DateTimeFormat('he-IL', { weekday: 'short', timeZone: tz }).format(startsAt);
-  const num = new Intl.DateTimeFormat('he-IL', { day: 'numeric', timeZone: tz }).format(startsAt);
+function BookingCard({ booking: b, onForget }: { booking: MyBooking; onForget: () => void }) {
+  const tz = b.timezone;
+  const past = b.endsAt < Date.now();
+  const day = new Intl.DateTimeFormat('he-IL', { weekday: 'short', timeZone: tz }).format(b.startsAt);
+  const num = new Intl.DateTimeFormat('he-IL', { day: 'numeric', timeZone: tz }).format(b.startsAt);
+  const [busy, setBusy] = useState(false);
+  async function forget() {
+    setBusy(true);
+    try {
+      await forgetBooking(b.token, b.code);
+      onForget();
+    } catch {
+      setBusy(false);
+    }
+  }
   return (
-    <li className="my-card" data-past={past || l?.status === 'canceled' || undefined}>
+    <li className="my-card" data-past={past || b.status === 'canceled' || undefined}>
       <div className="flex items-start gap-4">
         <span className="my-when" aria-hidden>
           <span className="my-when-day">{day}</span>
           <span className="my-when-num">{num}</span>
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-bold text-muted">{l?.businessName ?? saved.businessName}</p>
-          <h3 className="truncate text-[17px] leading-tight font-extrabold">{service}</h3>
+          <p className="truncate text-[13px] font-bold text-muted">{b.businessName}</p>
+          <h3 className="truncate text-[17px] leading-tight font-extrabold">{b.serviceName}</h3>
           <p className="mt-0.5 text-[14.5px]">
-            {fmtLongDate(startsAt, tz)} · <Ltr className="font-bold">{fmtTime(startsAt, tz)}</Ltr>
+            {fmtLongDate(b.startsAt, tz)} · <Ltr className="font-bold">{fmtTime(b.startsAt, tz)}</Ltr>
           </p>
-          {l && l.status !== 'confirmed' && (
+          {b.status !== 'confirmed' && (
             <p className="mt-1.5">
-              <StatusBadge status={l.status} />
+              <StatusBadge status={b.status} />
             </p>
           )}
-          {live === 'gone' && <p className="mt-1.5 text-[13.5px] text-muted">{tr.gone}</p>}
-          {live === 'error' && <p className="mt-1.5 text-[13.5px] text-muted">{tr.unavailable}</p>}
         </div>
         <button
           type="button"
-          onClick={() => forgetBooking(saved.token)}
-          aria-label={tr.removeLabel(service)}
+          onClick={() => void forget()}
+          disabled={busy}
+          aria-label={tr.removeLabel(b.serviceName)}
           title={tr.remove}
           className="tap -m-1 flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-paper"
         >
           <X className="size-[18px]" aria-hidden />
         </button>
       </div>
-      {live !== 'gone' && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {l?.status === 'confirmed' && !past ? (
-            <ReminderButton token={saved.token} startsAt={startsAt} />
-          ) : (
-            <span />
-          )}
-          <Link
-            to={`/m/${saved.token}`}
-            className="inline-flex min-h-11 items-center gap-1 text-[15px] font-bold text-accent-ink underline-offset-4 hover:underline"
-          >
-            {tr.open}
-            <ChevronForward className="size-4" aria-hidden />
-          </Link>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {b.status === 'confirmed' && !past ? (
+          <ReminderButton token={b.token} code={b.code} startsAt={b.startsAt} />
+        ) : (
+          <span />
+        )}
+        <Link
+          to={`/m/${b.token}`}
+          className="inline-flex min-h-11 items-center gap-1 text-[15px] font-bold text-accent-ink underline-offset-4 hover:underline"
+        >
+          {tr.open}
+          <ChevronForward className="size-4" aria-hidden />
+        </Link>
+      </div>
     </li>
   );
 }
 
-function Lookup({ open: initiallyOpen }: { open: boolean }) {
+function Lookup({ open: initiallyOpen, onFound }: { open: boolean; onFound: () => void }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -164,19 +127,8 @@ function Lookup({ open: initiallyOpen }: { open: boolean }) {
         method: 'POST',
         json: { phone, code },
       });
-      // Fill the entries from the booking itself, so the list shows what it is.
-      await Promise.all(
-        tokens.map(async (token) => {
-          const d = await api<ManageData>(`/public/manage/${encodeURIComponent(token)}`);
-          saveBooking({
-            token,
-            slug: d.business.slug,
-            businessName: d.business.name,
-            serviceName: d.booking.serviceName,
-            startsAt: d.booking.startsAt,
-          });
-        }),
-      );
+      await keepLinks(tokens);
+      onFound();
       setFound(true);
       setCode('');
     } catch (err) {
@@ -252,15 +204,12 @@ function Lookup({ open: initiallyOpen }: { open: boolean }) {
 
 export function MyBookingsPage() {
   useTitle(`${tr.title} · 9line`);
-  const list = useSavedBookings();
-  const live = useLive(list);
+  const [loaded, reload] = useMyBookings();
+  const list = loaded.state === 'ready' ? loaded.list : [];
   const now = Date.now();
-  const endOf = (b: SavedBooking) => {
-    const l = live[b.token];
-    return typeof l === 'object' ? l.endsAt : b.startsAt;
-  };
-  const upcoming = list.filter((b) => endOf(b) >= now);
-  const past = list.filter((b) => endOf(b) < now).reverse();
+  const upcoming = list.filter((b) => b.endsAt >= now).sort((a, b) => a.startsAt - b.startsAt);
+  const past = list.filter((b) => b.endsAt < now).sort((a, b) => b.startsAt - a.startsAt);
+  const card = (b: MyBooking) => <BookingCard key={b.token} booking={b} onForget={reload} />;
   return (
     <div className="min-h-dvh bg-paper">
       <SkipLink />
@@ -276,7 +225,15 @@ export function MyBookingsPage() {
           <h1 className="text-[2rem] leading-tight font-extrabold tracking-tight">{tr.title}</h1>
           <p className="mt-1 text-[15px] text-muted">{tr.intro}</p>
         </div>
-        {list.length === 0 && (
+        {loaded.state === 'error' && (
+          <div role="alert" className="rounded-[var(--radius-card)] bg-white p-6 text-center shadow-card">
+            <p className="text-[14.5px] text-muted">{tr.listUnavailable}</p>
+            <Button variant="secondary" className="mt-3" onClick={reload}>
+              {tr.retry}
+            </Button>
+          </div>
+        )}
+        {loaded.state === 'ready' && list.length === 0 && (
           <div className="rounded-[var(--radius-card)] bg-white p-6 text-center shadow-card">
             <h2 className="text-[19px] font-extrabold">{tr.empty}</h2>
             <p className="mt-1.5 text-[14.5px] text-muted">{tr.emptyBody}</p>
@@ -287,24 +244,16 @@ export function MyBookingsPage() {
             <h2 id="upcoming-title" className="text-[15px] font-bold text-muted">
               {tr.upcoming}
             </h2>
-            <ul className="flex flex-col gap-3">
-              {upcoming.map((b) => (
-                <BookingCard key={b.token} saved={b} live={live[b.token]} />
-              ))}
-            </ul>
+            <ul className="flex flex-col gap-3">{upcoming.map(card)}</ul>
           </section>
         )}
-        <Lookup open={list.length === 0} />
+        {loaded.state !== 'loading' && <Lookup open={list.length === 0} onFound={reload} />}
         {past.length > 0 && (
           <section aria-labelledby="past-title" className="flex flex-col gap-3">
             <h2 id="past-title" className="text-[15px] font-bold text-muted">
               {tr.past}
             </h2>
-            <ul className="flex flex-col gap-3">
-              {past.map((b) => (
-                <BookingCard key={b.token} saved={b} live={live[b.token]} />
-              ))}
-            </ul>
+            <ul className="flex flex-col gap-3">{past.map(card)}</ul>
           </section>
         )}
       </main>
