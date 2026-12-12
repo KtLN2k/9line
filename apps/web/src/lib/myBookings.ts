@@ -8,11 +8,9 @@ import { isNativeApp } from './native';
  * opened from a confirmation link.
  *
  * Each booking's manage link is a bearer link (whoever holds it can see and change the booking), so
- * the links are never kept where a page script can read them: the website's ad pages run Google's
- * scripts in the same origin. The server keeps them in an HttpOnly cookie that only /public/my
- * receives (worker/routes/public.ts), and the "My bookings" page, which never shows ads, reads the
- * list from there. This device keeps only the confirmation code and start time of each booking, for
- * the way back from a business page, and whether this browser asked for a reminder.
+ * the links live in an HttpOnly cookie. Only the private /my document can read the list
+ * from the server using its view key. Local storage keeps only start times for the shortcut
+ * back from a business page.
  */
 
 export interface MyBooking {
@@ -27,38 +25,24 @@ export interface MyBooking {
   timezone: string;
 }
 
-interface Local {
-  code: string;
-  startsAt: number;
-  /** This browser asked for a reminder before the booking. */
-  reminder?: boolean;
-}
-
 const KEY = '9line:my-bookings-local';
 const CHANGED = '9line:my-bookings-changed';
 const MAX = 30;
 /** Manage links stop working 30 days after the booking; drop entries a little after that. */
 const KEEP_MS = 32 * 86_400_000;
 
-function read(): Local[] {
+function read(): number[] {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown;
     if (!Array.isArray(list)) return [];
     const cutoff = Date.now() - KEEP_MS;
-    return list.filter(
-      (b): b is Local =>
-        !!b &&
-        typeof b.code === 'string' &&
-        /^[A-Z0-9]{4,12}$/.test(b.code) &&
-        typeof b.startsAt === 'number' &&
-        b.startsAt > cutoff,
-    );
+    return list.filter((startsAt): startsAt is number => Number.isFinite(startsAt) && startsAt > cutoff);
   } catch {
     return [];
   }
 }
 
-function write(list: Local[]): void {
+function write(list: number[]): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)));
   } catch {
@@ -67,22 +51,18 @@ function write(list: Local[]): void {
   window.dispatchEvent(new Event(CHANGED));
 }
 
-function upsert(entry: Local): void {
-  const list = read();
-  const at = list.findIndex((b) => b.code === entry.code);
-  const merged = { ...(at >= 0 ? list[at] : {}), ...entry };
-  if (at >= 0) list.splice(at, 1);
-  write([merged, ...list]);
-}
-
 /** The app has no third-party scripts and sends no cookies with these calls: it keeps no list. */
 const kept = () => typeof window !== 'undefined' && !isNativeApp();
 
-/** Keeps one booking on this device: its link with the server, its code and time here. */
-export async function keepBooking(token: string, local: { code: string; startsAt: number }): Promise<void> {
+/** Keeps one booking on this device: its link with the server and its start time here. */
+export async function keepBooking(token: string, startsAt: number): Promise<void> {
   if (!kept()) return;
-  upsert(local);
-  await api('/public/my', { method: 'POST', json: { tokens: [token] } }).catch(() => {});
+  try {
+    await api('/public/my', { method: 'POST', json: { tokens: [token] } });
+    write([...new Set([startsAt, ...read()])]);
+  } catch {
+    // Saving the shortcut is optional. The user's booking is already confirmed.
+  }
 }
 
 /** Keeps the links that a lookup by phone and code found; the caller reloads the list after. */
@@ -91,44 +71,35 @@ export async function keepLinks(tokens: string[]): Promise<void> {
   await api('/public/my', { method: 'POST', json: { tokens } });
 }
 
-/** The list as it stands now, each booking read fresh. Throws when the server can't be reached. */
+/** The router needs a full navigation to receive the private document and its view key. */
+export function hasMyBookingsDocument(): boolean {
+  return document.querySelector('meta[name="9line-my-view"]') !== null;
+}
+
+/** The list as it stands now, with current booking details from the server. */
 export async function loadMyBookings(): Promise<MyBooking[]> {
   if (!kept()) return [];
-  const { bookings } = await api<{ bookings: MyBooking[] }>('/public/my');
-  const before = new Map(read().map((b) => [b.code, b]));
-  write(
-    bookings.map((b) => ({ code: b.code, startsAt: b.startsAt, reminder: before.get(b.code)?.reminder })),
-  );
+  const view = document.querySelector<HTMLMetaElement>('meta[name="9line-my-view"]')?.content;
+  if (!view) throw new Error('Missing private bookings document');
+  const { bookings } = await api<{ bookings: MyBooking[] }>('/public/my', {
+    headers: { 'X-9line-My-View': view },
+  });
+  write(bookings.map(({ startsAt }) => startsAt));
   return bookings;
 }
 
-export async function forgetBooking(token: string, code: string): Promise<void> {
+export async function forgetBooking(token: string, startsAt: number): Promise<void> {
   await api('/public/my/forget', { method: 'POST', json: { token } });
-  write(read().filter((b) => b.code !== code));
+  write(read().filter((time) => time !== startsAt));
 }
 
-export function reminderSet(code: string): boolean {
-  return read().some((b) => b.code === code && b.reminder);
-}
-
-export function markReminder(code: string, startsAt: number, on: boolean): void {
-  upsert({ code, startsAt, reminder: on });
-}
-
-/** A reminder this browser asked for is still ahead: its push subscription has to stay. */
-export function remindersAhead(): boolean {
-  const now = Date.now();
-  return read().some((b) => b.reminder && b.startsAt > now);
-}
-
-/** How many kept bookings are still ahead, kept current when the list changes here or in another tab. */
-export function useUpcomingCount(): number {
-  const count = () =>
-    typeof window === 'undefined' ? 0 : read().filter((b) => b.startsAt > Date.now()).length;
-  const [n, setN] = useState(count);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: count only reads storage
+/** Whether a kept booking is still ahead, kept current when the list changes here or in another tab. */
+export function useHasUpcomingBooking(): boolean {
+  const hasUpcoming = () => typeof window !== 'undefined' && read().some((time) => time > Date.now());
+  const [upcoming, setUpcoming] = useState(hasUpcoming);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: hasUpcoming only reads storage
   useEffect(() => {
-    const sync = () => setN(count());
+    const sync = () => setUpcoming(hasUpcoming());
     window.addEventListener(CHANGED, sync);
     window.addEventListener('storage', sync);
     return () => {
@@ -136,5 +107,5 @@ export function useUpcomingCount(): number {
       window.removeEventListener('storage', sync);
     };
   }, []);
-  return n;
+  return upcoming;
 }

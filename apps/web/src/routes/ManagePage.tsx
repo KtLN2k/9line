@@ -4,7 +4,6 @@ import { CalendarClock, Phone, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { AddToCalendar } from '../components/booking/AddToCalendar';
-import { ReminderButton } from '../components/booking/ReminderButton';
 import { DayStrip, TimeSlots } from '../components/calendar/SlotPicker';
 import {
   type BookingStatus,
@@ -74,7 +73,7 @@ export function ManagePage() {
   // Opening the link on a device keeps the booking in "My bookings" there too.
   useEffect(() => {
     if (!data) return;
-    void keepBooking(token, { code: data.booking.code, startsAt: data.booking.startsAt });
+    void keepBooking(token, data.booking.startsAt);
   }, [data, token]);
 
   async function cancel() {
@@ -172,11 +171,6 @@ export function ManagePage() {
                   ) : (
                     <p className="text-[14px] text-muted">{tm.tooLate}</p>
                   )}
-                </div>
-              )}
-              {b.status === 'confirmed' && b.endsAt > Date.now() && (
-                <div className="mt-5">
-                  <ReminderButton token={token} code={b.code} startsAt={b.startsAt} />
                 </div>
               )}
               {b.status === 'confirmed' && b.endsAt > Date.now() && (

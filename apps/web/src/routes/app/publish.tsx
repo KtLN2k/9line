@@ -1,7 +1,7 @@
 import { suggestSlug, validateSlug } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Check, Copy, Download, ExternalLink, MessageCircle, Share2 } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
 import { QrCode, qrSvgString } from '../../components/QrCode';
 import { Button, buttonClass, Field, FormError, Ltr } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -96,7 +96,17 @@ export function ShareLink({ slug }: { slug: string }) {
   );
 }
 
-export function PublishPanel({ bundle, onPublished }: { bundle: BusinessBundle; onPublished: () => void }) {
+export function PublishPanel({
+  bundle,
+  onPublished,
+  renderActions,
+}: {
+  bundle: BusinessBundle;
+  onPublished: () => void;
+  /** Draw the publish button elsewhere (the setup wizard's bottom bar), tied to this form by id. */
+  renderActions?: (form: { busy: boolean; ready: boolean; formId: string; label: string }) => ReactNode;
+}) {
+  const formId = useId();
   const b = bundle.business;
   const toast = useToast();
   // A new business gets a valid address suggested from its name (Hebrew is spelled in Latin).
@@ -162,8 +172,9 @@ export function PublishPanel({ bundle, onPublished }: { bundle: BusinessBundle; 
   }
 
   const slugError = status && !status.ok ? fieldMessage(status.error) : null;
+  const label = b.status === 'published' ? 'עדכון הכתובת' : tp.publish;
   return (
-    <form onSubmit={publish} noValidate className="flex flex-col gap-4">
+    <form id={formId} onSubmit={publish} noValidate className="flex flex-col gap-4">
       <FormError message={formError} />
       {missing.length > 0 && (
         <ul className="list-inside list-disc text-[14px] text-danger">
@@ -203,9 +214,11 @@ export function PublishPanel({ bundle, onPublished }: { bundle: BusinessBundle; 
         )}
       </Field>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="lg" loading={busy} disabled={!status?.ok}>
-          {b.status === 'published' ? 'עדכון הכתובת' : tp.publish}
-        </Button>
+        {!renderActions && (
+          <Button type="submit" size="lg" loading={busy} disabled={!status?.ok}>
+            {label}
+          </Button>
+        )}
         <a
           href={`/b/${b.slug}?preview=1`}
           target="_blank"
@@ -219,6 +232,7 @@ export function PublishPanel({ bundle, onPublished }: { bundle: BusinessBundle; 
       {b.status !== 'published' && (
         <p className="text-[13px] text-muted">התצוגה המקדימה זמינה רק לך עד הפרסום.</p>
       )}
+      {renderActions?.({ busy, ready: !!status?.ok, formId, label })}
     </form>
   );
 }

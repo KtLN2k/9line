@@ -362,16 +362,6 @@ export const he = {
     lookupPhoneInvalid: 'מספר הטלפון לא נראה תקין.',
     lookupFound: 'מצאנו. התור נוסף לרשימה.',
     navLink: 'התורים שלי',
-    navLinkCount: (n: number) => `התורים שלי (${n})`,
-    reminder: 'תזכורת בטלפון שעתיים לפני',
-    reminderOn: 'נשלח לך תזכורת שעתיים לפני התור',
-    reminderOff: 'ביטול התזכורת',
-    reminderBlocked: 'ההתראות חסומות בדפדפן. אפשר לאפשר אותן בהגדרות ולנסות שוב.',
-    reminderFailed: 'לא הצלחנו להפעיל תזכורת. כדאי לנסות שוב בעוד רגע.',
-    reminderTooLate: 'התור כבר לא פעיל, אז אין למה להזכיר.',
-    reminderTitle: (business: string) =>
-      `תזכורת לתור ב${business.match(/^[A-Za-z0-9]/) ? '־' : ''}${business}`,
-    reminderBody: (service: string, time: string) => `${service}, בשעה ${time}`,
   },
   notifications: {
     title: 'התראות',
