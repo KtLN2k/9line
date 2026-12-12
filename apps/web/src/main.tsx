@@ -1,4 +1,5 @@
 import './styles/index.css';
+import './styles/premium.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
