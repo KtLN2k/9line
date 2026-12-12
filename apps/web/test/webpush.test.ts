@@ -240,5 +240,17 @@ describe('browser notifications (web push)', () => {
       );
       expect(await count()).toBe(0);
     });
+
+    it('drops the browser with the session when its owner signs out on the website', async () => {
+      const biz = await setupBusiness('webpush-logout');
+      const b = await browser();
+      const keys = { p256dh: b.p256dh, auth: b.auth };
+      expect((await biz.client.post('/api/v1/auth/web-push', { endpoint: ENDPOINT, keys })).status).toBe(200);
+      expect((await biz.client.post('/api/v1/auth/logout', { pushToken: ENDPOINT })).status).toBe(200);
+      const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM web_push_subscriptions WHERE endpoint = ?1')
+        .bind(ENDPOINT)
+        .first<{ n: number }>();
+      expect(row?.n).toBe(0);
+    });
   });
 });
