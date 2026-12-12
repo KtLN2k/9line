@@ -13,8 +13,8 @@ import {
   weekdayOf,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Check, Copy, Info, Link2 } from 'lucide-react';
-import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
+import { Check, Clock, Copy, Info, Link2, User } from 'lucide-react';
+import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
@@ -27,6 +27,16 @@ import { ChevronBack } from '../ui/DirIcons';
 import { AddOnPicker } from './AddOnPicker';
 import { AddToCalendar } from './AddToCalendar';
 import { bookingBackend, type CreatedBooking, type DaySlots, pickServices } from './backend';
+import {
+  BookingSummary,
+  BookingTrail,
+  dayLabel,
+  groupByDayPart,
+  NearestButton,
+  NearestSlot,
+  StaffAvatar,
+  type TrailItem,
+} from './parts';
 
 const tb = he.booking;
 type Step = 'service' | 'staff' | 'time' | 'details' | 'confirm' | 'success';
@@ -95,6 +105,8 @@ export function BookingFlow({
   const service = pickServices(b, serviceIds);
   const candidates = addOnCandidates(b.services, serviceId);
   const staffName = staffId ? b.staff.find((s) => s.id === staffId)?.name : null;
+
+  const summaryStaff = multiStaff ? (staffName ?? tb.nearestAnyStaff) : (b.staff[0]?.name ?? null);
 
   const forwardRef = useRef(true);
   const setStep = (s: Step) => {
@@ -177,6 +189,35 @@ export function BookingFlow({
     }
   }
 
+  const past = (s: Step) => order.indexOf(s) < index || step === 'success';
+  const trail: TrailItem[] = [
+    {
+      key: 'service',
+      label: tb.trailService,
+      value: service?.name ?? null,
+      current: step === 'service',
+      onEdit: () => setStep('service'),
+    },
+    ...(multiStaff
+      ? [
+          {
+            key: 'staff',
+            label: tb.trailStaff,
+            value: past('staff') ? (staffName ?? tb.nearestAnyStaff) : null,
+            current: step === 'staff',
+            onEdit: () => setStep('staff'),
+          },
+        ]
+      : []),
+    {
+      key: 'time',
+      label: tb.trailTime,
+      value: startsAt ? `${dayLabel(startsAt, b.timezone)} · ${fmtTime(startsAt, b.timezone)}` : null,
+      current: step === 'time',
+      onEdit: () => setStep('time'),
+    },
+  ];
+
   const heading =
     step === 'service'
       ? tb.chooseService
@@ -193,26 +234,20 @@ export function BookingFlow({
   return (
     <div className="flex flex-col gap-4">
       {step !== 'success' && (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {index > 0 && (
             <button
               type="button"
               onClick={back}
-              className="press -ms-2 flex size-10 items-center justify-center rounded-full hover:bg-ink/5"
+              className="press -ms-2 flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-ink/5"
               aria-label={tb.back}
             >
               <ChevronBack className="size-5" aria-hidden />
             </button>
           )}
-          <div className="flex flex-1 gap-1" aria-hidden>
-            {order.map((s, i) => (
-              <span
-                key={s}
-                className={`h-1 flex-1 rounded-full transition-colors duration-[var(--duration-normal)] ${i <= index ? 'bg-accent' : 'bg-line'}`}
-              />
-            ))}
+          <div className="min-w-0 flex-1">
+            <BookingTrail items={trail} progress={tb.stepOf(index + 1, order.length)} />
           </div>
-          <span className="text-[13px] font-bold text-muted">{tb.stepOf(index + 1, order.length)}</span>
         </div>
       )}
       {/* Each step slides in from the side it comes from: forward moves leftward in RTL. */}
@@ -248,17 +283,26 @@ export function BookingFlow({
                     if (addOnCandidates(b.services, s.id).length === 0)
                       setStep(multiStaff ? 'staff' : 'time');
                   }}
-                  className={`press flex items-start justify-between gap-3 rounded-xl border p-3.5 text-start transition-colors duration-[var(--duration-fast)] hover:border-ink/40 ${s.id === serviceId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
+                  data-selected={s.id === serviceId ? '' : undefined}
+                  className="bk-option press flex items-center justify-between gap-3 p-4 text-start"
                 >
                   <span className="min-w-0">
-                    <span className="block font-bold">{s.name}</span>
-                    <span className="block text-[14px] text-muted">{fmtMinutes(s.durationMinutes)}</span>
+                    <span className="block text-[16px] font-bold">{s.name}</span>
+                    <span className="mt-0.5 flex items-center gap-1 text-[13px] text-muted">
+                      <Clock className="size-3.5" aria-hidden />
+                      {fmtMinutes(s.durationMinutes)}
+                    </span>
                   </span>
-                  <span className="shrink-0 font-bold">
-                    {s.priceIsFrom && (
-                      <span className="text-[13px] font-medium text-muted">{he.business.priceFrom}</span>
-                    )}
-                    {formatPrice(s.priceAgorot)}
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="bk-price">
+                      {s.priceIsFrom && (
+                        <span className="text-[12px] font-medium opacity-80">{he.business.priceFrom}</span>
+                      )}
+                      {formatPrice(s.priceAgorot)}
+                    </span>
+                    <span className="bk-tick" aria-hidden>
+                      <Check className="size-3.5" strokeWidth={3} />
+                    </span>
                   </span>
                 </button>
               ))}
@@ -284,33 +328,46 @@ export function BookingFlow({
         )}
 
         {step === 'staff' && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="sr-only">{tb.chooseStaff}</legend>
-            {[{ id: null as string | null, name: tb.anyStaff }, ...b.staff].map((s) => (
-              <button
-                key={s.id ?? 'any'}
-                type="button"
-                aria-pressed={s.id === staffId}
-                onClick={() => {
-                  setStaffId(s.id);
-                  setStartsAt(null);
-                  setStep('time');
-                }}
-                className={`press flex min-h-14 items-center gap-3 rounded-xl border p-3 text-start hover:border-ink/40 ${s.id === staffId ? 'border-ink bg-paper' : 'border-line bg-white'}`}
-              >
-                <span
-                  aria-hidden
-                  className="flex size-9 items-center justify-center rounded-full bg-paper font-extrabold"
+          <div className="flex flex-col gap-4">
+            <NearestSlot
+              business={b}
+              serviceIds={serviceIds}
+              hint={tb.nearestAnyStaff}
+              onPick={(ms) => {
+                setStaffId(null);
+                setStartsAt(ms);
+                setFormError(null);
+                idem.current = newKey();
+                setStep('details');
+              }}
+            />
+            <fieldset className="grid grid-cols-2 gap-2.5">
+              <legend className="sr-only">{tb.chooseStaff}</legend>
+              {[
+                { id: null as string | null, name: tb.anyStaff, photo: null as string | null | undefined },
+                ...b.staff,
+              ].map((s) => (
+                <button
+                  key={s.id ?? 'any'}
+                  type="button"
+                  aria-pressed={s.id === staffId}
+                  data-selected={s.id === staffId ? '' : undefined}
+                  onClick={() => {
+                    setStaffId(s.id);
+                    setStartsAt(null);
+                    setStep('time');
+                  }}
+                  className="bk-option press flex min-h-32 flex-col items-center justify-center gap-2 p-3 text-center"
                 >
-                  {s.id ? s.name.slice(0, 1) : '★'}
-                </span>
-                <span>
-                  <span className="block font-bold">{s.name}</span>
-                  {!s.id && <span className="block text-[13px] text-muted">{tb.anyStaffHint}</span>}
-                </span>
-              </button>
-            ))}
-          </fieldset>
+                  <StaffAvatar name={s.name} photo={s.photo} any={!s.id} size="lg" />
+                  <span className="block text-[15px] font-bold leading-tight">{s.name}</span>
+                  {!s.id && (
+                    <span className="block text-[12px] leading-snug text-muted">{tb.anyStaffHint}</span>
+                  )}
+                </button>
+              ))}
+            </fieldset>
+          </div>
         )}
 
         {step === 'time' && service && (
@@ -330,6 +387,15 @@ export function BookingFlow({
 
         {step === 'details' && (
           <form onSubmit={validateDetails} noValidate className="flex flex-col gap-4">
+            {service && startsAt && (
+              <BookingSummary
+                business={b}
+                service={service}
+                staffName={summaryStaff}
+                startsAt={startsAt}
+                compact
+              />
+            )}
             <FormError message={formError} />
             <Field label={tb.name} error={errors.name}>
               {({ id, describedBy, invalid }) => (
@@ -417,53 +483,35 @@ export function BookingFlow({
                 </p>
               )}
             </div>
-            <Button type="submit" size="lg" className="w-full" data-demo="details-next">
-              {tb.next}
-            </Button>
+            <StickyCta>
+              <Button type="submit" size="lg" className="w-full" data-demo="details-next">
+                {tb.next}
+              </Button>
+            </StickyCta>
           </form>
         )}
 
         {step === 'confirm' && service && startsAt && (
           <div className="flex flex-col gap-4">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-paper p-4 text-[15px]">
-              <dt className="text-muted">{tb.summaryService}</dt>
-              <dd className="font-bold">{service.name}</dd>
-              {staffName && (
-                <>
-                  <dt className="text-muted">{tb.summaryStaff}</dt>
-                  <dd className="font-bold">{staffName}</dd>
-                </>
-              )}
-              <dt className="text-muted">{tb.summaryWhen}</dt>
-              <dd className="font-bold">
-                {fmtLongDate(startsAt, b.timezone)} · <Ltr>{fmtTime(startsAt, b.timezone)}</Ltr>
-              </dd>
-              <dt className="text-muted">{tb.summaryPrice}</dt>
-              <dd className="font-bold">
-                {service.priceIsFrom && he.business.priceFrom}
-                {formatPrice(service.priceAgorot)}
-              </dd>
-              {(b.address || b.city) && (
-                <>
-                  <dt className="text-muted">{tb.summaryWhere}</dt>
-                  <dd>{[b.address, b.city].filter(Boolean).join(', ')}</dd>
-                </>
-              )}
-              <dt className="text-muted">{tb.name}</dt>
-              <dd>
+            <BookingSummary business={b} service={service} staffName={summaryStaff} startsAt={startsAt} />
+            <p className="flex items-center gap-2 text-[14px] text-muted">
+              <User className="size-4 shrink-0" aria-hidden />
+              <span>
                 {details.name} · <Ltr>{details.phone}</Ltr>
-              </dd>
-            </dl>
+              </span>
+            </p>
             <p className="text-[13px] text-muted">{tb.payAtBusiness}</p>
-            <Button
-              size="xl"
-              className="w-full"
-              loading={busy}
-              onClick={() => void submit()}
-              data-demo="confirm"
-            >
-              {busy ? tb.confirming : tb.confirm}
-            </Button>
+            <StickyCta>
+              <Button
+                size="xl"
+                className="w-full"
+                loading={busy}
+                onClick={() => void submit()}
+                data-demo="confirm"
+              >
+                {busy ? tb.confirming : tb.confirm}
+              </Button>
+            </StickyCta>
           </div>
         )}
 
@@ -601,8 +649,21 @@ function TimeStep({
   const { page, setPage, days, error, selectedDay, setSelectedDay, dayOptions, slots, anyThisWeek } = w;
   const sel = selectedDay ? parseIsoDate(selectedDay) : null;
 
+  // The soonest free time this week is already in the loaded week: offer it as one tap.
+  const soonest = page === 0 && !value ? days?.flatMap((d) => d.slots)[0] : undefined;
+
   return (
     <div className="flex flex-col gap-4">
+      {soonest && (
+        <NearestButton
+          business={b}
+          startsAt={soonest.startsAt}
+          onPick={(ms) => {
+            onChange(ms);
+            onNext();
+          }}
+        />
+      )}
       <DayStrip
         days={dayOptions}
         selected={selectedDay}
@@ -624,31 +685,49 @@ function TimeStep({
       )}
       {days && anyThisWeek && slots.length > 0 && (
         <>
-          <Heading level={3} className="text-[15px] font-bold">
-            {tb.chooseTime}
-            {sel && (
-              <span className="font-normal text-muted">
-                {' '}
-                · {he.weekdays[weekdayOf(sel)]} {sel.day}.{sel.month}
-              </span>
-            )}
+          <Heading level={3} className="flex items-baseline justify-between gap-2 text-[15px] font-bold">
+            <span>
+              {tb.chooseTime}
+              {sel && (
+                <span className="font-normal text-muted">
+                  {' '}
+                  · {he.weekdays[weekdayOf(sel)]} {sel.day}.{sel.month}
+                </span>
+              )}
+            </span>
+            <span className="text-[12px] font-medium text-muted">{tb.slotsCount(slots.length)}</span>
           </Heading>
-          <TimeSlots
-            label={tb.chooseTime}
-            columns={4}
-            slots={slots.map((s) => ({ key: String(s.startsAt), label: fmtTime(s.startsAt, b.timezone) }))}
-            selected={value ? String(value) : null}
-            onSelect={(k) => onChange(Number(k))}
-          />
+          {groupByDayPart(slots, b.timezone).map((g) => (
+            <div key={g.part} className="flex flex-col gap-2">
+              <p className="text-[12px] font-bold tracking-wide text-muted">{tb.dayParts[g.part]}</p>
+              <TimeSlots
+                label={`${tb.chooseTime} · ${tb.dayParts[g.part]}`}
+                columns={4}
+                slots={g.slots.map((s) => ({
+                  key: String(s.startsAt),
+                  label: fmtTime(s.startsAt, b.timezone),
+                }))}
+                selected={value ? String(value) : null}
+                onSelect={(k) => onChange(Number(k))}
+              />
+            </div>
+          ))}
         </>
       )}
-      <div className="pb-safe sticky bottom-0 -mx-5 border-t border-line bg-white px-5 pt-3">
+      <StickyCta>
         <Button size="lg" className="w-full" disabled={!value} onClick={onNext} data-demo="time-next">
-          {value ? `${tb.next} · ${fmtTime(value, b.timezone)}` : tb.chooseTime}
+          {value
+            ? `${tb.next} · ${dayLabel(value, b.timezone)} ${fmtTime(value, b.timezone)}`
+            : tb.chooseTime}
         </Button>
-      </div>
+      </StickyCta>
     </div>
   );
+}
+
+/** Keeps the step's main action in reach at the bottom of the sheet while the content scrolls. */
+function StickyCta({ children }: { children: ReactNode }) {
+  return <div className="bk-sticky pb-safe sticky bottom-0 -mx-5 px-5 pt-3">{children}</div>;
 }
 
 function Success({ business: b, created }: { business: PublicBusiness; created: Created }) {
@@ -657,33 +736,36 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-5" role="status">
-      <div className="flex items-center gap-3">
-        <span className="flex size-12 items-center justify-center rounded-full bg-accent" aria-hidden>
-          <Check className="size-6 text-on-accent" strokeWidth={3} />
+      <div className="flex flex-col items-center gap-3 pt-2 text-center">
+        <span className="bk-done" aria-hidden>
+          <Check className="size-9" strokeWidth={3} />
         </span>
-        <div>
-          <p className="font-bold">
-            {created.sandbox
-              ? 'כך ייראה אישור התור אצל הלקוחות שלכם.'
-              : created.confirmationEmail
-                ? tb.successBody
-                : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
+        <p className="text-[15px] font-bold">
+          {created.sandbox
+            ? 'כך ייראה אישור התור אצל הלקוחות שלכם.'
+            : created.confirmationEmail
+              ? tb.successBody
+              : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
+        </p>
+      </div>
+      <div className="bk-ticket">
+        <div className="flex flex-col gap-1 p-5">
+          <p className="text-[13px] font-bold text-muted">{b.name}</p>
+          <p className="text-[19px] font-extrabold leading-tight">{c.serviceName}</p>
+          <p className="text-[16px] font-bold">
+            {dayLabel(c.startsAt, b.timezone)} ·{' '}
+            <Ltr>{`${fmtTime(c.startsAt, b.timezone)}–${fmtTime(c.endsAt, b.timezone)}`}</Ltr>
           </p>
           <p className="text-[14px] text-muted">
-            {tb.confirmationNumber}: <Ltr className="font-extrabold text-ink">{c.code}</Ltr>
+            {fmtLongDate(c.startsAt, b.timezone)}
+            {b.address && ` · ${b.address}`}
           </p>
         </div>
-      </div>
-      <div className="rounded-xl bg-paper p-4">
-        <p className="font-extrabold">{c.serviceName}</p>
-        <p>
-          {fmtLongDate(c.startsAt, b.timezone)} ·{' '}
-          <Ltr>{`${fmtTime(c.startsAt, b.timezone)}–${fmtTime(c.endsAt, b.timezone)}`}</Ltr>
-        </p>
-        <p className="text-[14px] text-muted">
-          {b.name}
-          {b.address && ` · ${b.address}`}
-        </p>
+        <div className="bk-ticket-tear" aria-hidden />
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
+          <span className="text-[13px] font-bold text-muted">{tb.confirmationNumber}</span>
+          <Ltr className="text-[20px] font-extrabold tracking-[0.12em]">{c.code}</Ltr>
+        </div>
       </div>
       {created.sandbox && (
         <p className="flex items-start gap-2 rounded-xl border border-dashed border-ink/25 p-3 text-[14px]">

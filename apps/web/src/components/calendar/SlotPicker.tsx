@@ -176,8 +176,8 @@ export function TimeSlots({
             onClick={() => onSelect(s.key)}
             className={`press min-h-11 rounded-[var(--radius-control)] border text-[15px] font-bold transition-colors duration-[var(--duration-fast)] ${
               isSel
-                ? 'pick-in border-accent bg-accent-soft text-ink ring-1 ring-accent'
-                : 'border-line bg-white hover:border-ink/40'
+                ? 'pick-in border-accent bg-accent text-on-accent shadow-[var(--shadow-cta)]'
+                : 'border-line bg-white hover:border-accent/60 hover:bg-accent-soft/40'
             }`}
           >
             <span dir="ltr">{s.label}</span>

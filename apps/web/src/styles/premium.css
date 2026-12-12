@@ -1,0 +1,190 @@
+/*
+ * Premium booking (2026-12): cards that lift on choice, a one-tap "soonest free time", a ticket
+ * for the confirmation. Plain CSS on the design tokens, so business pages that remap
+ * --color-accent / --color-cta get their own colour everywhere here too. Kept apart from
+ * index.css so it can grow without touching the shared stylesheet.
+ */
+
+/* A choice card: white, soft shadow; the chosen one gets an accent ring and a tick. */
+.bk-option {
+  position: relative;
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  background: var(--color-white);
+  box-shadow: 0 1px 2px rgb(21 25 54 / 0.04);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-normal) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.bk-option:hover {
+  border-color: color-mix(in srgb, var(--color-ink) 30%, transparent);
+  box-shadow: var(--shadow-card);
+}
+.bk-option[data-selected] {
+  border-color: var(--color-accent);
+  box-shadow:
+    0 0 0 1px var(--color-accent),
+    0 14px 30px -20px color-mix(in srgb, var(--color-accent) 80%, transparent);
+  animation: pick var(--duration-fast) var(--ease-out);
+}
+.bk-price {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.75rem;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.bk-option[data-selected] .bk-price {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.bk-tick {
+  display: flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-line);
+  color: transparent;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+.bk-option[data-selected] .bk-tick {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* The soonest free time: the one dark card in the sheet, so it reads as the shortcut. */
+.bk-nearest {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 20px;
+  padding: 0.85rem 1rem;
+  background:
+    radial-gradient(
+      120% 140% at 100% 0%,
+      color-mix(in srgb, var(--color-accent) 55%, transparent) 0%,
+      transparent 60%
+    ),
+    var(--color-ink);
+  color: #fff;
+  box-shadow: var(--shadow-float);
+}
+.bk-nearest.is-loading {
+  background: var(--color-paper);
+  color: var(--color-muted);
+  box-shadow: none;
+}
+.bk-nearest-icon {
+  display: flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+}
+.bk-nearest-cta {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 0.5rem 0.9rem;
+  background: var(--color-cta);
+  color: var(--color-on-cta);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* The visit summary: a pale card with the total set apart under a hairline. */
+.bk-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  border-radius: var(--radius-card);
+  padding: 1rem 1.1rem;
+  background: var(--color-paper);
+}
+.bk-summary-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid var(--color-line);
+  padding-top: 0.75rem;
+}
+
+/* Sticky step action: fades the content out under it instead of a hard edge. */
+.bk-sticky {
+  background: linear-gradient(to top, var(--color-white) 70%, rgb(255 255 255 / 0));
+}
+
+/* Confirmation: a check that pops in, and the booking as a ticket with a torn edge. */
+.bk-done {
+  display: flex;
+  width: 4.5rem;
+  height: 4.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow:
+    0 0 0 10px var(--color-accent-soft),
+    var(--shadow-cta);
+  animation: bk-done 520ms var(--ease-swift) both;
+}
+@keyframes bk-done {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+.bk-ticket {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-white);
+  box-shadow: var(--shadow-card);
+  animation: fade-in var(--duration-step) var(--ease-out) 120ms both;
+}
+.bk-ticket-tear {
+  position: relative;
+  height: 0;
+  border-top: 2px dashed var(--color-line);
+  margin-inline: 1.1rem;
+}
+.bk-ticket-tear::before,
+.bk-ticket-tear::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--color-white);
+  border: 1px solid var(--color-line);
+}
+.bk-ticket-tear::before {
+  inset-inline-start: calc(-1.1rem - 11px);
+}
+.bk-ticket-tear::after {
+  inset-inline-end: calc(-1.1rem - 11px);
+}
