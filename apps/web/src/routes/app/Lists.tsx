@@ -175,7 +175,8 @@ export function BookingsPage() {
         </label>
         <Select
           id="bk-status"
-          className="!min-h-11 w-auto"
+          className="w-auto"
+          controlClassName="!min-h-11"
           value={status}
           onChange={(e) => setStatus(e.target.value)}
         >

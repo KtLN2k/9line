@@ -1,3 +1,4 @@
+import type { PageTheme } from '@9line/shared';
 import { createContext, type ReactNode, useContext } from 'react';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
@@ -35,6 +36,7 @@ export interface OwnerBusiness {
   logoMediaId: string | null;
   coverMediaId: string | null;
   pageAccent: string | null;
+  pageTheme: PageTheme;
   role: 'business_owner' | 'staff';
 }
 

@@ -1,7 +1,7 @@
 import { he } from '@9line/shared/i18n';
 import { MessageCircle, Phone } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { buttonClass } from '../../components/ui';
+import { buttonClass, Select } from '../../components/ui';
 import { ApiFailure } from '../../lib/api';
 
 export function PageHeader({
@@ -166,19 +166,20 @@ export function TimeSelect({
   if (value && !options.includes(value)) options.push(value);
   options.sort();
   return (
-    <select
+    <Select
       {...rest}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       dir="ltr"
-      className={`min-h-12 rounded-[var(--radius-control)] border border-field/70 bg-white px-3 text-[16px] tabular-nums hover:border-ink/50 focus:border-ink focus-visible:ring-3 focus-visible:ring-accent/60 focus-visible:outline-none ${className}`}
+      className={`time-select ${className}`}
+      controlClassName="tabular-nums"
     >
       {options.map((o) => (
         <option key={o} value={o}>
           {o}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 

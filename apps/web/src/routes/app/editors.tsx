@@ -136,8 +136,14 @@ export function DetailsForm({
       <div className="grid gap-4 sm:grid-cols-2">
         {input('name', tb.name, { autoComplete: 'organization', required: true, maxLength: 80 }, false)}
         <Field label={tb.category} error={errors.category}>
-          {({ id, describedBy }) => (
-            <Select id={id} aria-describedby={describedBy} value={v.category} onChange={set('category')}>
+          {({ id, describedBy, invalid }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              value={v.category}
+              onChange={set('category')}
+            >
               {categories.map((c) => (
                 <option key={c.key} value={c.key}>
                   {c.label}
@@ -174,8 +180,14 @@ export function DetailsForm({
         {input('address', tb.address, { autoComplete: 'street-address', maxLength: 160 })}
         {input('city', tb.city, { autoComplete: 'address-level2', maxLength: 60 })}
         <Field label="אזור בארץ" error={errors.area} optional hint="כך לקוחות ימצאו את העסק בחיפוש לפי אזור.">
-          {({ id, describedBy }) => (
-            <Select id={id} aria-describedby={describedBy} value={v.area} onChange={set('area')}>
+          {({ id, describedBy, invalid }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              value={v.area}
+              onChange={set('area')}
+            >
               <option value="">לא נבחר</option>
               {AREAS.map((a) => (
                 <option key={a.key} value={a.key}>
@@ -395,7 +407,7 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
       </p>
       <div className="grid gap-6 sm:grid-cols-[auto_1fr]">
         <div className="flex flex-col gap-2">
-          <h3 className="text-[15px] font-bold">לוגו</h3>
+          <h3 className="text-[15px] font-bold">תמונת פרופיל או לוגו</h3>
           {logo ? (
             thumb(logo, 'size-28')
           ) : (
@@ -406,7 +418,7 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
           <UploadButton
             bundle={bundle}
             kind="logo"
-            label={logo ? 'החלפה' : 'העלאת לוגו'}
+            label={logo ? 'החלפת תמונת העסק' : 'העלאת לוגו או תמונה'}
             onDone={onChanged}
             defaultAlt={() => `הלוגו של ${b.name}`}
           />
@@ -704,10 +716,11 @@ function ServiceDialog({
           </Field>
         </div>
         <Field label={ts.bufferAfter} hint={ts.bufferHint} error={errors.buffer || null}>
-          {({ id, describedBy }) => (
+          {({ id, describedBy, invalid }) => (
             <Select
               id={id}
               aria-describedby={describedBy}
+              aria-invalid={invalid}
               value={v.buffer}
               onChange={(e) => setV({ ...v, buffer: e.target.value })}
             >
@@ -844,7 +857,7 @@ export function ServicesEditor({
           <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
             {services.map((s, i) => (
               <li key={s.id} className="flex flex-wrap items-center gap-3 p-3 sm:p-4">
-                <div className="min-w-0 flex-1">
+                <div className="flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-[16px] font-bold">
                     {s.name}
                     {!s.isActive && (
@@ -1065,12 +1078,12 @@ export function HoursEditor({
                 srPrefix={he.weekdays[d]}
               />
             </div>
-            <div className="flex flex-1 flex-col gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
               {ranges.map((r, i) => (
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: ranges have no identity
                   key={i}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap"
+                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
                 >
                   <label
                     className="sr-only"

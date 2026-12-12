@@ -6,12 +6,12 @@ import {
   ExceptionInput,
   GALLERY_LIMIT,
   getZonedParts,
-  HEX_COLOR,
   type LocalDate,
   ManualBookingInput,
   NotificationSettingsInput,
   occupiedTicks,
   PageDesignInput,
+  PageTheme,
   PolicyInput,
   parseIsoDate,
   parseTheme,
@@ -188,10 +188,12 @@ owner.get('/:businessId', async (c) => {
   if (!b) throw new ApiError('NOT_FOUND');
   const { themeJson, ...business } = b;
   const s = settings?.results?.[0] as Record<string, number> | undefined;
+  const pageTheme = parseTheme(typeof themeJson === 'string' ? themeJson : null);
   return c.json({
     business: {
       ...business,
-      pageAccent: parseTheme(typeof themeJson === 'string' ? themeJson : null).accent,
+      pageAccent: pageTheme.accent,
+      pageTheme,
       bookingEnabled: b.bookingEnabled === 1,
       searchListed: b.searchListed === 1,
       role: c.get('membership').role,
@@ -298,22 +300,24 @@ owner.patch('/:businessId/notification-settings', async (c) => {
 
 owner.post('/:businessId/onboarding-step', async (c) => {
   requireOwner(c);
-  const { step, accent } = await body(
+  const { step, accent, gradientEnd, logoStyle } = await body(
     c,
     z.object({
       step: z.number().int().min(1).max(4),
-      accent: z.string().trim().toLowerCase().regex(HEX_COLOR).nullable().optional(),
+      accent: PageTheme.shape.accent.unwrap().optional(),
+      gradientEnd: PageTheme.shape.gradientEnd,
+      logoStyle: PageTheme.shape.logoStyle.unwrap().optional(),
     }),
   );
   const now = Date.now();
-  if (accent !== undefined) {
+  if (accent !== undefined || gradientEnd !== undefined || logoStyle !== undefined) {
     if (step !== 4) throw new ApiError('VALIDATION_FAILED');
     const [profile] = await c.env.DB.batch([
       c.env.DB.prepare(
         `UPDATE business_profiles
-            SET theme_json = json_set(CASE WHEN json_valid(theme_json) THEN theme_json ELSE '{}' END, '$.accent', ?2), updated_at = ?3
+            SET theme_json = json_patch(CASE WHEN json_valid(theme_json) THEN theme_json ELSE '{}' END, ?2), updated_at = ?3
           WHERE business_id = ?1 AND EXISTS (SELECT 1 FROM businesses WHERE id = ?1 AND status = 'draft')`,
-      ).bind(bid(c), accent, now),
+      ).bind(bid(c), JSON.stringify({ accent, gradientEnd, logoStyle }), now),
       c.env.DB.prepare(
         "UPDATE businesses SET onboarding_step = MAX(onboarding_step, 4), updated_at = ?2 WHERE id = ?1 AND status = 'draft'",
       ).bind(bid(c), now),

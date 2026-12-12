@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PageTheme } from './theme';
+import { DEFAULT_THEME, PageTheme } from './theme';
 
 /** Shared API contracts. The Worker validates its output against these in tests; the SPA parses with them. */
 
@@ -96,7 +96,7 @@ export const PublicBusiness = z.object({
    */
   sandbox: z.boolean().default(false),
   /** Page look chosen by the owner: accent colour, font and logo style. */
-  theme: PageTheme.default({ accent: null, font: null, logoStyle: 'horizontal' }),
+  theme: PageTheme.default(DEFAULT_THEME),
 });
 export type PublicBusiness = z.infer<typeof PublicBusiness>;
 

@@ -13,7 +13,11 @@ test('home page: the tab bar replaces the hamburger, and "more" opens the full m
     .getByRole('navigation', { name: 'ניווט ראשי' })
     .filter({ has: page.locator('.bottom-nav-bar') });
   await expect(bar).toBeVisible();
-  await expect(bar.getByRole('link', { name: 'פתיחת עסק' })).toHaveAttribute('href', '/register');
+  const register = bar.getByRole('link', { name: 'פתיחת עסק' });
+  await expect(register).toHaveAttribute('href', '/register');
+  expect(await register.evaluate((button) => getComputedStyle(button).boxShadow)).not.toContain(
+    'rgb(255, 255, 255)',
+  );
   await expect(page.getByRole('button', { name: 'פתיחת תפריט' })).toHaveCount(0);
   // "How it works" glides to its section and lights up its tab.
   await bar.getByRole('link', { name: 'שלבים', exact: true }).click();
@@ -62,7 +66,11 @@ test('business page: tab bar with booking in the centre, and a save-to-phone she
   await expect(bar).toBeVisible();
   // The old full-width booking bar is for tablets only now.
   await expect(page.locator('#booking-bar')).toBeHidden();
-  await bar.getByRole('button', { name: /^קביעת תור/ }).click();
+  const booking = bar.getByRole('button', { name: /^קביעת תור/ });
+  expect(await booking.evaluate((button) => getComputedStyle(button).boxShadow)).not.toContain(
+    'rgb(255, 255, 255)',
+  );
+  await booking.click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();

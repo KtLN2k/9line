@@ -1,4 +1,4 @@
-import { BusinessDetailsInput, baseCategory, fieldErrors } from '@9line/shared';
+import { BusinessDetailsInput, baseCategory, fieldErrors, type PageTheme } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import {
   Check,
@@ -259,9 +259,11 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
               )}
             </Field>
             <Field label={tb.city} optional error={errors.city}>
-              {({ id }) => (
+              {({ id, describedBy, invalid }) => (
                 <Input
                   id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
                   autoComplete="address-level2"
                   value={v.city}
                   onChange={(e) => setV({ ...v, city: e.target.value })}
@@ -300,7 +302,7 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
           </div>
         )}
       </Slide>
-      <div className="flex items-center gap-3 border-t border-line pt-5">
+      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
         <Button type="submit" size="lg" loading={busy}>
           {part < PARTS - 1 ? 'המשך' : t.saveAndContinue}
         </Button>
@@ -359,10 +361,10 @@ export function OnboardingPage() {
     lastStep.current = active;
   }, [active]);
 
-  async function complete(n: number, accent?: string | null) {
+  async function complete(n: number, theme?: Pick<PageTheme, 'accent' | 'gradientEnd' | 'logoStyle'>) {
     if (!bundle) return;
-    if (accent !== undefined || n === 4) {
-      await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n, accent } });
+    if (n === 4) {
+      await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n, ...theme } });
     } else if (n < 4 && n > done) {
       await api(bizPath(bundle, '/onboarding-step'), { method: 'POST', json: { step: n } }).catch(() => {});
     }
@@ -461,7 +463,7 @@ export function OnboardingPage() {
                 key={bundle.business.id}
                 bundle={bundle}
                 reload={reload}
-                onNext={(accent) => complete(4, accent)}
+                onNext={(theme) => complete(4, theme)}
               />
             )}
             {bundle && active === 5 && (

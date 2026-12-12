@@ -19,6 +19,24 @@ async function shot(page: import('@playwright/test').Page, name: string, isMobil
   });
 }
 
+async function expectControlsToFit(page: import('@playwright/test').Page) {
+  await expect
+    .poll(() =>
+      page.locator('input:not(.sr-only), select, textarea').evaluateAll((controls) =>
+        controls.flatMap((control) => {
+          const area = control.closest('form, [role="dialog"], main')?.getBoundingClientRect();
+          const frame = control.getBoundingClientRect();
+          if (!area || !frame.width || !frame.height) return [];
+          return frame.left >= Math.max(0, area.left) - 1 &&
+            frame.right <= Math.min(window.innerWidth, area.right) + 1
+            ? []
+            : [control.id || control.getAttribute('type') || control.tagName];
+        }),
+      ),
+    )
+    .toEqual([]);
+}
+
 /**
  * A first-time owner, through the real UI only: sign up, set the business up, design and
  * publish the page, share it, receive a booking, reschedule and cancel it.
@@ -29,6 +47,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
   isMobile,
 }) => {
   test.slow();
+  if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
   const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   await page.goto('/');
   await shot(page, 'landing', isMobile);
@@ -43,6 +62,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page).toHaveURL(/\/onboarding$/);
   await shot(page, 'onboarding-1', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
 
   // 1 · Business details.
   // The details come one question per screen.
@@ -53,20 +73,28 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByRole('radio', { name: 'ציפורניים' })).toBeChecked();
   await shot(page, 'onboarding-1-category', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
   await page.getByRole('button', { name: 'המשך', exact: true }).click();
   await expect(page.getByRole('heading', { name: /איפה אפשר למצוא אתכם/ })).toBeVisible();
   await page.getByRole('textbox', { name: /^כתובת/ }).fill('הנביאים 12');
   await page.getByRole('textbox', { name: /^עיר/ }).fill('חיפה');
   await page.getByRole('textbox', { name: /^טלפון העסק/ }).fill('04-8123456');
+  await expectControlsToFit(page);
   await shot(page, 'onboarding-1-contact', isMobile);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'מתי אפשר לקבוע תור?' })).toBeVisible();
   await shot(page, 'onboarding-2', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
 
   // 2 · Hours: Friday is short, and a vacation day is blocked.
   await page.getByLabel('שישי עד').selectOption('14:00');
   await page.getByText('חופשות וימים מיוחדים').click();
+  const partial = page.getByText('חלק מהיום בלבד', { exact: true });
+  await partial.click();
+  await expect(page.getByRole('switch', { name: 'חלק מהיום בלבד' })).toBeChecked();
+  await expectControlsToFit(page);
+  await partial.click();
   const vacation = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
   await page.getByLabel('מתאריך').fill(vacation);
   await page.getByRole('textbox', { name: /^הערה/ }).fill('חופשה משפחתית');
@@ -74,10 +102,12 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByText('חופשה משפחתית')).toBeVisible();
   await shot(page, 'onboarding-2-done', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /שירותים/ })).toBeVisible();
   await shot(page, 'onboarding-3', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
 
   // 3 · Services.
   const addService = async (name: string, price: string, duration: string) => {
@@ -86,6 +116,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
     await dlg.getByLabel('שם השירות').fill(name);
     await dlg.getByLabel('מחיר (₪)').fill(price);
     await dlg.getByLabel('משך (דקות)').selectOption(duration);
+    await expectControlsToFit(page);
     await dlg.getByRole('button', { name: 'שמירה', exact: true }).click();
     await expect(dlg).toBeHidden();
     await expect(page.getByText(name, { exact: true })).toBeVisible();
@@ -94,10 +125,12 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await addService('מניקור', '80', '30 דק׳');
   await shot(page, 'onboarding-3-done', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'איך העמוד שלכם ייראה?' })).toBeVisible();
   await shot(page, 'onboarding-4', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
 
   // 4 · Logo, cover and a gallery photo.
   await page
@@ -105,12 +138,15 @@ test('new owner: sign up → set up → design → publish → booking → resch
     .filter({ has: page.getByRole('radio', { name: 'פטל' }) })
     .click();
   await expect(page.getByRole('radio', { name: 'פטל' })).toBeChecked();
+  await page.getByRole('button', { name: 'הוספת גרדיאנט' }).click();
+  await page.getByLabel('צבע שני לגרדיאנט').selectOption('#23777c');
   // Onboarding uploads straight away (resized in the browser); cropping lives in the page editor.
   const pickFile = async (button: string, after: RegExp) => {
     await page.getByRole('button', { name: button }).setInputFiles('e2e/assets/studio.webp');
     await expect(page.getByRole('button', { name: after })).toBeVisible();
   };
-  await pickFile('העלאת לוגו', /^הסרת התמונה: הלוגו/);
+  await pickFile('העלאת לוגו או תמונה', /^הסרת התמונה: הלוגו/);
+  await expect(page.locator('.business-design-preview .biz-avatar img')).toHaveCSS('object-fit', 'cover');
   await pickFile('העלאת תמונת שער', /^הסרת התמונה: תמונת שער/);
   // Several gallery photos in one pick, no confirming one by one.
   await page
@@ -120,6 +156,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByRole('heading', { name: 'גלריה (2/5)' })).toBeVisible();
   await shot(page, 'onboarding-4-done', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
   await expect(page.getByText('שלב 5 מתוך 5', { exact: true })).toBeVisible();
   await page.reload();
@@ -129,9 +166,11 @@ test('new owner: sign up → set up → design → publish → booking → resch
     .getByRole('button', { name: /שלב 4 מתוך 5/ })
     .click();
   await expect(page.getByRole('radio', { name: 'פטל' })).toBeChecked();
+  await expect(page.getByLabel('צבע שני לגרדיאנט')).toHaveValue('#23777c');
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
   await shot(page, 'onboarding-5', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
 
   // 5 · Publish: the suggested address is valid and free straight away.
   const address = page.getByRole('textbox', { name: 'כתובת העמוד' });
@@ -144,7 +183,11 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByText('העמוד פורסם!').first()).toBeVisible();
   const publishedPage = await page.request.get(`/api/v1/public/businesses/${slug}`);
   expect(publishedPage.ok()).toBe(true);
-  expect((await publishedPage.json()).business.theme.accent).toBe('#b0285c');
+  expect((await publishedPage.json()).business.theme).toMatchObject({
+    accent: '#b0285c',
+    gradientEnd: '#23777c',
+    logoStyle: 'auto',
+  });
   // Share: copy the link (clipboard), WhatsApp and the page itself.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: 'העתקה' }).click();
@@ -152,10 +195,12 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByRole('link', { name: /וואטסאפ|WhatsApp/ })).toHaveAttribute('href', /wa\.me/);
   await shot(page, 'published', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
   await page.getByRole('link', { name: 'למערכת הניהול' }).click();
   await expect(page.getByRole('heading', { name: 'אין עדיין תורים' })).toBeVisible();
   await shot(page, 'dashboard-empty', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
 
   // Page design: colour, font, round logo, a second photo (cropped), order, preview, draft, publish.
   await page.goto('/app/page');
@@ -186,6 +231,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByText(`localhost:4173/b/${slug}`, { exact: true })).toBeVisible();
   await shot(page, 'designer', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
   await page.getByRole('button', { name: 'שמירת טיוטה' }).click();
   await expect(page.getByText('טיוטה שמורה, עדיין לא פורסמה')).toBeVisible();
   await page.getByRole('button', { name: 'פרסום השינויים' }).click();
@@ -240,6 +286,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(detail.getByText('לק ג׳ל')).toBeVisible();
   await shot(page, 'booking-detail', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
   await detail.getByRole('button', { name: 'הזזה' }).click();
   // A Sunday–Thursday a few days ahead, so the test never depends on today's weekday.
   const target = (() => {
@@ -260,6 +307,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(detail.getByText('הוזז על ידי העסק')).toBeVisible();
   await shot(page, 'rescheduled', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
 
   // Cancel.
   await detail.getByRole('button', { name: 'ביטול התור' }).click();
@@ -275,6 +323,7 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByText(/מיכל לקוחה/).first()).toBeVisible();
   await shot(page, 'notifications', isMobile);
   await expectNoHorizontalScroll(page);
+  await expectControlsToFit(page);
   // Each entry keeps the time it was about: the new booking is not shown at the moved time.
   const created = page.getByRole('button', { name: /^תור חדש/ });
   const moved = page.getByRole('button', { name: /^תור הוזז/ });

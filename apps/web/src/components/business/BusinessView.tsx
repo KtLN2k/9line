@@ -615,34 +615,74 @@ function Wordmark({ name, small }: { name: string; small: boolean }) {
   );
 }
 
+/** The automatic fit samples a small image to distinguish photographic detail from a flat mark. */
+function automaticImageFit(image: HTMLImageElement): 'round' | 'horizontal' {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 24;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return 'round';
+  try {
+    ctx.drawImage(image, 0, 0, 24, 24);
+    const { data } = ctx.getImageData(0, 0, 24, 24);
+    const colors = new Set<number>();
+    const tonalCounts = new Uint16Array(32);
+    let transparent = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if ((data[i + 3] ?? 0) < 224) {
+        transparent++;
+        continue;
+      }
+      const red = (data[i] ?? 0) >> 3;
+      const green = (data[i + 1] ?? 0) >> 3;
+      const blue = (data[i + 2] ?? 0) >> 3;
+      colors.add(red * 1024 + green * 32 + blue);
+      const tone = Math.round(0.21 * red + 0.72 * green + 0.07 * blue);
+      tonalCounts[tone] = (tonalCounts[tone] ?? 0) + 1;
+    }
+    // Broad tonal detail also counts for monochrome photography.
+    const hasPhotoDetail = colors.size >= 60 || tonalCounts.filter((count) => count >= 4).length >= 16;
+    return transparent <= 48 && hasPhotoDetail ? 'round' : 'horizontal';
+  } catch {
+    return 'round';
+  }
+}
+
+function useImageFit(image: PublicBusiness['logo'], style: PublicBusiness['theme']['logoStyle']) {
+  const src = image ? imageSrc(image) : '';
+  const [detected, setDetected] = useState<{ src: string; shape: 'round' | 'horizontal' }>();
+  const shape = style === 'auto' ? (detected?.src === src ? detected.shape : 'round') : style;
+  const onLoad =
+    style === 'auto' && detected?.src !== src
+      ? (event: { currentTarget: HTMLImageElement }) => {
+          setDetected({ src, shape: automaticImageFit(event.currentTarget) });
+        }
+      : undefined;
+  return { src, shape, onLoad };
+}
+
 /**
  * The business's own mark, in the owner's chosen style: a horizontal logo, a round logo next to
  * the name, or the name alone as a wordmark (also the fallback when no logo was uploaded).
  */
 export function BusinessMark({ business: b, small = false }: { business: PublicBusiness; small?: boolean }) {
-  const style = b.theme.logoStyle;
-  if (b.logo && style === 'round') {
-    return (
-      <span className="flex min-w-0 items-center gap-2.5">
-        <img
-          src={imageSrc(b.logo)}
-          alt=""
-          className={`shrink-0 rounded-full bg-paper object-cover ${small ? 'size-10' : 'size-11 @5xl:size-14'}`}
-        />
-        <Wordmark name={b.name} small />
-      </span>
-    );
-  }
-  if (b.logo && style !== 'text') {
-    return (
+  const { src, shape, onLoad } = useImageFit(b.logo, b.theme.logoStyle);
+  if (!src || shape === 'text') return <Wordmark name={b.name} small={small} />;
+  const round = shape === 'round';
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
       <img
-        src={imageSrc(b.logo)}
-        alt={b.name}
-        className={`w-auto max-w-[180px] object-contain ${small ? 'h-9' : 'h-10 @5xl:h-12'}`}
+        src={src}
+        alt={round ? '' : b.name}
+        onLoad={onLoad}
+        className={
+          round
+            ? `shrink-0 rounded-full bg-paper object-cover object-[50%_42%] ${small ? 'size-10' : 'size-11 @5xl:size-14'}`
+            : `w-auto max-w-[180px] object-contain ${small ? 'h-9' : 'h-10 @5xl:h-12'}`
+        }
       />
-    );
-  }
-  return <Wordmark name={b.name} small={small} />;
+      {round && <Wordmark name={b.name} small={small} />}
+    </span>
+  );
 }
 
 /**
@@ -724,25 +764,31 @@ function BusinessCover({ business: b }: { business: PublicBusiness }) {
  * The business's face on its page, the way profile pages look in apps: a round logo (or a wide
  * logo on a tile, or the name's first letter) on the edge of a rounded sheet over the cover.
  */
-function ProfileAvatar({ business: b }: { business: PublicBusiness }) {
-  const style = b.theme.logoStyle;
-  if (b.logo && style === 'round') {
+export function ProfileAvatar({
+  image,
+  style,
+  name,
+}: {
+  image: PublicBusiness['logo'];
+  style: PublicBusiness['theme']['logoStyle'];
+  name: string;
+}) {
+  const { src, shape, onLoad } = useImageFit(image, style);
+  if (!src || shape === 'text') {
     return (
-      <span className="biz-avatar">
-        <img src={imageSrc(b.logo)} alt="" className="size-full rounded-full object-cover" />
-      </span>
-    );
-  }
-  if (b.logo && style !== 'text') {
-    return (
-      <span className="biz-avatar biz-avatar-wide">
-        <img src={imageSrc(b.logo)} alt="" className="size-full object-contain" />
+      <span aria-hidden className="biz-avatar biz-avatar-initial">
+        {Array.from(name.trim())[0] ?? ''}
       </span>
     );
   }
   return (
-    <span aria-hidden className="biz-avatar biz-avatar-initial">
-      {Array.from(b.name.trim())[0] ?? ''}
+    <span className={`biz-avatar ${shape === 'horizontal' ? 'biz-avatar-wide' : ''}`}>
+      <img
+        src={src}
+        alt=""
+        onLoad={onLoad}
+        className={`size-full ${shape === 'round' ? 'rounded-full object-cover object-[50%_42%]' : 'object-contain'}`}
+      />
     </span>
   );
 }
@@ -823,7 +869,7 @@ function BusinessProfile({
   return (
     <div className="business-profile">
       <Wrap className="flex flex-col items-center text-center">
-        <ProfileAvatar business={b} />
+        <ProfileAvatar image={b.logo} style={b.theme.logoStyle} name={b.name} />
         <Heading level={1} className="business-name">
           {b.name}
         </Heading>
