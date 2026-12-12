@@ -163,6 +163,6 @@ test.describe('combined visit, social links and photo viewer', () => {
     await expect(page).toHaveURL(/\/b\/demo-mila$/);
     // Facts about the page are derived from the real setup, not made up.
     await expect(page.getByText('בלי תשלום מראש', { exact: true })).toBeVisible();
-    await expect(page.getByText('3 שירותים', { exact: true })).toBeVisible();
+    await expect(page.getByText('3 שירותים לבחירה', { exact: true })).toBeVisible();
   });
 });

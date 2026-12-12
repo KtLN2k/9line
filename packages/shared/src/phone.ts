@@ -21,3 +21,18 @@ export function formatIsraeliPhone(e164: string): string {
     ? `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}`
     : `${n.slice(0, 2)}-${n.slice(2, 5)}-${n.slice(5)}`;
 }
+
+/**
+ * A wa.me chat link for a number stored as E.164. With `text`, WhatsApp opens the chat with that
+ * message already typed, so the customer only has to press send (they can still edit it).
+ */
+export function whatsappLink(e164: string, text?: string): string {
+  const digits = e164.replace(/\D/g, '');
+  const message = text?.trim();
+  return message ? `https://wa.me/${digits}?text=${encodeURIComponent(message)}` : `https://wa.me/${digits}`;
+}
+
+/** The message a customer's WhatsApp chat starts with when they tap the button on a business page. */
+export function whatsappGreeting(businessName: string): string {
+  return `היי ${businessName.trim()}, הגעתי מהעמוד שלכם ב־9line ויש לי שאלה.`;
+}

@@ -216,7 +216,15 @@ test.describe('native app feel on mobile', () => {
           if (el.closest('[aria-hidden="true"], .sr-only, dialog, .sticky-above-nav')) continue;
           const b = el.getBoundingClientRect();
           if (b.width === 0 || b.height === 0) continue;
-          lowest = Math.max(lowest, b.bottom);
+          // Content inside its own clipped box (the page preview in a phone frame) is seen only
+          // down to that box's edge: what lies past it is cut off there, not hidden by the bar.
+          let bottom = b.bottom;
+          for (let a = el.parentElement; a && a.id !== 'main'; a = a.parentElement) {
+            if (getComputedStyle(a).overflowY !== 'visible')
+              bottom = Math.min(bottom, a.getBoundingClientRect().bottom);
+          }
+          if (bottom <= b.top) continue;
+          lowest = Math.max(lowest, bottom);
         }
         return { barTop, fabTop, lowest };
       });

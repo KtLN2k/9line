@@ -146,7 +146,15 @@ function MobileCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: ((i: numb
   }, [photos.length]);
 
   return (
-    <div className="@3xl:hidden">
+    <div className="relative @3xl:hidden">
+      {photos.length > 1 && (
+        <span aria-hidden className="photo-count">
+          <Images className="size-3.5" />
+          <span className="tabular-nums">
+            {active + 1}/{photos.length}
+          </span>
+        </span>
+      )}
       {/* Focusable so keyboard users can scroll the photos with the arrow keys. */}
       <ul
         ref={ref}
@@ -158,7 +166,7 @@ function MobileCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: ((i: numb
         {photos.map((p, i) => (
           <li
             key={p.id}
-            className={`aspect-[2/1] shrink-0 snap-start overflow-hidden rounded-[18px] bg-paper ${photos.length > 1 ? 'w-[84%]' : 'w-full'}`}
+            className={`shrink-0 snap-start overflow-hidden rounded-[18px] bg-paper ${photos.length > 1 ? 'aspect-[4/3] w-[82%]' : 'aspect-[16/10] w-full'}`}
           >
             <Zoom index={i} total={photos.length} onOpen={onOpen}>
               <Img photo={p} className="" eager={i === 0} />
@@ -171,7 +179,7 @@ function MobileCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: ((i: numb
           {photos.map((p, i) => (
             <span
               key={p.id}
-              className={`h-2 rounded-full transition-all duration-[var(--duration-normal)] ${i === active ? 'w-5 bg-accent' : 'w-2 bg-line'}`}
+              className={`h-2 rounded-full transition-all duration-[var(--duration-normal)] ${i === active ? 'w-5 bg-accent' : 'w-2 bg-ink/15'}`}
             />
           ))}
         </div>

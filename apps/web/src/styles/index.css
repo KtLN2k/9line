@@ -939,11 +939,267 @@
     border-inline-start: 1px solid var(--color-line);
   }
 }
-.business-story {
-  display: grid;
+/* "About the business": a card like the details card above it, with the photos, the owner's
+   words (or a short welcome when there are none), highlights and the business's networks. */
+.biz-about {
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-line);
+  border-radius: 1.5rem;
+  background: white;
+  box-shadow: 0 8px 28px rgb(21 25 54 / 7%);
+}
+/* The business's colour, from dark to light: the icons and the line in the highlights, the bar
+   over the title and the line beside the owner's words. The light end still reads on white. */
+.biz-about {
+  --biz-shade-dark: color-mix(in oklab, var(--color-accent-ink) 55%, var(--color-ink));
+  --biz-shade-light: color-mix(in oklab, var(--color-accent-ink) 62%, var(--color-accent));
+  --biz-line-light: color-mix(in oklab, var(--color-accent) 26%, white);
+}
+.biz-about-head {
+  display: flex;
   align-items: center;
-  gap: 1.5rem;
-  padding-top: 2rem;
+}
+.biz-about-mark {
+  display: block;
+  width: 2.5rem;
+  height: 4px;
+  margin-bottom: 0.7rem;
+  border-radius: 4px;
+  background: linear-gradient(to left, var(--biz-shade-dark), var(--biz-line-light));
+}
+.biz-about-title {
+  font-size: 1.375rem;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.biz-about-kind {
+  margin-top: 0.15rem;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-accent-ink);
+}
+.biz-about-layout {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+.biz-about-body {
+  min-width: 0;
+}
+.biz-about-media {
+  min-width: 0;
+}
+.biz-about-text {
+  max-width: 62ch;
+  font-size: 16px;
+  line-height: 1.75;
+  color: color-mix(in srgb, var(--color-ink) 86%, white);
+  overflow-wrap: anywhere;
+}
+.biz-about-story {
+  position: relative;
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid;
+  border-image: linear-gradient(to bottom, var(--biz-shade-dark), var(--biz-line-light)) 1;
+}
+.biz-about-text[data-clamped] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+.biz-about-text[data-overflow] {
+  mask-image: linear-gradient(to bottom, black 60%, transparent);
+}
+.biz-about-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  margin-inline-start: -0.9rem;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--color-accent-ink);
+  cursor: pointer;
+}
+.biz-about-more:hover {
+  background: var(--color-accent-soft);
+}
+.biz-about-welcome {
+  padding: 1rem 1.1rem;
+  border-radius: 1.1rem;
+  background:
+    radial-gradient(
+      16rem 8rem at 100% 0%,
+      color-mix(in srgb, var(--color-accent) 12%, transparent),
+      transparent 70%
+    ),
+    color-mix(in srgb, var(--color-accent-soft) 65%, white);
+}
+.biz-about-welcome-title {
+  font-size: 1.125rem;
+  font-weight: 900;
+}
+.biz-about-welcome .biz-about-text {
+  margin-top: 0.25rem;
+  font-size: 15px;
+  line-height: 1.65;
+}
+/* Highlights: a vertical list, each item an open icon, a bold title and a line under it. One line
+   joins the icons, and it and the icons go from dark to light in the business's colour. Each item
+   gets its place on the line as --t (0 at the top, 1 at the bottom) and --t-next for the next one. */
+.biz-steps-wrap {
+  margin-top: 1.5rem;
+}
+.biz-steps-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--color-accent-ink);
+}
+.biz-steps-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to left, var(--color-line), transparent);
+}
+.biz-steps {
+  --step-icon: 2.5rem;
+  --step-pad: 0.8rem;
+  margin-top: 0.6rem;
+}
+.biz-step {
+  --step-color: color-mix(
+    in oklab,
+    var(--biz-shade-dark) calc((1 - var(--t, 0)) * 100%),
+    var(--biz-shade-light)
+  );
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--step-icon) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 0.85rem;
+  padding-block: var(--step-pad);
+}
+/* The stretch of line from this icon down to the next one. */
+.biz-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--step-pad) + var(--step-icon) / 2);
+  height: 100%;
+  inset-inline-start: calc(var(--step-icon) / 2 - 1.5px);
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--biz-shade-dark) calc((1 - var(--t, 0)) * 100%), var(--biz-line-light)),
+    color-mix(in oklab, var(--biz-shade-dark) calc((1 - var(--t-next, 1)) * 100%), var(--biz-line-light))
+  );
+}
+/* No box: the icon stands on its own, on a white ring so the line stops short of it. */
+.biz-step-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--step-icon);
+  height: var(--step-icon);
+  border-radius: 50%;
+  background: white;
+  color: var(--step-color);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+/* Two tones: the outline in the item's shade and a light wash of it inside the shape. */
+.biz-step-icon svg {
+  width: 1.55rem;
+  height: 1.55rem;
+  stroke-width: 1.75;
+  fill: color-mix(in oklab, var(--step-color) 16%, transparent);
+}
+.biz-step:hover .biz-step-icon {
+  transform: translateY(-2px);
+}
+.biz-step-title {
+  display: block;
+  padding-top: 0.55rem;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.biz-step-note {
+  display: block;
+  margin-top: 0.25rem;
+  max-width: 46ch;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-muted);
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: reduce) {
+  .biz-step-icon {
+    transition: none;
+  }
+}
+@container (min-width: 40rem) {
+  .biz-about {
+    padding: 2rem;
+  }
+}
+@container (min-width: 48rem) {
+  .biz-about {
+    margin-top: 1.75rem;
+  }
+  .biz-about-title {
+    font-size: 1.625rem;
+  }
+  .biz-about-layout {
+    margin-top: 1.5rem;
+  }
+  .biz-about[data-photos] .biz-about-layout {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    align-items: start;
+    gap: 2.5rem;
+  }
+  /* Words on the start side, photos on the end side. */
+  .biz-about[data-photos] .biz-about-media {
+    order: 2;
+  }
+  .biz-about-text {
+    font-size: 17px;
+  }
+  /* No photos: the owner's words and the highlights sit side by side. */
+  .biz-about:not([data-photos]) .biz-about-body:has(> .biz-steps-wrap) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    align-items: start;
+    gap: 3rem;
+  }
+  .biz-about:not([data-photos]) .biz-steps-wrap {
+    margin-top: 0;
+  }
+  .biz-about:not([data-photos]) .biz-follow {
+    grid-column: 1 / -1;
+  }
+  .biz-steps {
+    --step-icon: 2.75rem;
+    --step-pad: 0.95rem;
+  }
+  .biz-step-icon svg {
+    width: 1.7rem;
+    height: 1.7rem;
+  }
+  .biz-step-title {
+    padding-top: 0.6rem;
+    font-size: 17px;
+  }
 }
 /* The miniature booking demo opens on services. The full business page and editor include contact details. */
 .landing [data-business-page] .business-intro {
@@ -965,12 +1221,6 @@
 }
 .landing .calendar-preview-nav img {
   filter: brightness(0) invert(1);
-}
-@container (min-width: 48rem) {
-  .business-story:has(> :nth-child(2)) {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    gap: 3rem;
-  }
 }
 @media (max-width: 639px) {
   .landing-benefits ul {
@@ -1912,29 +2162,9 @@ summary.list-none::-webkit-details-marker {
   opacity: 1;
   transform: none;
 }
-.biz-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.1rem;
-}
-.biz-facts li {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.25rem;
-  padding: 0.3rem 0.85rem;
-  border-radius: 999px;
-  background: white;
-  box-shadow:
-    0 1px 2px rgb(21 25 54 / 6%),
-    0 0 0 1px rgb(21 25 54 / 6%);
-  font-size: 14px;
-  font-weight: 600;
-}
 /* "Follow us": story bubbles in the networks' own colours. */
 .biz-follow {
-  margin-top: 1.75rem;
+  margin-top: 1.25rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2077,6 +2307,24 @@ button.biz-story:hover .biz-story-face {
   color: var(--color-accent-ink);
 }
 
+/* Which photo of how many, over the phone photo strip. */
+.photo-count {
+  position: absolute;
+  top: 0.65rem;
+  inset-inline-start: 0.65rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(21 25 54 / 62%);
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
 /* Photos open in the viewer: a soft zoom and an expand hint on hover. */
 .photo-zoom:focus-visible {
   outline: 3px solid var(--color-accent);

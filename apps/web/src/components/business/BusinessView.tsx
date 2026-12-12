@@ -6,6 +6,8 @@ import {
   type PublicService,
   SAMPLE_SLUG,
   themeCssVars,
+  whatsappGreeting,
+  whatsappLink,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import {
@@ -13,6 +15,7 @@ import {
   CalendarCheck,
   CalendarPlus,
   Check,
+  ChevronDown,
   Clock,
   Globe,
   House,
@@ -57,9 +60,9 @@ import { ArrowForward } from '../ui/DirIcons';
 import { Heading, HeadingOffset } from './heading';
 import { groupHours } from './hours';
 import { InlineSchedule } from './InlineSchedule';
-import { PhotoMosaic } from './PhotoMosaic';
+import { businessPhotos, PhotoMosaic } from './PhotoMosaic';
 import { SavePageSheet, SavePrompt } from './SaveToPhone';
-import { SocialGlyph, type SocialKind, socialHandles, socialHref } from './social';
+import { SocialGlyph, type SocialKind, socialHandles, socialHref, WhatsAppGlyph } from './social';
 
 const t = he.business;
 const tb = he.booking;
@@ -115,7 +118,8 @@ function contactOf(b: PublicBusiness): Contact {
         ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
         : null,
     phoneHref: b.phone && live ? `tel:${b.phone.replace(/[^+\d]/g, '')}` : null,
-    whatsappHref: b.whatsapp && live ? `https://wa.me/${b.whatsapp.replace(/[^\d]/g, '')}` : null,
+    // The chat opens with a short greeting already typed; the customer can edit it before sending.
+    whatsappHref: b.whatsapp && live ? whatsappLink(b.whatsapp, whatsappGreeting(b.name)) : null,
   };
 }
 
@@ -807,14 +811,14 @@ function QuickActions({ business: b, contact }: { business: PublicBusiness; cont
           <ContactLink
             kind="whatsapp"
             href={contact.whatsappHref}
-            label={`וואטסאפ ל${b.name}`}
+            label={`${t.whatsapp}: שליחת הודעה ל${b.name}`}
             className="biz-action"
           >
             <span className="biz-action-icon">
-              <MessageCircle aria-hidden />
+              <WhatsAppGlyph />
             </span>
             <span className="biz-action-label" aria-hidden>
-              וואטסאפ
+              {t.whatsapp}
             </span>
           </ContactLink>
         </li>
@@ -1081,41 +1085,128 @@ function AboutSection({
   canBook: boolean;
   embedded: boolean;
 }) {
+  const titleId = `${usePage().ids.main}-about`;
   const socials = socialHandles(b);
-  const facts: { icon: ReactNode; text: string }[] = [];
-  const ic = 'size-4 text-accent-ink';
-  if (canBook) facts.push({ icon: <CalendarCheck className={ic} aria-hidden />, text: t.facts.online });
-  if (canBook) facts.push({ icon: <ShieldCheck className={ic} aria-hidden />, text: t.facts.noPrepay });
+  const photos = businessPhotos(b);
+  const perks: { icon: ReactNode; title: string; note: string }[] = [];
+  const ic = 'size-5';
+  if (canBook) perks.push({ icon: <CalendarCheck className={ic} aria-hidden />, ...t.perks.online });
+  if (canBook) perks.push({ icon: <ShieldCheck className={ic} aria-hidden />, ...t.perks.noPrepay });
   if (b.services.length > 1)
-    facts.push({ icon: <Sparkles className={ic} aria-hidden />, text: t.facts.services(b.services.length) });
+    perks.push({ icon: <Sparkles className={ic} aria-hidden />, ...t.perks.services(b.services.length) });
   if (b.staff.length > 1)
-    facts.push({ icon: <Users className={ic} aria-hidden />, text: t.facts.team(b.staff.length) });
+    perks.push({ icon: <Users className={ic} aria-hidden />, ...t.perks.team(b.staff.length) });
   if (canBook && b.services.filter((x) => x.combinable).length > 1)
-    facts.push({ icon: <Plus className={ic} aria-hidden />, text: t.facts.combine });
-  if (!b.description && b.gallery.length === 0 && socials.length === 0) return null;
+    perks.push({ icon: <Plus className={ic} aria-hidden />, ...t.perks.combine });
+  const description = (b.description ?? '').trim();
+  if (!description && photos.length === 0 && socials.length === 0 && perks.length === 0) return null;
+  const kind = b.categoryLabel ?? he.categories[b.category];
   return (
-    <div className="business-story" data-reveal="">
-      <div>
-        <Heading level={2} className="text-2xl font-bold">
-          {t.about}
-        </Heading>
-        <p className="mt-3 max-w-prose leading-relaxed whitespace-pre-line">{b.description || b.name}</p>
-        {facts.length > 0 && (
-          <ul className="biz-facts">
-            {facts.map((f) => (
-              <li key={f.text}>
-                {f.icon}
-                {f.text}
-              </li>
-            ))}
-          </ul>
-        )}
-        {socials.length > 0 && <SocialLinks business={b} />}
-      </div>
-      {b.gallery.length > 0 && (
+    <section
+      className="biz-about"
+      aria-labelledby={titleId}
+      data-reveal=""
+      data-photos={photos.length || undefined}
+    >
+      <header className="biz-about-head">
         <div className="min-w-0">
-          <PhotoMosaic business={b} embedded={embedded} />
+          <span className="biz-about-mark" aria-hidden />
+          <Heading level={2} id={titleId} className="biz-about-title">
+            {t.about}
+          </Heading>
+          {kind && <p className="biz-about-kind">{kind}</p>}
         </div>
+      </header>
+      <div className="biz-about-layout">
+        {photos.length > 0 && (
+          <div className="biz-about-media">
+            <PhotoMosaic business={b} embedded={embedded} />
+          </div>
+        )}
+        <div className="biz-about-body">
+          {description ? (
+            <AboutText text={description} />
+          ) : (
+            <div className="biz-about-welcome">
+              <p className="biz-about-welcome-title">{t.aboutWelcome}</p>
+              <p className="biz-about-text">{canBook ? t.aboutWelcomeBook : t.aboutWelcomeInfo}</p>
+            </div>
+          )}
+          {perks.length > 0 && (
+            <div className="biz-steps-wrap">
+              <p id={`${titleId}-perks`} className="biz-steps-title">
+                {t.perksTitle}
+              </p>
+              <ul className="biz-steps" aria-labelledby={`${titleId}-perks`}>
+                {perks.map((p, i) => (
+                  <li
+                    key={p.title}
+                    className="biz-step"
+                    // Where this item sits on the line, 0 at the top and 1 at the bottom, for the
+                    // dark-to-light colour of its icon and of the stretch of line under it.
+                    style={
+                      {
+                        '--t': perks.length > 1 ? i / (perks.length - 1) : 0,
+                        '--t-next': perks.length > 1 ? (i + 1) / (perks.length - 1) : 0,
+                      } as CSSProperties
+                    }
+                  >
+                    <span className="biz-step-icon">{p.icon}</span>
+                    <span className="min-w-0">
+                      <span className="biz-step-title">{p.title}</span>
+                      <span className="biz-step-note">{p.note}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {socials.length > 0 && <SocialLinks business={b} />}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The owner's own words. A long text opens at a few lines, with a button to read the rest. */
+function AboutText({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const textId = useId();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the text changes
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    const measure = () => setLong(el.scrollHeight > el.clientHeight + 2);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  return (
+    <div className="biz-about-story">
+      <p
+        ref={ref}
+        id={textId}
+        className="biz-about-text whitespace-pre-line"
+        data-clamped={!open ? '' : undefined}
+        data-overflow={long && !open ? '' : undefined}
+      >
+        {text}
+      </p>
+      {(long || open) && (
+        <button
+          type="button"
+          className="biz-about-more"
+          aria-expanded={open}
+          aria-controls={textId}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? t.readLess : t.readMore}
+          <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
       )}
     </div>
   );
@@ -1318,9 +1409,9 @@ function InfoStrip({ business: b, contact, id }: { business: PublicBusiness; con
             )}
             {contact.whatsappHref && (
               <li className="inline-flex items-center gap-2">
-                <MessageCircle className="size-4 text-muted" aria-hidden />
+                <WhatsAppGlyph className="size-4 text-muted" />
                 <ContactLink kind="whatsapp" href={contact.whatsappHref} className={link}>
-                  וואטסאפ
+                  {t.whatsappMessage}
                 </ContactLink>
               </li>
             )}
