@@ -50,3 +50,26 @@ export function SocialGlyph({ kind, className = 'size-5' }: { kind: SocialKind; 
     </svg>
   );
 }
+
+/**
+ * WhatsApp, drawn in the same line style as the glyphs above: a speech bubble with its tail at
+ * the bottom and a handset inside, so it reads as WhatsApp without copying the logo file.
+ */
+export function WhatsAppGlyph({ className = 'size-5' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
+      <path
+        d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        fill="currentColor"
+        d="M9.1 7.5c.4 0 .6.2.8.5l.6 1.4c.1.3 0 .6-.2.8l-.5.5c.5 1.1 1.4 2 2.5 2.5l.5-.5c.2-.2.5-.3.8-.2l1.4.6c.3.2.5.4.5.8v.6c0 .9-.8 1.6-1.7 1.5-3.4-.4-6.1-3.1-6.5-6.5-.1-.9.6-1.7 1.5-1.7z"
+      />
+    </svg>
+  );
+}

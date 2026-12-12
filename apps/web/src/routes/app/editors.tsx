@@ -36,6 +36,9 @@ import { describeFailure, fieldMessage, shekelsFromAgorot, TimeSelect, Toggle } 
 
 const tb = he.onboarding.business;
 
+/** Shown under the WhatsApp field here and in onboarding. */
+export const WHATSAPP_HINT = 'עם מספר, יופיע בעמוד העסק כפתור וואטסאפ. בלי מספר, הכפתור לא יופיע.';
+
 // ───────────── Business details ─────────────
 export function DetailsForm({
   bundle,
@@ -198,13 +201,24 @@ export function DetailsForm({
           )}
         </Field>
         {input('phone', tb.phone, { type: 'tel', inputMode: 'tel', dir: 'ltr', autoComplete: 'tel' })}
-        {input(
-          'whatsapp',
-          'וואטסאפ',
-          { type: 'tel', inputMode: 'tel', dir: 'ltr' },
-          true,
-          'לכפתור "שליחת הודעה" בעמוד העסק.',
-        )}
+        <div>
+          {input(
+            'whatsapp',
+            'וואטסאפ',
+            { type: 'tel', inputMode: 'tel', dir: 'ltr', placeholder: '05X-XXX-XXXX' },
+            true,
+            WHATSAPP_HINT,
+          )}
+          {v.phone.trim() && !v.whatsapp.trim() && (
+            <button
+              type="button"
+              className="mt-1.5 cursor-pointer text-[13px] font-bold text-accent-ink underline-offset-4 hover:underline"
+              onClick={() => setV((s) => ({ ...s, whatsapp: s.phone }))}
+            >
+              אותו מספר כמו הטלפון
+            </button>
+          )}
+        </div>
         {input('publicEmail', tb.email, {
           type: 'email',
           inputMode: 'email',
