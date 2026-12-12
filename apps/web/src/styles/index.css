@@ -939,11 +939,196 @@
     border-inline-start: 1px solid var(--color-line);
   }
 }
-.business-story {
-  display: grid;
+/* "About the business": a card like the details card above it, with the photos, the owner's
+   words (or a short welcome when there are none), highlights and the business's networks. */
+.biz-about {
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-line);
+  border-radius: 1.5rem;
+  background: white;
+  box-shadow: 0 8px 28px rgb(21 25 54 / 7%);
+}
+.biz-about-head {
+  display: flex;
   align-items: center;
-  gap: 1.5rem;
-  padding-top: 2rem;
+  gap: 0.85rem;
+}
+.biz-about-badge {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.95rem;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+.biz-about-badge svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+.biz-about-title {
+  font-size: 1.375rem;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.biz-about-kind {
+  margin-top: 0.15rem;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-accent-ink);
+}
+.biz-about-layout {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+.biz-about-body {
+  min-width: 0;
+}
+.biz-about-media {
+  min-width: 0;
+}
+.biz-about-text {
+  max-width: 62ch;
+  font-size: 16px;
+  line-height: 1.75;
+  color: color-mix(in srgb, var(--color-ink) 86%, white);
+  overflow-wrap: anywhere;
+}
+.biz-about-story {
+  position: relative;
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid var(--color-accent);
+}
+.biz-about-text[data-clamped] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+.biz-about-text[data-overflow] {
+  mask-image: linear-gradient(to bottom, black 60%, transparent);
+}
+.biz-about-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  margin-inline-start: -0.9rem;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--color-accent-ink);
+  cursor: pointer;
+}
+.biz-about-more:hover {
+  background: var(--color-accent-soft);
+}
+.biz-about-welcome {
+  padding: 1rem 1.1rem;
+  border-radius: 1.1rem;
+  background:
+    radial-gradient(
+      16rem 8rem at 100% 0%,
+      color-mix(in srgb, var(--color-accent) 12%, transparent),
+      transparent 70%
+    ),
+    var(--color-paper);
+}
+.biz-about-welcome-title {
+  font-size: 1.125rem;
+  font-weight: 900;
+}
+.biz-about-welcome .biz-about-text {
+  margin-top: 0.25rem;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.biz-perks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+.biz-perk {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.8rem 0.85rem;
+  border: 1px solid var(--color-line);
+  border-radius: 1.1rem;
+  background: linear-gradient(160deg, white, color-mix(in srgb, var(--color-accent-soft) 70%, white));
+}
+.biz-perk:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.biz-perk-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.7rem;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+}
+.biz-perk-title {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.biz-perk-note {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--color-muted);
+}
+@container (min-width: 40rem) {
+  .biz-about {
+    padding: 2rem;
+  }
+}
+@container (min-width: 48rem) {
+  .biz-about {
+    margin-top: 1.75rem;
+  }
+  .biz-about-badge {
+    width: 3rem;
+    height: 3rem;
+  }
+  .biz-about-title {
+    font-size: 1.625rem;
+  }
+  .biz-about-layout {
+    margin-top: 1.5rem;
+  }
+  .biz-about[data-photos] .biz-about-layout {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    align-items: start;
+    gap: 2.5rem;
+  }
+  /* Words on the start side, photos on the end side. */
+  .biz-about[data-photos] .biz-about-media {
+    order: 2;
+  }
+  .biz-about-text {
+    font-size: 17px;
+  }
+  .biz-perks {
+    grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  }
+  .biz-perk:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
 }
 /* The miniature booking demo opens on services. The full business page and editor include contact details. */
 .landing [data-business-page] .business-intro {
@@ -965,12 +1150,6 @@
 }
 .landing .calendar-preview-nav img {
   filter: brightness(0) invert(1);
-}
-@container (min-width: 48rem) {
-  .business-story:has(> :nth-child(2)) {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    gap: 3rem;
-  }
 }
 @media (max-width: 639px) {
   .landing-benefits ul {
@@ -1912,29 +2091,9 @@ summary.list-none::-webkit-details-marker {
   opacity: 1;
   transform: none;
 }
-.biz-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.1rem;
-}
-.biz-facts li {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.25rem;
-  padding: 0.3rem 0.85rem;
-  border-radius: 999px;
-  background: white;
-  box-shadow:
-    0 1px 2px rgb(21 25 54 / 6%),
-    0 0 0 1px rgb(21 25 54 / 6%);
-  font-size: 14px;
-  font-weight: 600;
-}
 /* "Follow us": story bubbles in the networks' own colours. */
 .biz-follow {
-  margin-top: 1.75rem;
+  margin-top: 1.25rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2077,6 +2236,24 @@ button.biz-story:hover .biz-story-face {
   color: var(--color-accent-ink);
 }
 
+/* Which photo of how many, over the phone photo strip. */
+.photo-count {
+  position: absolute;
+  top: 0.65rem;
+  inset-inline-start: 0.65rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(21 25 54 / 62%);
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
 /* Photos open in the viewer: a soft zoom and an expand hint on hover. */
 .photo-zoom:focus-visible {
   outline: 3px solid var(--color-accent);

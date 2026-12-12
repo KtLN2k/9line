@@ -13,6 +13,7 @@ import {
   CalendarCheck,
   CalendarPlus,
   Check,
+  ChevronDown,
   Clock,
   Globe,
   House,
@@ -27,6 +28,7 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
+  Store,
   Users,
   X,
 } from 'lucide-react';
@@ -57,7 +59,7 @@ import { ArrowForward } from '../ui/DirIcons';
 import { Heading, HeadingOffset } from './heading';
 import { groupHours } from './hours';
 import { InlineSchedule } from './InlineSchedule';
-import { PhotoMosaic } from './PhotoMosaic';
+import { businessPhotos, PhotoMosaic } from './PhotoMosaic';
 import { SavePageSheet, SavePrompt } from './SaveToPhone';
 import { SocialGlyph, type SocialKind, socialHandles, socialHref } from './social';
 
@@ -1081,41 +1083,114 @@ function AboutSection({
   canBook: boolean;
   embedded: boolean;
 }) {
+  const titleId = `${usePage().ids.main}-about`;
   const socials = socialHandles(b);
-  const facts: { icon: ReactNode; text: string }[] = [];
-  const ic = 'size-4 text-accent-ink';
-  if (canBook) facts.push({ icon: <CalendarCheck className={ic} aria-hidden />, text: t.facts.online });
-  if (canBook) facts.push({ icon: <ShieldCheck className={ic} aria-hidden />, text: t.facts.noPrepay });
+  const photos = businessPhotos(b);
+  const perks: { icon: ReactNode; title: string; note: string }[] = [];
+  const ic = 'size-[18px]';
+  if (canBook) perks.push({ icon: <CalendarCheck className={ic} aria-hidden />, ...t.perks.online });
+  if (canBook) perks.push({ icon: <ShieldCheck className={ic} aria-hidden />, ...t.perks.noPrepay });
   if (b.services.length > 1)
-    facts.push({ icon: <Sparkles className={ic} aria-hidden />, text: t.facts.services(b.services.length) });
+    perks.push({ icon: <Sparkles className={ic} aria-hidden />, ...t.perks.services(b.services.length) });
   if (b.staff.length > 1)
-    facts.push({ icon: <Users className={ic} aria-hidden />, text: t.facts.team(b.staff.length) });
+    perks.push({ icon: <Users className={ic} aria-hidden />, ...t.perks.team(b.staff.length) });
   if (canBook && b.services.filter((x) => x.combinable).length > 1)
-    facts.push({ icon: <Plus className={ic} aria-hidden />, text: t.facts.combine });
-  if (!b.description && b.gallery.length === 0 && socials.length === 0) return null;
+    perks.push({ icon: <Plus className={ic} aria-hidden />, ...t.perks.combine });
+  const description = (b.description ?? '').trim();
+  if (!description && photos.length === 0 && socials.length === 0 && perks.length === 0) return null;
+  const kind = b.categoryLabel ?? he.categories[b.category];
   return (
-    <div className="business-story" data-reveal="">
-      <div>
-        <Heading level={2} className="text-2xl font-bold">
-          {t.about}
-        </Heading>
-        <p className="mt-3 max-w-prose leading-relaxed whitespace-pre-line">{b.description || b.name}</p>
-        {facts.length > 0 && (
-          <ul className="biz-facts">
-            {facts.map((f) => (
-              <li key={f.text}>
-                {f.icon}
-                {f.text}
-              </li>
-            ))}
-          </ul>
-        )}
-        {socials.length > 0 && <SocialLinks business={b} />}
-      </div>
-      {b.gallery.length > 0 && (
+    <section
+      className="biz-about"
+      aria-labelledby={titleId}
+      data-reveal=""
+      data-photos={photos.length || undefined}
+    >
+      <header className="biz-about-head">
+        <span className="biz-about-badge" aria-hidden>
+          <Store />
+        </span>
         <div className="min-w-0">
-          <PhotoMosaic business={b} embedded={embedded} />
+          <Heading level={2} id={titleId} className="biz-about-title">
+            {t.about}
+          </Heading>
+          {kind && <p className="biz-about-kind">{kind}</p>}
         </div>
+      </header>
+      <div className="biz-about-layout">
+        {photos.length > 0 && (
+          <div className="biz-about-media">
+            <PhotoMosaic business={b} embedded={embedded} />
+          </div>
+        )}
+        <div className="biz-about-body">
+          {description ? (
+            <AboutText text={description} />
+          ) : (
+            <div className="biz-about-welcome">
+              <p className="biz-about-welcome-title">{t.aboutWelcome}</p>
+              <p className="biz-about-text">{canBook ? t.aboutWelcomeBook : t.aboutWelcomeInfo}</p>
+            </div>
+          )}
+          {perks.length > 0 && (
+            <ul className="biz-perks">
+              {perks.map((p) => (
+                <li key={p.title} className="biz-perk">
+                  <span className="biz-perk-icon">{p.icon}</span>
+                  <span className="min-w-0">
+                    <span className="biz-perk-title">{p.title}</span>
+                    <span className="biz-perk-note">{p.note}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {socials.length > 0 && <SocialLinks business={b} />}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The owner's own words. A long text opens at a few lines, with a button to read the rest. */
+function AboutText({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const textId = useId();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the text changes
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    const measure = () => setLong(el.scrollHeight > el.clientHeight + 2);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  return (
+    <div className="biz-about-story">
+      <p
+        ref={ref}
+        id={textId}
+        className="biz-about-text whitespace-pre-line"
+        data-clamped={!open ? '' : undefined}
+        data-overflow={long && !open ? '' : undefined}
+      >
+        {text}
+      </p>
+      {(long || open) && (
+        <button
+          type="button"
+          className="biz-about-more"
+          aria-expanded={open}
+          aria-controls={textId}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? t.readLess : t.readMore}
+          <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
       )}
     </div>
   );
