@@ -19,12 +19,7 @@ import {
 import { ChevronForward } from '../components/ui/DirIcons';
 import { ApiFailure, api } from '../lib/api';
 import { fmtLongDate, fmtTime } from '../lib/format';
-import {
-  forgetBooking,
-  keepLinks,
-  loadMyBookings,
-  type MyBooking,
-} from '../lib/myBookings';
+import { forgetBooking, keepLinks, loadMyBookings, type MyBooking } from '../lib/myBookings';
 import { useTitle } from '../lib/useTitle';
 
 const tr = he.myBookings;
