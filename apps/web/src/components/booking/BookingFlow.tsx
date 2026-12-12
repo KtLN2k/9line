@@ -39,17 +39,13 @@ function newKey(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** The booking as a calendar event, for the "add to my calendar" buttons. */
-export function bookingCalendarEvent(
-  b: PublicBusiness,
-  c: Created['booking'],
-  manageUrl: string | null,
-): CalendarEventInput {
+/** The event details sent to an external calendar must omit the private booking-management link. */
+function bookingCalendarEvent(b: PublicBusiness, c: Created['booking']): CalendarEventInput {
   return {
     title: `${c.serviceName} · ${b.name}`,
     startsAt: c.startsAt,
     endsAt: c.endsAt,
-    details: `${tb.confirmationNumber}: ${c.code}${manageUrl ? `\n${tb.manageLink}: ${manageUrl}` : ''}`,
+    details: `${tb.confirmationNumber}: ${c.code}`,
     location: [b.address, b.city].filter(Boolean).join(', ') || null,
     timeZone: b.timezone,
   };
@@ -696,7 +692,7 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
         </p>
       )}
       {!created.sandbox && (
-        <AddToCalendar event={bookingCalendarEvent(b, c, manageUrl)} manageToken={created.manageToken} />
+        <AddToCalendar event={bookingCalendarEvent(b, c)} manageToken={created.manageToken} />
       )}
       {manageUrl && (
         <div className="flex flex-col gap-2 rounded-xl border border-line p-3">

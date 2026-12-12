@@ -110,7 +110,7 @@ function manageParts(b: BookingEmailData): Pick<EmailContent, 'action' | 'links'
                 title: `${b.serviceName} · ${b.businessName}`,
                 startsAt: b.startsAt,
                 endsAt: b.endsAt,
-                details: `ניהול התור: ${b.manage.manage}`,
+                details: 'נקבע דרך 9line',
                 location: b.address,
                 timeZone: b.timeZone,
               }),

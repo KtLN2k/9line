@@ -176,7 +176,7 @@ export function ManagePage() {
                       title: `${b.serviceName} · ${biz.name}`,
                       startsAt: b.startsAt,
                       endsAt: b.endsAt,
-                      details: `${he.booking.confirmationNumber}: ${b.code}\n${he.booking.manageLink}: ${window.location.origin}/m/${token}`,
+                      details: `${he.booking.confirmationNumber}: ${b.code}`,
                       location: biz.address,
                       timeZone: tz,
                     }}

@@ -99,6 +99,8 @@ test.describe('calendar shortcuts', () => {
       'href',
       /calendar\.google\.com\/calendar\/render\?action=TEMPLATE/,
     );
+    await expect(links.nth(1)).not.toHaveAttribute('href', new RegExp(manageToken));
+    await expect(links.nth(2)).not.toHaveAttribute('href', new RegExp(manageToken));
     await expectNoHorizontalScroll(c);
     await customer.close();
   });

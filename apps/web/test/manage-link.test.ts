@@ -115,7 +115,7 @@ describe('manage links in customer emails', () => {
     expect(g.searchParams.get('dates')).toBe(
       `${utcStamp(created.booking.startsAt)}/${utcStamp(created.booking.endsAt)}`,
     );
-    expect(g.searchParams.get('details')).toContain(`/m/${token}`);
+    expect(g.href).not.toContain(token);
     expect(mail?.text).toContain('משך: שעה');
     expect(mail?.text).toContain('טלפון העסק: ');
     expect(mail?.html).toContain('ניהול התור');
