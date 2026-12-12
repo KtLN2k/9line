@@ -10,6 +10,7 @@
 
 import { api } from './api';
 import type { PushState } from './push';
+import { serviceWorkerRegistering } from './pwa';
 
 function standalone(): boolean {
   return (
@@ -50,7 +51,8 @@ function serverKey(): Promise<string | null> {
 }
 
 async function registration(): Promise<ServiceWorkerRegistration | null> {
-  const reg = await navigator.serviceWorker.getRegistration();
+  // On a first visit the worker is registered only once the page has loaded: wait for it.
+  const reg = (await navigator.serviceWorker.getRegistration()) ?? (await serviceWorkerRegistering());
   if (!reg) return null;
   // A fresh registration may still be installing: wait until it can receive pushes.
   return reg.active ? reg : navigator.serviceWorker.ready;

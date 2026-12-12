@@ -222,9 +222,9 @@ auth.post('/login', async (c) => {
 });
 
 auth.post('/logout', async (c) => {
-  // Older clients send an empty body. Only the native session can remove its notification token.
-  const input =
-    c.get('client') === 'native' ? LogoutInput.safeParse(await c.req.json().catch(() => null)) : null;
+  // Older clients send an empty body. The app sends its notification token, a browser its push
+  // endpoint; either is removed together with the session, and only for this user.
+  const input = LogoutInput.safeParse(await c.req.json().catch(() => null));
   await destroySession(c, input?.data?.pushToken);
   return c.json({ ok: true });
 });
