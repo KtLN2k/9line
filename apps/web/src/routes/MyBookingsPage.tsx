@@ -32,6 +32,8 @@ const tr = he.myBookings;
 
 interface Live {
   status: BookingStatus;
+  /** Still a request (manual approval): waiting, or closed without becoming a booking. */
+  request?: 'pending' | 'declined' | 'expired' | 'withdrawn';
   startsAt: number;
   endsAt: number;
   serviceName: string;
@@ -41,9 +43,34 @@ interface Live {
   timezone: string;
 }
 
-interface ManageData {
-  booking: { code: string; status: BookingStatus; startsAt: number; endsAt: number; serviceName: string };
-  business: { slug: string; name: string; timezone: string };
+type ManageData =
+  | {
+      booking: { code: string; status: BookingStatus; startsAt: number; endsAt: number; serviceName: string };
+      business: { slug: string; name: string; timezone: string };
+    }
+  | {
+      request: {
+        status: NonNullable<Live['request']>;
+        startsAt: number;
+        endsAt: number;
+        serviceName: string;
+      };
+      business: { slug: string; name: string; timezone: string };
+    };
+
+function liveOf(d: ManageData): Live {
+  const item = 'booking' in d ? d.booking : d.request;
+  return {
+    status: 'booking' in d ? d.booking.status : d.request.status === 'pending' ? 'confirmed' : 'canceled',
+    request: 'request' in d ? d.request.status : undefined,
+    startsAt: item.startsAt,
+    endsAt: item.endsAt,
+    serviceName: item.serviceName,
+    code: 'booking' in d ? d.booking.code : '',
+    businessName: d.business.name,
+    slug: d.business.slug,
+    timezone: d.business.timezone,
+  };
 }
 
 /** Reads each saved booking's current state, so a change made elsewhere shows here too. */
@@ -56,16 +83,7 @@ function useLive(list: SavedBooking[]) {
     for (const b of list) {
       api<ManageData>(`/public/manage/${encodeURIComponent(b.token)}`, { signal: ctrl.signal }).then(
         (d) => {
-          const v: Live = {
-            status: d.booking.status,
-            startsAt: d.booking.startsAt,
-            endsAt: d.booking.endsAt,
-            serviceName: d.booking.serviceName,
-            code: d.booking.code,
-            businessName: d.business.name,
-            slug: d.business.slug,
-            timezone: d.business.timezone,
-          };
+          const v = liveOf(d);
           setLive((m) => ({ ...m, [b.token]: v }));
           if (v.startsAt !== b.startsAt || v.serviceName !== b.serviceName)
             updateSaved(b.token, { startsAt: v.startsAt, serviceName: v.serviceName });
@@ -105,7 +123,17 @@ function BookingCard({ saved, live }: { saved: SavedBooking; live: Live | 'gone'
           <p className="mt-0.5 text-[14.5px]">
             {fmtLongDate(startsAt, tz)} · <Ltr className="font-bold">{fmtTime(startsAt, tz)}</Ltr>
           </p>
-          {l && l.status !== 'confirmed' && (
+          {l?.request === 'pending' && (
+            <p className="mt-1.5">
+              <span className="bk-pending-badge">{he.requests.statusPending}</span>
+            </p>
+          )}
+          {l?.request && l.request !== 'pending' && (
+            <p className="mt-1.5 text-[13.5px] font-bold text-muted">
+              {l.request === 'withdrawn' ? he.requests.withdrawnTitle : he.requests.declinedTitle}
+            </p>
+          )}
+          {l && !l.request && l.status !== 'confirmed' && (
             <p className="mt-1.5">
               <StatusBadge status={l.status} />
             </p>
@@ -167,13 +195,13 @@ function Lookup({ open: initiallyOpen }: { open: boolean }) {
       // Fill the entries from the booking itself, so the list shows what it is.
       await Promise.all(
         tokens.map(async (token) => {
-          const d = await api<ManageData>(`/public/manage/${encodeURIComponent(token)}`);
+          const v = liveOf(await api<ManageData>(`/public/manage/${encodeURIComponent(token)}`));
           saveBooking({
             token,
-            slug: d.business.slug,
-            businessName: d.business.name,
-            serviceName: d.booking.serviceName,
-            startsAt: d.booking.startsAt,
+            slug: v.slug,
+            businessName: v.businessName,
+            serviceName: v.serviceName,
+            startsAt: v.startsAt,
           });
         }),
       );

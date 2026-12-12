@@ -1,6 +1,16 @@
 import { formatDuration, formatPrice, parseIsoDate, weekdayOf } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Ban, CalendarDays, ChevronDown, type LucideIcon, Paintbrush, Plus, Share2 } from 'lucide-react';
+import {
+  Ban,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Hourglass,
+  type LucideIcon,
+  Paintbrush,
+  Plus,
+  Share2,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { StaffAvatar } from '../../components/booking/parts';
@@ -16,9 +26,10 @@ import {
   StatusBadge,
 } from '../../components/ui';
 import { ChevronForward } from '../../components/ui/DirIcons';
-import { api } from '../../lib/api';
+import { ApiFailure, api } from '../../lib/api';
 import { fmtDayMonth, fmtMinutes, fmtTime, fmtTodayLong } from '../../lib/format';
 import { useSession } from '../../lib/session';
+import { useToast } from '../../lib/toast';
 import { DATA_CHANGED, useLoad } from '../../lib/useLoad';
 import { useTitle } from '../../lib/useTitle';
 import { bizPath, useBusiness } from './BusinessContext';
@@ -53,6 +64,149 @@ interface OverviewData {
   free: { minutes: number; staff: number };
   /** Today and the six days after it, with the bookings each holds. */
   days?: { date: string; count: number }[];
+  /** Manual approval: requests waiting for the owner's answer. */
+  requests?: PendingRequest[];
+}
+
+interface PendingRequest {
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  serviceName: string;
+  priceAgorot: number;
+  staffId: string | null;
+  note: string | null;
+  expiresAt: number;
+  customerName: string;
+  customerPhone: string | null;
+}
+
+const tq = he.requests;
+
+/**
+ * Requests that hold a time until the owner says yes or no. Approving books it at once; declining
+ * asks first, because the customer is told and the time is freed.
+ */
+function RequestsPanel({
+  requests,
+  tz,
+  staffName,
+  onDone,
+}: {
+  requests: PendingRequest[];
+  tz: string;
+  staffName: (id: string | null) => string | undefined;
+  onDone: (bookingId?: string) => void;
+}) {
+  const { bundle } = useBusiness();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [declining, setDeclining] = useState<PendingRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function act(r: PendingRequest, how: 'approve' | 'decline') {
+    setBusy(`${r.id}:${how}`);
+    setError(null);
+    try {
+      const res = await api<{ bookingId?: string }>(bizPath(bundle, `/requests/${r.id}/${how}`), {
+        method: 'POST',
+      });
+      toast(how === 'approve' ? tq.approved(r.customerName) : tq.declined);
+      setDeclining(null);
+      onDone(res.bookingId);
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+      setDeclining(null);
+      onDone();
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <section aria-labelledby="ov-requests-title" className="ov-requests p-4 sm:p-5">
+      <div className="mb-2 flex items-center gap-2.5">
+        <span className="grid size-9 place-items-center rounded-xl bg-[#fdf1dc] text-[#8a5a00]" aria-hidden>
+          <Hourglass className="size-[18px]" />
+        </span>
+        <div className="min-w-0">
+          <h2 id="ov-requests-title" className="text-[17px] leading-tight font-extrabold">
+            {tq.panelTitle}
+          </h2>
+          <p className="text-[13.5px] text-muted">{tq.panelCount(requests.length)}</p>
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="mb-2 rounded-lg bg-danger/8 p-2.5 text-[14px] font-medium text-danger">
+          {error}
+        </p>
+      )}
+      <ul>
+        {requests.map((r) => {
+          const who = staffName(r.staffId);
+          return (
+            <li key={r.id} className="ov-request flex flex-wrap items-center gap-x-4 gap-y-3 py-3">
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="truncate text-[16px] font-extrabold">{r.customerName}</p>
+                <p className="text-[14.5px]">
+                  {r.serviceName} · {fmtDayMonth(r.startsAt, tz)} ·{' '}
+                  <Ltr className="font-bold">{fmtTime(r.startsAt, tz)}</Ltr>
+                  {who && <span className="text-muted"> · {who}</span>}
+                </p>
+                {r.note && <p className="mt-0.5 line-clamp-2 text-[13.5px] text-muted">״{r.note}״</p>}
+                <p className="mt-0.5 text-[12.5px] font-semibold text-[#8a5a00]">
+                  {tq.openUntil(`${fmtDayMonth(r.expiresAt, tz)} ${fmtTime(r.expiresAt, tz)}`)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  loading={busy === `${r.id}:approve`}
+                  disabled={busy !== null}
+                  aria-label={tq.approveLabel(r.customerName)}
+                  onClick={() => void act(r, 'approve')}
+                >
+                  <Check className="size-4" aria-hidden />
+                  {tq.approve}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy !== null}
+                  aria-label={tq.declineLabel(r.customerName)}
+                  onClick={() => setDeclining(r)}
+                >
+                  {tq.decline}
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <Dialog
+        open={declining !== null}
+        onClose={() => setDeclining(null)}
+        title={tq.declineConfirmTitle}
+        variant="modal"
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="danger"
+              loading={declining !== null && busy === `${declining.id}:decline`}
+              onClick={() => declining && void act(declining, 'decline')}
+            >
+              {tq.declineConfirm}
+            </Button>
+            <Button variant="ghost" onClick={() => setDeclining(null)}>
+              {tq.keep}
+            </Button>
+          </>
+        }
+      >
+        <p>{declining ? tq.declineConfirmBody(declining.customerName) : ''}</p>
+      </Dialog>
+    </section>
+  );
 }
 
 function Stat({
@@ -599,6 +753,14 @@ export function OverviewPage() {
       )}
       {data && (
         <div className="mb-5 flex flex-col gap-4">
+          {data.requests && data.requests.length > 0 && (
+            <RequestsPanel
+              requests={data.requests}
+              tz={tz}
+              staffName={(id) => (multiStaff && id ? staffName.get(id) : undefined)}
+              onDone={(id) => (id ? changed(id) : reload())}
+            />
+          )}
           <TodaySummary
             clients={active.length}
             done={done}

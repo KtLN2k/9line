@@ -6,6 +6,7 @@ import {
   CalendarClock,
   CalendarPlus,
   CalendarX,
+  Hourglass,
   Link2Off,
   Mail,
   Search,
@@ -587,6 +588,7 @@ function NotificationIcon({ type }: { type: string }) {
     booking_rescheduled: [CalendarClock, 'bg-pink-soft text-pink'],
     booking_canceled: [CalendarX, 'bg-paper text-muted'],
     booking_upcoming: [AlarmClock, 'bg-accent text-white'],
+    booking_requested: [Hourglass, 'bg-[#fdf1dc] text-[#8a5a00]'],
     calendar_reconnect: [Link2Off, 'bg-danger/10 text-danger'],
     calendar_sync_failed: [TriangleAlert, 'bg-warning/10 text-warning'],
   };
@@ -632,6 +634,8 @@ export function NotificationsPage() {
         .then(() => window.dispatchEvent(new Event('9line:notifications-read')));
     }
     if (n.type in CALENDAR_ALERTS) navigate('/app/integrations');
+    // A request is answered from the home screen's panel, where approve and decline sit.
+    else if (n.type === 'booking_requested') navigate('/app');
     else if (n.bookingId) setOpen(n.bookingId);
   }
   return (
@@ -655,7 +659,7 @@ export function NotificationsPage() {
         <ul className="flex flex-col gap-2.5">
           {data.notifications.map((n) => {
             const alert = CALENDAR_ALERTS[n.type];
-            const actionable = Boolean(alert || n.bookingId);
+            const actionable = Boolean(alert || n.bookingId || n.type === 'booking_requested');
             return (
               <li key={n.id}>
                 <button

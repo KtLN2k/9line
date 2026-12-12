@@ -22,7 +22,7 @@
 
 1. **הדומיין פעיל ב־Cloudflare.** הסטטוס של `9line.co.il` צריך להיות Active (הסעיף "הדומיין 9line.co.il" ב־`APP-PLAN.md`).
 2. **אימות מסד הנתונים:** בודקים שה־binding בשם `DB` בסביבת `production` מפנה ל־`9line-db` בחשבון Cloudflare.
-3. **החלת המיגרציות על הייצור** (0001 עד 0013, לפי הסדר):
+3. **החלת המיגרציות על הייצור** (0001 עד 0014, לפי הסדר):
    ```sh
    pnpm exec wrangler d1 migrations list 9line-db --env production --remote
    pnpm exec wrangler d1 migrations apply 9line-db --env production --remote

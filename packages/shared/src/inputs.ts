@@ -216,6 +216,8 @@ export const PolicyInput = z.object({
   horizonDays: z.number().int().min(1).max(365),
   cancelWindowMinutes: z.number().int().min(0).max(10_080),
   cancellationPolicy: optionalText(400),
+  /** Left out by callers that don't show the switch; the setting then stays as it is. */
+  approvalRequired: z.boolean().optional(),
 });
 
 export const NotificationSettingsInput = z.object({

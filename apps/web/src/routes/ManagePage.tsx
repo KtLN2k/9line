@@ -50,11 +50,23 @@ interface ManageData {
   };
 }
 
+interface RequestData {
+  request: {
+    status: 'pending' | 'declined' | 'expired' | 'withdrawn';
+    startsAt: number;
+    endsAt: number;
+    serviceName: string;
+    priceAgorot: number;
+    expiresAt: number;
+  };
+  business: { slug: string; name: string; timezone: string; address: string | null; phone: string | null };
+}
+
 export function ManagePage() {
   const { token = '' } = useParams();
   useTitle(`${tm.title} · 9line`);
   const { data, error, loading, reload } = useLoad(
-    (signal) => api<ManageData>(`/public/manage/${encodeURIComponent(token)}`, { signal }),
+    (signal) => api<ManageData | RequestData>(`/public/manage/${encodeURIComponent(token)}`, { signal }),
     [token],
   );
   const [mode, setMode] = useState<'view' | 'cancel' | 'reschedule'>('view');
@@ -67,19 +79,20 @@ export function ManagePage() {
   const [params, setParams] = useSearchParams();
   const action = params.get('action');
   useEffect(() => {
-    if (!data || !action) return;
+    if (!data || !action || !('booking' in data)) return;
     if (data.booking.canChange && (action === 'cancel' || action === 'reschedule')) setMode(action);
     setParams({}, { replace: true });
   }, [data, action, setParams]);
   // Opening the link on a device keeps the booking in "My bookings" there too.
   useEffect(() => {
     if (!data) return;
+    const item = 'booking' in data ? data.booking : data.request;
     saveBooking({
       token,
       slug: data.business.slug,
       businessName: data.business.name,
-      serviceName: data.booking.serviceName,
-      startsAt: data.booking.startsAt,
+      serviceName: item.serviceName,
+      startsAt: item.startsAt,
     });
   }, [data, token]);
 
@@ -98,9 +111,17 @@ export function ManagePage() {
     }
   }
 
-  const b = data?.booking;
-  const biz = data?.business;
+  const request = data && 'request' in data ? data : null;
+  const full = data && 'booking' in data ? data : null;
+  const b = full?.booking;
+  const biz = full?.business;
   const tz = biz?.timezone ?? 'Asia/Jerusalem';
+  useEffect(() => {
+    // While the business decides, the page keeps itself current.
+    if (request?.request.status !== 'pending') return;
+    const t = window.setInterval(reload, 60_000);
+    return () => window.clearInterval(t);
+  }, [request?.request.status, reload]);
   return (
     <div className="min-h-dvh bg-paper">
       <SkipLink />
@@ -122,6 +143,7 @@ export function ManagePage() {
           ) : (
             <ErrorState message={error.message} onRetry={reload} offline={error.code === 'OFFLINE'} />
           ))}
+        {request && <RequestView token={token} data={request} onChanged={reload} />}
         {b && biz && (
           <div className="flex flex-col gap-5">
             <div className="rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-5 sm:p-6">
@@ -256,6 +278,123 @@ export function ManagePage() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+const tq = he.requests;
+
+/** A booking that is still a request: where it stands, and a way to take it back while it waits. */
+function RequestView({
+  token,
+  data,
+  onChanged,
+}: {
+  token: string;
+  data: RequestData;
+  onChanged: () => void;
+}) {
+  const r = data.request;
+  const biz = data.business;
+  const tz = biz.timezone;
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const until = `${fmtLongDate(r.expiresAt, tz)} בשעה ${fmtTime(r.expiresAt, tz)}`;
+  const [title, body] =
+    r.status === 'pending'
+      ? [tq.pendingTitle, tq.pendingBody(until)]
+      : r.status === 'declined'
+        ? [tq.declinedTitle, tq.declinedBody]
+        : r.status === 'expired'
+          ? [tq.expiredTitle, tq.expiredBody]
+          : [tq.withdrawnTitle, null];
+  async function withdraw() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/public/manage/${encodeURIComponent(token)}/withdraw`, { method: 'POST' });
+      setAsking(false);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="rounded-[var(--radius-card)] border border-line/70 bg-white p-5 shadow-card sm:p-6">
+        <p className="text-[14px] text-muted">{biz.name}</p>
+        <h1 className="mt-1 text-[1.625rem] leading-tight font-extrabold">{title}</h1>
+        {body && <p className="mt-2 text-[15px]">{body}</p>}
+        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[15px]">
+          <dt className="text-muted">{he.booking.summaryService}</dt>
+          <dd className="font-bold">{r.serviceName}</dd>
+          <dt className="text-muted">{he.booking.summaryWhen}</dt>
+          <dd className={`font-bold ${r.status === 'pending' ? '' : 'line-through'}`}>
+            {fmtLongDate(r.startsAt, tz)} · <Ltr>{fmtTime(r.startsAt, tz)}</Ltr>
+          </dd>
+          <dt className="text-muted">{he.booking.summaryPrice}</dt>
+          <dd>{formatPrice(r.priceAgorot)}</dd>
+          {biz.address && (
+            <>
+              <dt className="text-muted">{he.booking.summaryWhere}</dt>
+              <dd>{biz.address}</dd>
+            </>
+          )}
+          {r.status === 'pending' && (
+            <>
+              <dt className="text-muted">סטטוס</dt>
+              <dd>
+                <span className="bk-pending-badge">{tq.statusPending}</span>
+              </dd>
+            </>
+          )}
+        </dl>
+        <FormError message={error} />
+        {r.status === 'pending' && (
+          <div className="mt-5">
+            <Button variant="danger" onClick={() => setAsking(true)}>
+              <XCircle className="size-4" aria-hidden />
+              {tq.withdraw}
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {biz.phone && (
+          <a className={buttonClass('secondary')} href={`tel:${biz.phone}`}>
+            <Phone className="size-4" aria-hidden />
+            {tm.contactBusiness} · <Ltr>{fmtPhone(biz.phone)}</Ltr>
+          </a>
+        )}
+        <Link className={buttonClass(r.status === 'pending' ? 'ghost' : 'dark')} to={`/b/${biz.slug}`}>
+          {r.status === 'pending' ? he.notifications.viewBusiness : tq.pickAnother}
+        </Link>
+        <Link className={buttonClass('ghost')} to="/my">
+          {he.myBookings.navLink}
+        </Link>
+      </div>
+      <Dialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={tq.withdrawConfirmTitle}
+        variant="modal"
+        size="sm"
+        footer={
+          <>
+            <Button variant="danger" loading={busy} onClick={() => void withdraw()}>
+              {tq.withdrawConfirm}
+            </Button>
+            <Button variant="ghost" onClick={() => setAsking(false)}>
+              {tq.keep}
+            </Button>
+          </>
+        }
+      >
+        <p>{tq.withdrawConfirmBody}</p>
+      </Dialog>
     </div>
   );
 }

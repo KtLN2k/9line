@@ -56,6 +56,7 @@ import { body, defer } from '../lib/http';
 import { issueManageToken, manageLinksDerivable } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
+import { approveRequest, closeRequest } from '../lib/requests';
 import { authRequired, businessMember, requireOwner, requireUser } from '../lib/session';
 import { checkServiceType, resolveCategory } from '../lib/taxonomy';
 import type { AppEnv } from '../lib/types';
@@ -165,7 +166,7 @@ owner.get('/:businessId', async (c) => {
       `SELECT b.id, b.slug, b.name, b.category, COALESCE(b.category_key, b.category) AS categoryKey, b.search_listed AS searchListed, p.area,
               b.timezone, b.status, b.booking_enabled AS bookingEnabled, b.onboarding_step AS onboardingStep,
               b.slot_interval_minutes AS slotIntervalMinutes, b.min_lead_minutes AS minLeadMinutes, b.horizon_days AS horizonDays,
-              b.cancel_window_minutes AS cancelWindowMinutes, b.published_at AS publishedAt, b.suspended_reason AS suspendedReason,
+              b.cancel_window_minutes AS cancelWindowMinutes, b.approval_required AS approvalRequired, b.published_at AS publishedAt, b.suspended_reason AS suspendedReason,
               p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email AS publicEmail, p.instagram, p.facebook, p.tiktok, p.website,
               p.cancellation_policy AS cancellationPolicy, p.logo_media_id AS logoMediaId, p.cover_media_id AS coverMediaId,
               p.theme_json AS themeJson
@@ -195,6 +196,7 @@ owner.get('/:businessId', async (c) => {
       pageAccent: pageTheme.accent,
       pageTheme,
       bookingEnabled: b.bookingEnabled === 1,
+      approvalRequired: b.approvalRequired === 1,
       searchListed: b.searchListed === 1,
       role: c.get('membership').role,
     },
@@ -261,7 +263,8 @@ owner.patch('/:businessId/policy', async (c) => {
   const now = Date.now();
   await c.env.DB.batch([
     c.env.DB.prepare(
-      `UPDATE businesses SET slot_interval_minutes = ?2, min_lead_minutes = ?3, horizon_days = ?4, cancel_window_minutes = ?5, updated_at = ?6 WHERE id = ?1`,
+      `UPDATE businesses SET slot_interval_minutes = ?2, min_lead_minutes = ?3, horizon_days = ?4, cancel_window_minutes = ?5,
+         approval_required = COALESCE(?7, approval_required), updated_at = ?6 WHERE id = ?1`,
     ).bind(
       bid(c),
       input.slotIntervalMinutes,
@@ -269,6 +272,7 @@ owner.patch('/:businessId/policy', async (c) => {
       input.horizonDays,
       input.cancelWindowMinutes,
       now,
+      input.approvalRequired === undefined ? null : input.approvalRequired ? 1 : 0,
     ),
     c.env.DB.prepare(
       'UPDATE business_profiles SET cancellation_policy = ?2, updated_at = ?3 WHERE business_id = ?1',
@@ -1109,7 +1113,7 @@ owner.get('/:businessId/overview', async (c) => {
   const stripDates = Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const stripStarts = stripDates.map((d) => startOfLocalDayUtc(d, biz.timezone));
   const stripEnd = startOfLocalDayUtc(addDays(today, 7), biz.timezone);
-  const [todayRows, upcoming, week, stripRows] = await c.env.DB.batch<Record<string, unknown>>([
+  const [todayRows, upcoming, week, stripRows, requests] = await c.env.DB.batch<Record<string, unknown>>([
     c.env.DB.prepare(
       `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.service_name AS serviceName,
               b.price_agorot AS priceAgorot, b.staff_id AS staffId, c.name AS customerName, c.phone_e164 AS customerPhone
@@ -1134,6 +1138,15 @@ owner.get('/:businessId/overview', async (c) => {
       `SELECT starts_at AS startsAt FROM bookings
         WHERE business_id = ?1 AND status != 'canceled' AND starts_at >= ?2 AND starts_at < ?3`,
     ).bind(biz.id, todayStart, stripEnd),
+    // Requests that wait for the owner's yes (manual approval), soonest first.
+    c.env.DB.prepare(
+      `SELECT r.id, r.starts_at AS startsAt, r.ends_at AS endsAt, r.service_name AS serviceName,
+              r.price_agorot AS priceAgorot, r.staff_id AS staffId, r.customer_note AS note, r.expires_at AS expiresAt,
+              c.name AS customerName, c.phone_e164 AS customerPhone
+         FROM booking_requests r JOIN customers c ON c.id = r.customer_id
+        WHERE r.business_id = ?1 AND r.status = 'pending' AND r.expires_at > ?2
+        ORDER BY r.starts_at LIMIT 20`,
+    ).bind(biz.id, now),
   ]);
   const days = stripDates.map((d, i) => {
     const from = stripStarts[i] as number;
@@ -1167,7 +1180,24 @@ owner.get('/:businessId/overview', async (c) => {
     upcomingCount: counts?.n ?? 0,
     free,
     days,
+    requests: requests?.results ?? [],
   });
+});
+
+// ───────────── Booking requests (manual approval) ─────────────
+owner.post('/:businessId/requests/:requestId/approve', async (c) => {
+  const user = requireUser(c);
+  const biz = await loadBusiness(c);
+  const r = await approveRequest(c.env, biz, c.req.param('requestId'), user.id);
+  defer(c, processOutbox(c.env, 10));
+  return c.json({ ok: true, bookingId: r.bookingId });
+});
+
+owner.post('/:businessId/requests/:requestId/decline', async (c) => {
+  const user = requireUser(c);
+  await closeRequest(c.env, bid(c), c.req.param('requestId'), 'declined', user.id);
+  defer(c, processOutbox(c.env, 10));
+  return c.json({ ok: true });
 });
 
 // ───────────── Calendar & bookings ─────────────
@@ -1545,10 +1575,13 @@ owner.get('/:businessId/notifications', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT n.id, n.type, n.title, n.booking_id AS bookingId, n.read_at AS readAt, n.created_at AS createdAt,
             COALESCE(CASE WHEN json_valid(n.body) THEN json_extract(n.body, '$.startsAt') END, b.starts_at) AS startsAt,
-            b.service_name AS serviceName, cu.name AS customerName
+            COALESCE(b.service_name, r.service_name) AS serviceName, COALESCE(cu.name, rc.name) AS customerName
        FROM notifications n
        LEFT JOIN bookings b ON b.id = n.booking_id
        LEFT JOIN customers cu ON cu.id = b.customer_id
+       LEFT JOIN booking_requests r ON n.type = 'booking_requested' AND json_valid(n.body)
+            AND r.id = json_extract(n.body, '$.requestId') AND r.business_id = n.business_id
+       LEFT JOIN customers rc ON rc.id = r.customer_id
       WHERE n.business_id = ?1 AND (n.user_id IS NULL OR n.user_id = ?2)
       ORDER BY n.created_at DESC LIMIT 50`,
   )

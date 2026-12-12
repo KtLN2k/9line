@@ -618,3 +618,50 @@ fieldset.ov-chips {
   font-size: 14px;
   font-weight: 800;
 }
+
+/* ───────────── Manual approval ───────────── */
+/* A request that waits for the business: an hourglass in warm tones instead of the check. */
+.bk-done[data-pending] {
+  background: #f5b041;
+  color: #3d2600;
+  box-shadow:
+    0 0 0 10px #fdf1dc,
+    var(--shadow-cta);
+}
+.bk-pending-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 999px;
+  background: #fdf1dc;
+  padding: 0.25rem 0.75rem;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--color-warning);
+}
+.bk-pending-badge::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #e59400;
+}
+
+/* The owner's list of requests: a warm panel above the day. */
+.ov-requests {
+  border-radius: var(--radius-card);
+  background: linear-gradient(180deg, #fff8ec, var(--color-white) 5rem);
+  box-shadow: var(--shadow-card);
+  outline: 1.5px solid #f6dcaa;
+  outline-offset: -1.5px;
+}
+.ov-request + .ov-request {
+  border-top: 1px solid var(--color-line);
+}
+@media (forced-colors: active) {
+  .bk-done[data-pending],
+  .bk-pending-badge,
+  .ov-requests {
+    outline: 1px solid CanvasText;
+  }
+}

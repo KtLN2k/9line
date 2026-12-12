@@ -49,6 +49,7 @@ function PolicyForm() {
     horizonDays: b.horizonDays,
     cancelWindowMinutes: b.cancelWindowMinutes,
     cancellationPolicy: b.cancellationPolicy ?? '',
+    approvalRequired: b.approvalRequired ?? false,
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,6 +123,12 @@ function PolicyForm() {
           )}
         </Field>
       </div>
+      <Toggle
+        checked={v.approvalRequired}
+        onChange={(on) => setV({ ...v, approvalRequired: on })}
+        label={he.requests.settingLabel}
+        hint={he.requests.settingHint}
+      />
       <Field label="מדיניות ביטולים (טקסט ללקוחות)" optional>
         {({ id }) => (
           <Textarea

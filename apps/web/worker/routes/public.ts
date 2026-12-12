@@ -40,6 +40,7 @@ import { bookingIcs } from '../lib/ics';
 import { issueManageToken } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
+import { closeRequest, createRequest, requestForToken } from '../lib/requests';
 import type { AppEnv } from '../lib/types';
 import { isPushEndpoint } from '../lib/webpush';
 
@@ -148,6 +149,37 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     phone: input.phone,
     email: input.email,
   });
+  if (biz.approval_required === 1) {
+    // Manual approval: a request that holds the time until the owner answers.
+    const req = await createRequest(c.env, {
+      business: biz,
+      service,
+      addOnServiceIds: ids.slice(1),
+      staffIds: slot.staffIds,
+      startsAt: input.startsAt,
+      customerId,
+      note: input.note,
+      idempotencyKey: input.idempotencyKey,
+    });
+    defer(c, processOutbox(c.env, 10));
+    return c.json(
+      {
+        booking: {
+          code: '',
+          startsAt: input.startsAt,
+          endsAt: input.startsAt + service.duration_minutes * 60_000,
+          serviceName: service.name,
+          priceAgorot: service.price_agorot,
+        },
+        manageToken: req.token,
+        replay: req.replay,
+        pending: true,
+        expiresAt: req.expiresAt,
+        confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+      },
+      req.replay ? 200 : 201,
+    );
+  }
   const manageToken = await issueManageToken(c.env);
   // Try each free staff member in order; the reservation constraint arbitrates concurrent requests.
   let created: Awaited<ReturnType<typeof createBooking>> | null = null;
@@ -296,8 +328,44 @@ function canChange(b: ManageRow): boolean {
   return b.status === 'confirmed' && Date.now() <= b.starts_at - b.b_cancel_window * 60_000;
 }
 
+/** A link whose booking is still a request (manual approval): its state, for the customer. */
+async function requestView(c: Context<AppEnv>) {
+  const token = c.req.param('token') ?? '';
+  if (token.length < 20 || token.length > 100) return null;
+  const r = await requestForToken(c.env.DB, token);
+  if (!r || r.status === 'approved') return null;
+  const status = r.status === 'pending' && r.expires_at <= Date.now() ? 'expired' : r.status;
+  return {
+    request: {
+      status,
+      startsAt: r.starts_at,
+      endsAt: r.ends_at,
+      serviceName: r.service_name,
+      priceAgorot: r.price_agorot,
+      expiresAt: r.expires_at,
+    },
+    business: {
+      slug: r.b_slug,
+      name: r.b_name,
+      timezone: r.b_timezone,
+      address: [r.b_address, r.b_city].filter(Boolean).join(', ') || null,
+      phone: r.b_phone,
+    },
+    row: r,
+  };
+}
+
 publicApi.get('/manage/:token', async (c) => {
-  const b = await manageBooking(c);
+  const b = await manageBooking(c).catch(async (err) => {
+    if (!(err instanceof ApiError) || err.code !== 'NOT_FOUND') throw err;
+    const view = await requestView(c);
+    if (!view) throw err;
+    return view;
+  });
+  if ('request' in b) {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ request: b.request, business: b.business });
+  }
   c.header('Cache-Control', 'no-store');
   return c.json({
     booking: {
@@ -383,6 +451,15 @@ publicApi.post('/manage/:token/reschedule', async (c) => {
   const staffId = slot.staffIds.includes(b.staff_id) ? b.staff_id : (slot.staffIds[0] as string);
   await rescheduleBooking(c.env.DB, b, input.startsAt, staffId, { type: 'customer', userId: null });
   defer(c, processOutbox(c.env, 10));
+  return c.json({ ok: true });
+});
+
+/** The customer takes back a request that still waits for the owner. */
+publicApi.post('/manage/:token/withdraw', async (c) => {
+  await rateLimit(c, 'manage', { limit: 120, windowSeconds: 300 });
+  const view = await requestView(c);
+  if (!view) throw new ApiError('NOT_FOUND');
+  await closeRequest(c.env, view.row.business_id, view.row.id, 'withdrawn', null);
   return c.json({ ok: true });
 });
 

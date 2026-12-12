@@ -29,6 +29,8 @@ export interface BookingBusiness {
   min_lead_minutes: number;
   horizon_days: number;
   cancel_window_minutes: number;
+  /** 1 when online bookings are requests the owner approves first. */
+  approval_required?: number;
 }
 
 export interface BookingService {
@@ -41,7 +43,7 @@ export interface BookingService {
 }
 
 export const BUSINESS_COLUMNS =
-  'id, slug, name, timezone, status, booking_enabled, slot_interval_minutes, min_lead_minutes, horizon_days, cancel_window_minutes';
+  'id, slug, name, timezone, status, booking_enabled, slot_interval_minutes, min_lead_minutes, horizon_days, cancel_window_minutes, approval_required';
 
 export async function loadService(db: D1Database, businessId: string, serviceId: string, activeOnly = true) {
   const s = await db
@@ -380,6 +382,14 @@ export interface CreateBookingArgs {
   actorUserId: string | null;
   /** From issueManageToken: stored as a hash; the token itself goes back to the caller once. */
   manageToken: { id: string; token: string } | null;
+  /** An approved request: its link, kept as a hash, becomes this booking's manage link. */
+  manageTokenHash?: { id: string; hash: string };
+  /** Statements that run first in the same batch (a guard, freeing a request's hold). */
+  prelude?: D1PreparedStatement[];
+  /** Statements that run last in the same batch, given the new booking's id. */
+  after?: (bookingId: string) => D1PreparedStatement[];
+  /** The owner approved it themselves: no "new booking" email or inbox item for them. */
+  quietForOwner?: boolean;
 }
 
 /**
@@ -410,6 +420,7 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = confirmationCode();
     const stmts: D1PreparedStatement[] = [
+      ...(a.prelude ?? []),
       db
         .prepare(
           `INSERT INTO bookings (id, business_id, confirmation_code, customer_id, staff_id, service_id, service_name, price_agorot,
@@ -441,8 +452,26 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
       eventStmt(db, a.business.id, id, 'created', a.actorUserId ? 'user' : 'customer', a.actorUserId, {
         source: a.source,
       }),
-      ...notificationStmts(db, a.business.id, id, 'booking_created', a.startsAt, now, a.actorUserId),
+      ...notificationStmts(db, a.business.id, id, 'booking_created', a.startsAt, now, a.actorUserId, {
+        quietForOwner: a.quietForOwner,
+      }),
     ];
+    if (a.manageTokenHash) {
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO booking_tokens (id, business_id, booking_id, token_hash, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+          )
+          .bind(
+            a.manageTokenHash.id,
+            a.business.id,
+            id,
+            a.manageTokenHash.hash,
+            endsAt + 30 * 86_400_000,
+            now,
+          ),
+      );
+    }
     if (a.manageToken) {
       stmts.push(
         db
@@ -469,10 +498,12 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
         }),
       );
     }
+    stmts.push(...(a.after?.(id) ?? []));
     try {
       await db.batch(stmts);
       return { id, code, manageToken, replay: false };
     } catch (err) {
+      if (a.prelude && isStale(err)) throw new ApiError('CONFLICT');
       if (isConstraint(err, 'booking_reservations')) throw new ApiError('SLOT_TAKEN');
       if (
         isConstraint(err, 'bookings.business_id, bookings.idempotency_key') ||
@@ -564,6 +595,7 @@ export function notificationStmts(
   now: number,
   /** Who made the change, when it was someone signed in. They get no phone notification about it. */
   actorUserId: string | null = null,
+  opts: { quietForOwner?: boolean } = {},
 ): D1PreparedStatement[] {
   const version = `${now}`;
   const outbox = (template: string, runAt: number, key: string) =>
@@ -575,13 +607,17 @@ export function notificationStmts(
       )
       .bind(newId(), businessId, template, JSON.stringify({ bookingId }), key, runAt, bookingId, now);
   const stmts = [
-    db
-      .prepare(
-        `INSERT INTO notifications (id, business_id, user_id, type, title, body, booking_id, created_at) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7)`,
-      )
-      // The time the event was about, kept as it was then (a later reschedule moves the booking).
-      .bind(newId(), businessId, kind, INBOX_TITLE[kind], JSON.stringify({ startsAt }), bookingId, now),
-    outbox(`owner_${kind}`, now, `${bookingId}:owner:${kind}:${version}`),
+    ...(opts.quietForOwner
+      ? []
+      : [
+          db
+            .prepare(
+              `INSERT INTO notifications (id, business_id, user_id, type, title, body, booking_id, created_at) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7)`,
+            )
+            // The time the event was about, kept as it was then (a later reschedule moves the booking).
+            .bind(newId(), businessId, kind, INBOX_TITLE[kind], JSON.stringify({ startsAt }), bookingId, now),
+          outbox(`owner_${kind}`, now, `${bookingId}:owner:${kind}:${version}`),
+        ]),
     outbox(`customer_${kind}`, now, `${bookingId}:customer:${kind}:${version}`),
     calendarSyncStmt(db, businessId, bookingId, now),
     // A phone notification, only when an owner other than the one who made the change has the app.
