@@ -36,6 +36,9 @@
    pnpm exec wrangler secret put EMAIL_FROM --env production             # 9line <no-reply@mail.9line.co.il>
    pnpm exec wrangler secret put GOOGLE_CLIENT_ID --env production
    pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET --env production
+   pnpm exec wrangler secret put TWILIO_ACCOUNT_SID --env production         # קוד SMS ב"התורים שלי"
+   pnpm exec wrangler secret put TWILIO_AUTH_TOKEN --env production
+   pnpm exec wrangler secret put TWILIO_VERIFY_SERVICE_SID --env production
    ```
    **התראות בדפדפן לבעלי עסקים** (אתר, ו־9line שנוסף למסך הבית): מריצים במחשב שלך `node scripts/vapid-keys.mjs production` ומדביקים את שלושת הערכים לפקודות שהוא מדפיס. שומרים את אותו זוג מפתחות לאורך זמן: זוג חדש מחייב כל בעל עסק להפעיל התראות מחדש.
    אפל, התראות לטלפון ופרסומות מתווספים כשהם מוכנים (`SETUP-INTEGRATIONS.md`). `TOKEN_ENCRYPTION_KEY` של הייצור נשמר גם אצלך במקום בטוח: אם הוא אובד, כל עסק יצטרך לחבר מחדש את יומן גוגל.

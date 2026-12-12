@@ -40,6 +40,14 @@ export interface OptionalConfig {
    * Removing an address does not take the role away; that is done in the admin screen or in D1.
    */
   SUPER_ADMIN_EMAILS?: string;
+  /**
+   * SMS codes through Twilio Verify, so a customer can see their bookings by phone number: the account
+   * SID ("AC…"), its auth token, and the Verify service SID ("VA…"). All three secrets, or the
+   * feature stays off and the confirmation-code lookup is the only way.
+   */
+  TWILIO_ACCOUNT_SID?: string;
+  TWILIO_AUTH_TOKEN?: string;
+  TWILIO_VERIFY_SERVICE_SID?: string;
 }
 
 export interface SessionUser {

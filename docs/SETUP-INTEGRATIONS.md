@@ -1,4 +1,4 @@
-# Setting up integrations (Google, Apple, email)
+# Setting up integrations (Google, Apple, email, SMS)
 
 Every external service in 9line is **off until it is configured**. Without its settings, a feature
 is hidden or shows "דורש הגדרה" in the UI. It is never shown as working when it is not.
@@ -286,6 +286,38 @@ other page keeps the strict policy. The home page goes through the Worker for th
 page to any other page (sign-in, the dashboard, the sample business), that page loads fresh, so the
 ad script never runs there. The privacy policy (`/privacy`, "עוגיות") describes Google's ad
 cookies; have it reviewed before you switch ads on.
+
+## 5c. SMS codes for "התורים שלי" (Twilio Verify)
+
+The only SMS 9line sends: a one-time code, so a customer without an account can see every booking
+made with their phone number on `/my` ("מציאת תור" → "שליחת קוד"). Nothing else goes by SMS.
+Without the three secrets the page shows only the older lookup by phone and confirmation code.
+
+1. In the Twilio Console, upgrade the account from trial (a trial account texts only numbers you
+   verified yourself). Each SMS to Israel is charged by Twilio, plus a Verify fee per code.
+2. **Verify → Services → Create new.** Friendly name `9line` (it appears in the SMS). Channel: SMS.
+   Keep the default code length of 6 digits.
+3. **Verify → Settings → Geo permissions:** allow Israel and turn off countries you don't need. Leave
+   Fraud Guard on.
+4. Copy the service SID (`VA…`) from the service page, and the Account SID (`AC…`) and Auth Token from
+   the Console home page.
+
+| Secret | Value |
+|---|---|
+| `TWILIO_ACCOUNT_SID` | `AC…` |
+| `TWILIO_AUTH_TOKEN` | the account's Auth Token |
+| `TWILIO_VERIFY_SERVICE_SID` | `VA…` |
+
+How it behaves:
+- Codes go only to Israeli mobile numbers (`05…`), and only when the number has bookings from the
+  last 30 days or ahead. The answer is the same either way, so the form does not reveal whether a
+  number booked.
+- Limits: 5 code requests an hour per network, 3 an hour and 6 a day per number, 500 a day in all.
+  Code checks: 20 an hour per network, 10 an hour per number. Twilio also limits tries per code.
+- Twilio keeps the code; the Worker never sees or stores it. A right code adds a fresh manage link
+  for each booking to the device's private list (the same HttpOnly cookie as other saved bookings).
+- Requests still waiting for the owner's approval are not found this way; their link is the one
+  from the request screen.
 
 ## 6. Cloudflare (summary)
 
