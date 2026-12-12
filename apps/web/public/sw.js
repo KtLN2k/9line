@@ -82,10 +82,12 @@ self.addEventListener('fetch', (event) => {
 
 // ───────────── Booking notifications for owners (web push) ─────────────
 
-/** Only paths inside the owner's app, the same rule the app applies to a tapped notification. */
+/** Only paths the app itself opens from a tapped notification (the same rules as in the app). */
 function safePath(path) {
   if (typeof path !== 'string' || path.length > 200) return '/app';
   if (/^\/app(?:\/[a-z-]+)*$/.test(path)) return path;
+  // A customer's reminder opens that booking, or the list of their bookings.
+  if (/^\/m\/[A-Za-z0-9_-]{20,100}$/.test(path) || path === '/my') return path;
   return /^\/app\/bookings\?booking=[A-Za-z0-9_-]{1,64}(?:&business=[A-Za-z0-9_-]{1,64})?$/.test(path)
     ? path
     : '/app';

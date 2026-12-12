@@ -19,6 +19,7 @@ import {
   webPushNeedsInstall,
   webPushState,
   webPushSupported,
+  webTapPath,
 } from './webPush';
 
 /** `install`: an iPhone in the browser, where notifications need 9line on the home screen first. */
@@ -199,9 +200,11 @@ export async function listenForPushTaps(navigate: (path: string) => void): Promi
     if (!webPushSupported()) return;
     navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
       const msg = e.data as { type?: string; path?: unknown } | null;
-      if (msg?.type === '9line-push') arrived();
-      else if (msg?.type === '9line-push-open') {
-        const path = pushTapPath(msg);
+      // Only the owner's notifications refresh the open screen and chime.
+      if (msg?.type === '9line-push') {
+        if (pushTapPath(msg)) arrived();
+      } else if (msg?.type === '9line-push-open') {
+        const path = pushTapPath(msg) ?? webTapPath(msg.path);
         if (path) navigate(path);
       }
     });

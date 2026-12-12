@@ -3,6 +3,7 @@ import {
   formatPrice,
   getZonedParts,
   type LocalDate,
+  normalizeIsraeliPhone,
   PublicBookingInput,
   parseIsoDate,
   ReportInput,
@@ -40,6 +41,7 @@ import { issueManageToken } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import type { AppEnv } from '../lib/types';
+import { isPushEndpoint } from '../lib/webpush';
 
 export const publicApi = new Hono<AppEnv>();
 
@@ -382,6 +384,100 @@ publicApi.post('/manage/:token/reschedule', async (c) => {
   await rescheduleBooking(c.env.DB, b, input.startsAt, staffId, { type: 'customer', userId: null });
   defer(c, processOutbox(c.env, 10));
   return c.json({ ok: true });
+});
+
+// ───────────── The customer's own reminder in the browser ─────────────
+const ReminderSubscription = z.object({
+  endpoint: z.string().trim().url().max(1024),
+  keys: z.object({
+    p256dh: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{86,88}={0,2}$/),
+    auth: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{16,32}={0,2}$/),
+  }),
+});
+const MAX_REMINDER_BROWSERS = 3;
+
+/** A reminder in this browser about two hours before the booking. */
+publicApi.post('/manage/:token/reminder', async (c) => {
+  const b = await manageBooking(c);
+  await rateLimit(c, 'reminder-push', { limit: 20, windowSeconds: 3600 });
+  const input = await body(c, ReminderSubscription);
+  if (!isPushEndpoint(input.endpoint)) throw new ApiError('VALIDATION_FAILED');
+  if (b.status !== 'confirmed' || b.starts_at <= Date.now())
+    throw new ApiError('BUSINESS_RULE', he.myBookings.reminderTooLate);
+  const strip = (v: string) => v.replace(/=+$/, '');
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO booking_push_subscriptions (id, booking_id, endpoint, p256dh, auth, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT (booking_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`,
+    ).bind(newId(), b.id, input.endpoint, strip(input.keys.p256dh), strip(input.keys.auth), Date.now()),
+    c.env.DB.prepare(
+      `DELETE FROM booking_push_subscriptions WHERE booking_id = ?1 AND id NOT IN
+         (SELECT id FROM booking_push_subscriptions WHERE booking_id = ?1 ORDER BY created_at DESC LIMIT ?2)`,
+    ).bind(b.id, MAX_REMINDER_BROWSERS),
+  ]);
+  return c.json({ ok: true });
+});
+
+publicApi.post('/manage/:token/reminder/remove', async (c) => {
+  const b = await manageBooking(c);
+  const input = await body(c, ReminderSubscription.pick({ endpoint: true }));
+  await c.env.DB.prepare('DELETE FROM booking_push_subscriptions WHERE booking_id = ?1 AND endpoint = ?2')
+    .bind(b.id, input.endpoint)
+    .run();
+  return c.json({ ok: true });
+});
+
+// ───────────── Finding a booking again: phone and confirmation code ─────────────
+const LookupInput = z.object({
+  phone: z.string().trim().min(7).max(20),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{6}$/),
+});
+
+/**
+ * For a customer who lost the link: the phone the booking was made with and its confirmation code
+ * give a fresh manage link. Both must match; strict limits per network and per phone keep guessing
+ * out of reach, and a miss says only that nothing was found.
+ */
+publicApi.post('/manage-lookup', async (c) => {
+  await rateLimit(c, 'manage-lookup', { limit: 10, windowSeconds: 3600 });
+  const input = await body(c, LookupInput);
+  const phone = normalizeIsraeliPhone(input.phone);
+  if (!phone) throw new ApiError('VALIDATION_FAILED', he.myBookings.lookupPhoneInvalid, { phone: 'invalid' });
+  await rateLimit(c, 'manage-lookup-phone', { limit: 10, windowSeconds: 86_400, key: phone });
+  const { results } = await c.env.DB.prepare(
+    `SELECT bk.id, bk.business_id, bk.ends_at FROM bookings bk JOIN customers cu ON cu.id = bk.customer_id
+      WHERE bk.confirmation_code = ?1 AND cu.phone_e164 = ?2 AND bk.ends_at > ?3
+      ORDER BY bk.starts_at DESC LIMIT 3`,
+  )
+    .bind(input.code, phone, Date.now() - 30 * 86_400_000)
+    .all<{ id: string; business_id: string; ends_at: number }>();
+  if (results.length === 0) throw new ApiError('NOT_FOUND', he.myBookings.lookupNotFound);
+  const now = Date.now();
+  const tokens: string[] = [];
+  const stmts: D1PreparedStatement[] = [];
+  for (const r of results) {
+    const t = await issueManageToken(c.env);
+    tokens.push(t.token);
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO booking_tokens (id, business_id, booking_id, token_hash, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+      ).bind(t.id, r.business_id, r.id, await sha256(t.token), r.ends_at + 30 * 86_400_000, now),
+    );
+  }
+  await c.env.DB.batch(stmts);
+  c.header('Cache-Control', 'no-store');
+  return c.json({ tokens });
 });
 
 publicApi.get('/manage/:token/ics', async (c) => {

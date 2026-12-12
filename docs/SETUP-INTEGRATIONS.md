@@ -250,6 +250,14 @@ iPad get them only from 9line added to the home screen, on iOS 16.4 or later; in
 explains how to add it. Endpoints are accepted only at the browsers' own push services
 (Google, Mozilla, Apple, Microsoft).
 
+The same keys also send customers the reminder they can ask for on the booking confirmation and
+the manage page ("תזכורת בטלפון שעתיים לפני"): one notification about two hours before the
+booking, from the cron, again after a reschedule and never after a cancellation. It needs
+migration `0013_customer_reminders.sql`. Customers also get "התורים שלי" (`/my`): the bookings
+made or opened on that device, kept in the browser only, plus a lookup by phone and confirmation
+code that issues a fresh manage link (limited to 10 tries an hour per network and 10 a day per
+phone).
+
 ## 5b. Google AdSense (ads on the website's business pages and home page)
 
 Google ads appear **only** on two kinds of website page, each in one labelled "ממומן" slot and only

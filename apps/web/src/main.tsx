@@ -21,6 +21,7 @@ import {
 import { BusinessPage } from './routes/BusinessPage';
 import { Landing } from './routes/Landing';
 import { ManagePage } from './routes/ManagePage';
+import { MyBookingsPage } from './routes/MyBookingsPage';
 import { FullPageSpinner, RequireAuth } from './routes/RequireAuth';
 import { SearchPage } from './routes/Search';
 import { AccessibilityPage, ContactPage, NotFoundPage, PrivacyPage, TermsPage } from './routes/StaticPages';
@@ -70,6 +71,7 @@ const router = createBrowserRouter([
       { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/b/:slug', element: <BusinessPage /> },
       { path: '/m/:token', element: <ManagePage /> },
+      { path: '/my', element: <MyBookingsPage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },

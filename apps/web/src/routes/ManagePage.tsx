@@ -4,6 +4,7 @@ import { CalendarClock, Phone, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { AddToCalendar } from '../components/booking/AddToCalendar';
+import { ReminderButton } from '../components/booking/ReminderButton';
 import { DayStrip, TimeSlots } from '../components/calendar/SlotPicker';
 import {
   type BookingStatus,
@@ -21,6 +22,7 @@ import {
 } from '../components/ui';
 import { ApiFailure, api } from '../lib/api';
 import { fmtLongDate, fmtPhone, fmtTime } from '../lib/format';
+import { saveBooking } from '../lib/myBookings';
 import { useLoad } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
 
@@ -69,6 +71,17 @@ export function ManagePage() {
     if (data.booking.canChange && (action === 'cancel' || action === 'reschedule')) setMode(action);
     setParams({}, { replace: true });
   }, [data, action, setParams]);
+  // Opening the link on a device keeps the booking in "My bookings" there too.
+  useEffect(() => {
+    if (!data) return;
+    saveBooking({
+      token,
+      slug: data.business.slug,
+      businessName: data.business.name,
+      serviceName: data.booking.serviceName,
+      startsAt: data.booking.startsAt,
+    });
+  }, [data, token]);
 
   async function cancel() {
     setBusy(true);
@@ -169,6 +182,11 @@ export function ManagePage() {
               )}
               {b.status === 'confirmed' && b.endsAt > Date.now() && (
                 <div className="mt-5">
+                  <ReminderButton token={token} startsAt={b.startsAt} />
+                </div>
+              )}
+              {b.status === 'confirmed' && b.endsAt > Date.now() && (
+                <div className="mt-5">
                   <AddToCalendar
                     headingLevel={2}
                     manageToken={token}
@@ -199,6 +217,9 @@ export function ManagePage() {
               )}
               <Link className={buttonClass('ghost')} to={`/b/${biz.slug}`}>
                 {b.status === 'canceled' ? tm.bookAgain : he.notifications.viewBusiness}
+              </Link>
+              <Link className={buttonClass('ghost')} to="/my">
+                {he.myBookings.navLink}
               </Link>
             </div>
           </div>

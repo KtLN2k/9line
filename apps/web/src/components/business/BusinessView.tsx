@@ -47,6 +47,7 @@ import { Link } from 'react-router';
 import { adsPolicyOpen } from '../../lib/adsense';
 import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
+import { useSavedBookings } from '../../lib/myBookings';
 import { isNativeApp } from '../../lib/native';
 import { countPageEvent } from '../../lib/pageStats';
 import { useSectionSpy } from '../../lib/useSectionSpy';
@@ -701,12 +702,31 @@ function BusinessTopBar({ business: b }: { business: PublicBusiness }) {
   return (
     <header className="biz-topbar">
       <Wrap className="flex h-16 items-center justify-between gap-3 @5xl:h-20">
-        <ShareButton business={b} variant="chip" />
+        <div className="flex items-center gap-2">
+          <ShareButton business={b} variant="chip" />
+          <MyBookingsChip />
+        </div>
         <Link to="/" aria-label={he.a11y.homeLink} className="biz-chip px-3">
           <Logo className="h-5 w-auto @5xl:h-6" />
         </Link>
       </Wrap>
     </header>
+  );
+}
+
+/** A way back to the bookings kept on this device, once there is one still ahead. */
+function MyBookingsChip() {
+  const page = usePage();
+  const saved = useSavedBookings();
+  if (page.embedded || page.sandbox) return null;
+  const now = Date.now();
+  const ahead = saved.filter((x) => x.startsAt > now).length;
+  if (!ahead) return null;
+  return (
+    <Link to="/my" className="biz-chip my-nav-chip" aria-label={he.myBookings.navLinkCount(ahead)}>
+      <CalendarCheck className="size-[18px]" aria-hidden />
+      <span>{he.myBookings.navLink}</span>
+    </Link>
   );
 }
 
@@ -1550,6 +1570,10 @@ function BusinessFooter({ business: b, onBook }: { business: PublicBusiness; onB
               </button>
             </>
           )}
+          <span aria-hidden className="h-4 w-px bg-ink/15" />
+          <Link to="/my" className={nav}>
+            {he.myBookings.navLink}
+          </Link>
           <span aria-hidden className="h-4 w-px bg-ink/15" />
           <Link to="/accessibility" className={nav}>
             נגישות

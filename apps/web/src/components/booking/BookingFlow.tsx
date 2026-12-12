@@ -18,6 +18,7 @@ import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, 
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
+import { saveBooking } from '../../lib/myBookings';
 import { siteOrigin } from '../../lib/native';
 import { AdSlot } from '../AdSlot';
 import { Heading } from '../business/heading';
@@ -37,6 +38,7 @@ import {
   StaffAvatar,
   type TrailItem,
 } from './parts';
+import { ReminderButton } from './ReminderButton';
 
 const tb = he.booking;
 type Step = 'service' | 'staff' | 'time' | 'details' | 'confirm' | 'success';
@@ -740,6 +742,17 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
   const c = created.booking;
   const manageUrl = created.manageToken ? `${siteOrigin()}/m/${created.manageToken}` : null;
   const [copied, setCopied] = useState(false);
+  // Keep the booking on this device, so "My bookings" can list it without an account.
+  useEffect(() => {
+    if (created.sandbox || !created.manageToken) return;
+    saveBooking({
+      token: created.manageToken,
+      slug: b.slug,
+      businessName: b.name,
+      serviceName: c.serviceName,
+      startsAt: c.startsAt,
+    });
+  }, [created, b.slug, b.name, c.serviceName, c.startsAt]);
   return (
     <div className="flex flex-col gap-5" role="status">
       <div className="flex flex-col items-center gap-3 pt-2 text-center">
@@ -778,6 +791,9 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           <Info className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
           זו הדגמה: לא נקבע תור, לא נשמרו פרטים ולא נשלחה הודעה.
         </p>
+      )}
+      {!created.sandbox && created.manageToken && (
+        <ReminderButton token={created.manageToken} startsAt={c.startsAt} />
       )}
       {!created.sandbox && (
         <AddToCalendar event={bookingCalendarEvent(b, c)} manageToken={created.manageToken} />

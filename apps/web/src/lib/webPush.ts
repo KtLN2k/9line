@@ -135,3 +135,51 @@ export async function refreshWebPush(): Promise<void> {
   }
   await register(sub);
 }
+
+// ───────────── A customer's reminder before a booking ─────────────
+
+/** Whether this browser can get a reminder (supported, set up on the server, worker running). */
+export async function reminderAvailable(): Promise<boolean> {
+  if (!webPushSupported()) return false;
+  try {
+    return Boolean((await serverKey()) && (await registration()));
+  } catch {
+    return false;
+  }
+}
+
+/** Asks for permission if needed and subscribes this browser for a reminder about one booking. */
+export async function subscribeReminder(manageToken: string): Promise<'on' | 'blocked' | 'off'> {
+  const publicKey = await serverKey();
+  const reg = await registration();
+  if (!publicKey || !reg) return 'off';
+  const permission =
+    Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+  if (permission === 'denied') return 'blocked';
+  if (permission !== 'granted') return 'off';
+  const sub =
+    (await reg.pushManager.getSubscription()) ??
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));
+  const json = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+  await api(`/public/manage/${encodeURIComponent(manageToken)}/reminder`, {
+    method: 'POST',
+    json: { endpoint: json.endpoint, keys: json.keys },
+  });
+  return 'on';
+}
+
+export async function unsubscribeReminder(manageToken: string): Promise<void> {
+  const sub = await subscription();
+  if (!sub) return;
+  await api(`/public/manage/${encodeURIComponent(manageToken)}/reminder/remove`, {
+    method: 'POST',
+    json: { endpoint: sub.endpoint },
+  });
+}
+
+/** Paths a tapped notification may open: the owner's app, a booking's manage page, or the list. */
+export function webTapPath(path: unknown): string | null {
+  if (typeof path !== 'string' || path.length > 200) return null;
+  if (/^\/m\/[A-Za-z0-9_-]{20,100}$/.test(path) || path === '/my') return path;
+  return null;
+}
