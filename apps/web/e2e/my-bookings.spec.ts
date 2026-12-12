@@ -19,13 +19,14 @@ test('the saved bookings list opens an isolated document on a full navigation', 
 });
 
 test('every site page offers the phone lookup from its header and footer', async ({ page }) => {
+  const button = { name: 'התורים שלי' };
   await page.goto('/');
-  await page.locator('footer').getByRole('button', { name: 'התורים שלי' }).click();
+  await page.locator('footer[data-site-footer]').getByRole('button', button).click();
   const dialog = page.getByRole('dialog', { name: 'התורים שלי' });
   await expect(dialog.getByRole('textbox', { name: 'טלפון' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'שליחת קוד' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await page.locator('header').getByRole('button', { name: 'התורים שלי' }).click();
+  await page.locator('header[data-site-header]').getByRole('button', button).click();
   await expect(dialog).toBeVisible();
 });
