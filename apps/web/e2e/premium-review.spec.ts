@@ -55,7 +55,27 @@ async function walkBooking(c: Page, prefix: string, customer: string) {
       .first()
       .click();
   const flow = c.getByRole('dialog');
-  await expect(flow).toBeVisible();
+  const opened = await flow
+    .waitFor({ timeout: 4000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!opened) {
+    // Desktop: date and time are picked in the card beside the services, then the details open.
+    const card = c.locator('#booking');
+    await card.scrollIntoViewIfNeeded();
+    await settle(c);
+    await c.screenshot({ path: `${OUT}/${prefix}-0.png` });
+    await card.locator('[data-demo="day"]').nth(1).click();
+    await card
+      .locator('fieldset button[aria-pressed]')
+      .filter({ hasText: /^\d\d:\d\d$/ })
+      .nth(2)
+      .click();
+    await settle(c);
+    await c.screenshot({ path: `${OUT}/${prefix}-0b.png` });
+    await card.getByRole('button', { name: /המשך/ }).first().click();
+    await expect(flow).toBeVisible();
+  }
   const visible = async (l: Locator) => (await l.count()) > 0 && (await l.first().isVisible());
   for (let i = 1; i <= 8; i++) {
     await settle(c);
@@ -75,7 +95,7 @@ async function walkBooking(c: Page, prefix: string, customer: string) {
       await name.fill(customer);
       await flow.getByLabel('טלפון נייד').fill(uniquePhone().input);
       const box = flow.getByRole('checkbox');
-      if (await visible(box)) await box.first().check();
+      if (await visible(box)) await box.first().check({ force: true });
       await flow.getByRole('button', { name: 'המשך', exact: true }).click();
       continue;
     }
@@ -108,6 +128,7 @@ async function walkBooking(c: Page, prefix: string, customer: string) {
 test('premium stages for design review', async ({ page, browser, isMobile }) => {
   test.setTimeout(240_000);
   const d = isMobile ? 'm' : 'd';
+  page.setDefaultTimeout(12_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const req = page.context().request;
   const ok = async (r: Awaited<ReturnType<typeof req.post>>) => {
@@ -195,10 +216,24 @@ test('premium stages for design review', async ({ page, browser, isMobile }) => 
   // Stage 2: the business page, as a customer sees it.
   const cust = await customerContext(browser, !!isMobile);
   const c = await cust.newPage();
+  c.setDefaultTimeout(12_000);
   await soft('business page', async () => {
     await c.goto(`/b/${slug}`);
     await expect(c.getByRole('heading', { level: 1 })).toBeVisible();
     await settle(c);
+    const wide = await c.evaluate(() => {
+      const vw = document.documentElement.clientWidth;
+      const out: string[] = [`scrollWidth=${document.documentElement.scrollWidth} vw=${vw}`];
+      for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+        const r = el.getBoundingClientRect();
+        if (r.width && (r.left < -1 || r.right > vw + 1))
+          out.push(
+            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 70)} L=${Math.round(r.left)} R=${Math.round(r.right)}`,
+          );
+      }
+      return out.slice(0, 40);
+    });
+    console.log(`[premium-review] ${d} wide:\n${wide.join('\n')}`);
     await c.screenshot({ path: `${OUT}/${d}-biz-top.png` });
     await c.screenshot({ path: `${OUT}/${d}-biz-full.png`, fullPage: true });
     const team = c.getByRole('region', { name: /צוות/ });
