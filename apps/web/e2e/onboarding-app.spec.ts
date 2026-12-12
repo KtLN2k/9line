@@ -40,8 +40,12 @@ test.describe('setup wizard, app style', () => {
     if (isMobile) {
       // Pinned to the bottom of the phone screen, above the content.
       const viewport = page.viewportSize();
-      const barBox = await bar.boundingBox();
-      expect(Math.round((barBox?.y ?? 0) + (barBox?.height ?? 0))).toBe(viewport?.height);
+      await expect
+        .poll(async () => {
+          const box = await bar.boundingBox();
+          return Math.round((box?.y ?? 0) + (box?.height ?? 0));
+        })
+        .toBe(viewport?.height);
       await expect(bar).toHaveCSS('position', 'fixed');
     }
 

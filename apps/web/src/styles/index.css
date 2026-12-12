@@ -3096,13 +3096,17 @@ select.time-select {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
+  visibility: hidden;
   transition:
     grid-template-rows 340ms var(--ease-swift),
-    opacity 240ms ease;
+    opacity 240ms ease,
+    visibility 0s linear 340ms;
 }
 .fold[data-open] .fold-panel {
   grid-template-rows: 1fr;
   opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
 }
 .fold-clip {
   min-height: 0;
