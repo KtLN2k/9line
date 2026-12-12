@@ -66,6 +66,7 @@ export function BookingTrail({ items, progress }: { items: TrailItem[]; progress
             <>
               <span className="flex items-center gap-1 text-[11px] font-bold tracking-wide text-muted">
                 {done && <Check className="size-3 text-accent-ink" strokeWidth={3} aria-hidden />}
+                {done && it.onEdit && <span className="sr-only">{tb.trailEditPrefix} </span>}
                 {it.label}
               </span>
               <span className="block truncate text-[13px] font-bold leading-tight">
@@ -83,12 +84,7 @@ export function BookingTrail({ items, progress }: { items: TrailItem[]; progress
           return (
             <li key={it.key} className="flex min-w-0 flex-1" aria-current={it.current ? 'step' : undefined}>
               {done && it.onEdit ? (
-                <button
-                  type="button"
-                  onClick={it.onEdit}
-                  aria-label={`${tb.trailEdit(it.label)}: ${it.value}`}
-                  className={`press ${cls} hover:border-ink/40`}
-                >
+                <button type="button" onClick={it.onEdit} className={`press ${cls} hover:border-ink/40`}>
                   {body}
                 </button>
               ) : (
@@ -223,10 +219,10 @@ function Row({ icon, label, children }: { icon: ReactNode; label: string; childr
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-accent-ink shadow-[var(--shadow-card)]">
         {icon}
       </span>
-      <div className="min-w-0">
-        <dt className="text-[12px] font-bold text-muted">{label}</dt>
-        <dd className="text-[15px] font-bold leading-snug">{children}</dd>
-      </div>
+      <p className="min-w-0">
+        <span className="block text-[12px] font-bold text-muted">{label}</span>
+        <span className="block text-[15px] font-bold leading-snug">{children}</span>
+      </p>
     </div>
   );
 }
@@ -248,7 +244,7 @@ export function BookingSummary({
   const where = [b.address, b.city].filter(Boolean).join(', ');
   return (
     <div className="bk-summary">
-      <dl className={`flex flex-col ${compact ? 'gap-2.5' : 'gap-3.5'}`}>
+      <div className={`flex flex-col ${compact ? 'gap-2.5' : 'gap-3.5'}`}>
         <Row icon={<Sparkles className="size-4" aria-hidden />} label={tb.summaryService}>
           {service.name}
           <span className="font-medium text-muted"> · {fmtMinutes(service.durationMinutes)}</span>
@@ -271,7 +267,7 @@ export function BookingSummary({
             <span className="font-medium">{where}</span>
           </Row>
         )}
-      </dl>
+      </div>
       <div className="bk-summary-total">
         <span className="text-[13px] font-bold text-muted">{tb.total}</span>
         <span className="text-[20px] font-extrabold">

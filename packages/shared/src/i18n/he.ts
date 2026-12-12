@@ -276,7 +276,7 @@ export const he = {
     trailService: 'שירות',
     trailStaff: 'אצל',
     trailTime: 'מועד',
-    trailEdit: (what: string) => `שינוי ${what}`,
+    trailEditPrefix: 'שינוי',
     nearestTitle: 'התור הפנוי הקרוב',
     nearestPick: 'לקבוע אותו',
     nearestLoading: 'מחפשים את התור הפנוי הקרוב…',
