@@ -1120,7 +1120,11 @@ export function HoursEditor({
     <form id={formId} onSubmit={save} noValidate className="flex flex-col gap-3">
       <FormError message={formError} />
       <p className="hours-summary" aria-live="polite">
-        {openDays === 0 ? 'העסק סגור בכל הימים' : openDays === 7 ? 'פתוח כל השבוע' : `פתוח ${openDays} ימים בשבוע`}
+        {openDays === 0
+          ? 'העסק סגור בכל הימים'
+          : openDays === 7
+            ? 'פתוח כל השבוע'
+            : `פתוח ${openDays} ימים בשבוע`}
       </p>
       <ul className="hours-week">
         {current.map((ranges, d) => {

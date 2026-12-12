@@ -2945,7 +2945,9 @@ select.time-select {
   }
 }
 .wizard-next-label {
+  flex: 1;
   overflow: hidden;
+  text-align: center;
   text-overflow: ellipsis;
 }
 .wizard-next-chip {

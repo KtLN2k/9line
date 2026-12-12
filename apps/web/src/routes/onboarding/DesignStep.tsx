@@ -239,7 +239,9 @@ export function DesignStep({
                     aria-describedby={describedBy}
                     value={logoStyle}
                     onChange={(event) => {
-                      const choice = BUSINESS_IMAGE_STYLES.find((option) => option.key === event.target.value);
+                      const choice = BUSINESS_IMAGE_STYLES.find(
+                        (option) => option.key === event.target.value,
+                      );
                       if (choice) setLogoStyle(choice.key);
                     }}
                   >

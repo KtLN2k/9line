@@ -83,7 +83,7 @@ export function NextButton({
       <span className="wizard-next-label">{children}</span>
       {arrow && (
         <span className="wizard-next-chip" aria-hidden>
-          <svg viewBox="0 0 40 40" className="wizard-next-ring">
+          <svg viewBox="0 0 40 40" className="wizard-next-ring" aria-hidden="true">
             <circle cx="20" cy="20" r="17" className="wizard-next-track" />
             <circle
               cx="20"
@@ -257,13 +257,7 @@ export function Fold({
           </span>
         </button>
       </h3>
-      <div
-        id={`${id}-panel`}
-        role="region"
-        aria-labelledby={`${id}-head`}
-        className="fold-panel"
-        inert={!open}
-      >
+      <div id={`${id}-panel`} className="fold-panel" inert={!open}>
         <div className="fold-clip">
           <div className="fold-body">{children}</div>
         </div>
