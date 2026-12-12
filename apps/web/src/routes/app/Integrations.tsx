@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { type SimpleIcon, siApple, siGooglecalendar, siResend } from 'simple-icons';
 import { Button, Dialog, ErrorState, Skeleton } from '../../components/ui';
 import { api } from '../../lib/api';
+import { QUICK_GOOGLE_CONNECT } from '../../lib/calendarOffer';
 import { fmtShortDate, fmtTime } from '../../lib/format';
 import { isNativeApp, openExternal, SITE_ORIGIN } from '../../lib/native';
 import { useToast } from '../../lib/toast';
@@ -91,6 +92,17 @@ const RETURN_MESSAGES: Record<string, { text: string; tone: 'success' | 'error' 
   not_configured: { text: 'החיבור ליומן Google עדיין לא הוגדר במערכת.', tone: 'error' },
 };
 
+/** True once, when the owner left for Google from the dashboard calendar card for this business. */
+function takeQuickConnect(businessId: string): boolean {
+  try {
+    const v = sessionStorage.getItem(QUICK_GOOGLE_CONNECT);
+    sessionStorage.removeItem(QUICK_GOOGLE_CONNECT);
+    return v === businessId;
+  } catch {
+    return false;
+  }
+}
+
 export function IntegrationsPage() {
   const { bundle } = useBusiness();
   useTitle('חיבורים · 9line');
@@ -101,15 +113,44 @@ export function IntegrationsPage() {
     [bundle.business.id],
   );
 
+  const [quick, setQuick] = useState(false);
   // Coming back from Google's consent screen.
   useEffect(() => {
     const result = params.get('google');
     if (!result) return;
-    const m = RETURN_MESSAGES[result];
-    if (m) toast(m.text, m.tone);
+    // Started from the dashboard card: the dedicated calendar is created without another step.
+    const fromCard = takeQuickConnect(bundle.business.id);
+    if (result === 'choose' && fromCard) setQuick(true);
+    else {
+      const m = RETURN_MESSAGES[result];
+      if (m) toast(m.text, m.tone);
+    }
     params.delete('google');
     setParams(params, { replace: true });
-  }, [params, setParams, toast]);
+  }, [params, setParams, toast, bundle.business.id]);
+
+  useEffect(() => {
+    if (!quick || !data) return;
+    setQuick(false);
+    const g = data.google;
+    if (g.state !== 'needs_calendar' || !g.canCreate) {
+      if (g.state === 'needs_calendar') toast(RETURN_MESSAGES.choose?.text ?? '', 'success');
+      return;
+    }
+    void api(bizPath(bundle, '/integrations/google/calendar'), {
+      method: 'POST',
+      json: { create: true },
+    }).then(
+      () => {
+        toast(`היומן חובר. התורים נכנסים ליומן "${bundle.business.name} · 9line" ב-Google.`);
+        reload();
+      },
+      (err) => {
+        toast(describeFailure(err).form, 'error');
+        reload();
+      },
+    );
+  }, [quick, data, bundle, toast, reload]);
 
   return (
     <>

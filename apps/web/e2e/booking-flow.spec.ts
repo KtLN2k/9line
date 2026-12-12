@@ -93,10 +93,11 @@ test.describe('end-to-end: owner sets up, customer books, owner sees it', () => 
     await flow.getByRole('button', { name: 'אישור וקביעת התור' }).click();
     await expect(flow.getByText('מספר אישור')).toBeVisible();
     await expect(flow.getByRole('link', { name: 'Google' })).toHaveAttribute('href', /calendar\.google\.com/);
-    await expect(flow.getByRole('link', { name: /ICS/ })).toHaveAttribute(
+    await expect(flow.getByRole('link', { name: 'iPhone / Apple' })).toHaveAttribute(
       'href',
       /\/api\/v1\/public\/manage\/.+\/ics$/,
     );
+    await expect(flow.getByRole('link', { name: 'Outlook' })).toHaveAttribute('href', /outlook\.live\.com/);
     await customer.close();
 
     // Owner sees the booking in the dashboard and the calendar.

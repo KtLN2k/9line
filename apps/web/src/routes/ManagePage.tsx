@@ -1,8 +1,9 @@
 import { addDays, formatPrice, getZonedParts, toIsoDate, weekdayOf } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CalendarClock, Download, Phone, XCircle } from 'lucide-react';
+import { CalendarClock, Phone, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { AddToCalendar } from '../components/booking/AddToCalendar';
 import { DayStrip, TimeSlots } from '../components/calendar/SlotPicker';
 import {
   type BookingStatus,
@@ -164,14 +165,22 @@ export function ManagePage() {
                   ) : (
                     <p className="text-[14px] text-muted">{tm.tooLate}</p>
                   )}
-                  <a
-                    className={buttonClass('secondary')}
-                    href={`/api/v1/public/manage/${encodeURIComponent(token)}/ics`}
-                    download
-                  >
-                    <Download className="size-4" aria-hidden />
-                    {he.booking.addToCalendar}
-                  </a>
+                </div>
+              )}
+              {b.status === 'confirmed' && b.endsAt > Date.now() && (
+                <div className="mt-5">
+                  <AddToCalendar
+                    headingLevel={2}
+                    manageToken={token}
+                    event={{
+                      title: `${b.serviceName} · ${biz.name}`,
+                      startsAt: b.startsAt,
+                      endsAt: b.endsAt,
+                      details: `${he.booking.confirmationNumber}: ${b.code}\n${he.booking.manageLink}: ${window.location.origin}/m/${token}`,
+                      location: biz.address,
+                      timeZone: tz,
+                    }}
+                  />
                 </div>
               )}
               {b.canChange && b.status === 'confirmed' && (

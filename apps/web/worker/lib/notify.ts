@@ -29,6 +29,7 @@ interface OutboxRow {
 interface BookingContext {
   id: string;
   starts_at: number;
+  ends_at: number;
   duration_minutes: number;
   status: string;
   service_name: string;
@@ -236,7 +237,7 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
 
   if (!payload.bookingId) return 'stale';
   const b = await env.DB.prepare(
-    `SELECT bk.id, bk.starts_at, bk.duration_minutes, bk.status, bk.service_name, bk.price_agorot, c.name AS customer_name,
+    `SELECT bk.id, bk.starts_at, bk.ends_at, bk.duration_minutes, bk.status, bk.service_name, bk.price_agorot, c.name AS customer_name,
             c.email AS customer_email, c.phone_e164 AS customer_phone,
             biz.name AS business_name, biz.slug, biz.timezone, biz.cancel_window_minutes, p.address, p.city, p.public_email,
             p.phone AS business_phone,
@@ -271,6 +272,7 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
     serviceName: b.service_name,
     priceAgorot: b.price_agorot,
     startsAt: b.starts_at,
+    endsAt: b.ends_at,
     timeZone: b.timezone,
     address: [b.address, b.city].filter(Boolean).join(', ') || null,
     customerName: b.customer_name,

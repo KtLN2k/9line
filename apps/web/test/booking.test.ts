@@ -206,6 +206,8 @@ describe('public booking engine', () => {
 
     const ics = await c.get(`${base}/ics`);
     expect(ics.headers.get('content-type')).toContain('text/calendar');
+    // Inline, so Safari on iPhone and Mac opens it in Calendar ("Add to Calendar") instead of saving it.
+    expect(ics.headers.get('content-disposition')).toMatch(/^inline; filename="9line-.+\.ics"$/);
     const text = await ics.text();
     expect(text).toContain('BEGIN:VEVENT');
     expect(text).toMatch(/DTSTART:\d{8}T\d{6}Z/);
