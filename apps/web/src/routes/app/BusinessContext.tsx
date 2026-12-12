@@ -20,6 +20,7 @@ export interface OwnerBusiness {
   minLeadMinutes: number;
   horizonDays: number;
   cancelWindowMinutes: number;
+  approvalRequired?: boolean;
   publishedAt: number | null;
   suspendedReason: string | null;
   description: string | null;

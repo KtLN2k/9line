@@ -15,6 +15,7 @@ interface BusinessRow {
   is_demo: number;
   booking_enabled: number;
   cancel_window_minutes: number;
+  approval_required: number;
   description: string | null;
   address: string | null;
   city: string | null;
@@ -59,7 +60,7 @@ export async function getPublishedBusiness(
 
   const b = await db
     .prepare(
-      `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.is_demo, b.booking_enabled, b.cancel_window_minutes,
+      `SELECT b.id, b.slug, b.name, b.category, b.timezone, b.status, b.is_demo, b.booking_enabled, b.cancel_window_minutes, b.approval_required,
               p.description, p.address, p.city, p.phone, p.whatsapp, p.public_email, p.instagram, p.facebook, p.tiktok, p.website,
               p.cancellation_policy, p.logo_media_id, p.cover_media_id, p.theme_json,
               (SELECT label_he FROM categories c WHERE c.key = b.category_key AND b.category_key != b.category) AS category_label
@@ -134,6 +135,7 @@ export async function getPublishedBusiness(
     website: b.website,
     cancellationPolicy: b.cancellation_policy,
     cancelWindowMinutes: b.cancel_window_minutes,
+    approvalRequired: b.approval_required === 1,
     isDemo: b.is_demo === 1,
     // Demo businesses are display-only: their calendar must never fill with real people's bookings.
     bookingEnabled: b.booking_enabled === 1 && b.is_demo === 0 && b.status === 'published',

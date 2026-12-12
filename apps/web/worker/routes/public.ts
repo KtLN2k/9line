@@ -42,6 +42,7 @@ import { issueManageToken } from '../lib/manage-link';
 import { hasMyBookingsViewKey } from '../lib/my-bookings-view';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
+import { closeRequest, createRequest, requestForToken } from '../lib/requests';
 import type { AppEnv } from '../lib/types';
 
 export const publicApi = new Hono<AppEnv>();
@@ -128,6 +129,46 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     .bind(biz.id, input.idempotencyKey)
     .first();
   if (replay) return c.json({ booking: replay, manageToken: null, replay: true }, 200);
+  // The same for a request (manual approval), before the time it holds makes the slot look taken.
+  const asked = await c.env.DB.prepare(
+    `SELECT r.starts_at, r.ends_at, r.service_name, r.price_agorot, r.expires_at,
+            bk.id AS booking_id, bk.confirmation_code AS code
+       FROM booking_requests r
+       LEFT JOIN bookings bk ON bk.id = r.booking_id
+      WHERE r.business_id = ?1 AND r.idempotency_key = ?2`,
+  )
+    .bind(biz.id, input.idempotencyKey)
+    .first<{
+      starts_at: number;
+      ends_at: number;
+      service_name: string;
+      price_agorot: number;
+      expires_at: number;
+      booking_id: string | null;
+      code: string | null;
+    }>();
+  if (asked) {
+    const booking = {
+      code: asked.code ?? '',
+      startsAt: asked.starts_at,
+      endsAt: asked.ends_at,
+      serviceName: asked.service_name,
+      priceAgorot: asked.price_agorot,
+    };
+    if (asked.booking_id)
+      return c.json({ booking: { id: asked.booking_id, ...booking }, manageToken: null, replay: true }, 200);
+    return c.json(
+      {
+        booking,
+        manageToken: null,
+        replay: true,
+        pending: true,
+        expiresAt: asked.expires_at,
+        confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+      },
+      200,
+    );
+  }
   const staff = await eligibleStaffForAll(c.env.DB, biz.id, ids, input.staffId ?? null);
   if (staff.length === 0) throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
 
@@ -149,6 +190,37 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     phone: input.phone,
     email: input.email,
   });
+  if (biz.approval_required === 1) {
+    // Manual approval: a request that holds the time until the owner answers.
+    const req = await createRequest(c.env, {
+      business: biz,
+      service,
+      addOnServiceIds: ids.slice(1),
+      staffIds: slot.staffIds,
+      startsAt: input.startsAt,
+      customerId,
+      note: input.note,
+      idempotencyKey: input.idempotencyKey,
+    });
+    defer(c, processOutbox(c.env, 10));
+    return c.json(
+      {
+        booking: {
+          code: '',
+          startsAt: input.startsAt,
+          endsAt: input.startsAt + service.duration_minutes * 60_000,
+          serviceName: service.name,
+          priceAgorot: service.price_agorot,
+        },
+        manageToken: req.token,
+        replay: req.replay,
+        pending: true,
+        expiresAt: req.expiresAt,
+        confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+      },
+      req.replay ? 200 : 201,
+    );
+  }
   const manageToken = await issueManageToken(c.env);
   // Try each free staff member in order; the reservation constraint arbitrates concurrent requests.
   let created: Awaited<ReturnType<typeof createBooking>> | null = null;
@@ -297,8 +369,44 @@ function canChange(b: ManageRow): boolean {
   return b.status === 'confirmed' && Date.now() <= b.starts_at - b.b_cancel_window * 60_000;
 }
 
+/** A link whose booking is still a request (manual approval): its state, for the customer. */
+async function requestView(c: Context<AppEnv>) {
+  const token = c.req.param('token') ?? '';
+  if (token.length < 20 || token.length > 100) return null;
+  const r = await requestForToken(c.env.DB, token);
+  if (!r || r.status === 'approved') return null;
+  const status = r.status === 'pending' && r.expires_at <= Date.now() ? 'expired' : r.status;
+  return {
+    request: {
+      status,
+      startsAt: r.starts_at,
+      endsAt: r.ends_at,
+      serviceName: r.service_name,
+      priceAgorot: r.price_agorot,
+      expiresAt: r.expires_at,
+    },
+    business: {
+      slug: r.b_slug,
+      name: r.b_name,
+      timezone: r.b_timezone,
+      address: [r.b_address, r.b_city].filter(Boolean).join(', ') || null,
+      phone: r.b_phone,
+    },
+    row: r,
+  };
+}
+
 publicApi.get('/manage/:token', async (c) => {
-  const b = await manageBooking(c);
+  const b = await manageBooking(c).catch(async (err) => {
+    if (!(err instanceof ApiError) || err.code !== 'NOT_FOUND') throw err;
+    const view = await requestView(c);
+    if (!view) throw err;
+    return view;
+  });
+  if ('request' in b) {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ request: b.request, business: b.business });
+  }
   c.header('Cache-Control', 'no-store');
   return c.json({
     booking: {
@@ -384,6 +492,15 @@ publicApi.post('/manage/:token/reschedule', async (c) => {
   const staffId = slot.staffIds.includes(b.staff_id) ? b.staff_id : (slot.staffIds[0] as string);
   await rescheduleBooking(c.env.DB, b, input.startsAt, staffId, { type: 'customer', userId: null });
   defer(c, processOutbox(c.env, 10));
+  return c.json({ ok: true });
+});
+
+/** The customer takes back a request that still waits for the owner. */
+publicApi.post('/manage/:token/withdraw', async (c) => {
+  await rateLimit(c, 'manage', { limit: 120, windowSeconds: 300 });
+  const view = await requestView(c);
+  if (!view) throw new ApiError('NOT_FOUND');
+  await closeRequest(c.env, view.row.business_id, view.row.id, 'withdrawn', null);
   return c.json({ ok: true });
 });
 
@@ -474,9 +591,11 @@ interface MyRow {
   b_slug: string;
   b_name: string;
   b_timezone: string;
+  /** Still a request (manual approval): its state, the way the manage page shows it. */
+  request?: 'pending' | 'declined' | 'expired' | 'withdrawn';
 }
 
-/** The bookings behind these links that still work, keyed by the link's hash. */
+/** The bookings (or requests not yet approved) behind these links that still work, keyed by the link's hash. */
 async function myRows(c: Context<AppEnv>, tokens: string[]): Promise<Map<string, MyRow>> {
   if (tokens.length === 0) return new Map();
   const hashes = await Promise.all(tokens.map((t) => sha256(t)));
@@ -491,7 +610,36 @@ async function myRows(c: Context<AppEnv>, tokens: string[]): Promise<Map<string,
   )
     .bind(Date.now(), ...hashes)
     .all<MyRow>();
-  return new Map(results.map((r) => [r.token_hash, r]));
+  const rows = new Map(results.map((r) => [r.token_hash, r]));
+  // A request keeps its link from the moment it is sent; once approved, the link moves to the booking.
+  const now = Date.now();
+  const requests = await c.env.DB.prepare(
+    `SELECT r.token_hash, r.status, r.expires_at, r.starts_at, r.ends_at, r.service_name,
+            biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone
+       FROM booking_requests r
+       JOIN businesses biz ON biz.id = r.business_id
+      WHERE r.token_hash IN (${hashes.map((_, i) => `?${i + 2}`).join(', ')})
+        AND r.status != 'approved' AND r.ends_at > ?1`,
+  )
+    .bind(now - 30 * 86_400_000, ...hashes)
+    .all<Omit<MyRow, 'code' | 'request'> & { status: NonNullable<MyRow['request']>; expires_at: number }>();
+  for (const r of requests.results) {
+    if (rows.has(r.token_hash)) continue;
+    const request = r.status === 'pending' && r.expires_at <= now ? 'expired' : r.status;
+    rows.set(r.token_hash, {
+      token_hash: r.token_hash,
+      code: '',
+      status: request === 'pending' ? 'confirmed' : 'canceled',
+      starts_at: r.starts_at,
+      ends_at: r.ends_at,
+      service_name: r.service_name,
+      b_slug: r.b_slug,
+      b_name: r.b_name,
+      b_timezone: r.b_timezone,
+      request,
+    });
+  }
+  return rows;
 }
 
 const MyAddInput = z.object({ tokens: z.array(z.string().regex(MANAGE_TOKEN_RE)).min(1).max(3) });
@@ -520,6 +668,7 @@ publicApi.get('/my', async (c) => {
       businessName: r.b_name,
       slug: r.b_slug,
       timezone: r.b_timezone,
+      ...(r.request ? { request: r.request } : {}),
     });
   }
   if (live.length !== tokens.length) keepMyTokens(c, live);

@@ -1,4 +1,5 @@
 import { formatIsraeliPhone, formatLongDate, formatTime } from '@9line/shared';
+import { he } from '@9line/shared/i18n';
 import { runResyncPage } from './calendar-sync';
 import { type EmailContent, emailConfigured, type SendResult, sendEmail } from './email';
 import {
@@ -9,6 +10,8 @@ import {
   bookingRescheduledEmail,
   type OwnerEvent,
   ownerBookingEmail,
+  ownerRequestEmail,
+  requestClosedEmail,
   welcomeEmail,
 } from './email-templates';
 import { syncBookingToGoogle } from './google-calendar';
@@ -124,6 +127,17 @@ export function ownerPushText(
   return { title: `${PUSH_TITLE[kind]} · ${b.customerName}`, body: `${b.serviceName}, ${when}` };
 }
 
+/** The words on an owner's notification for a booking request that waits for their answer. */
+export function ownerRequestPushText(b: {
+  customerName: string;
+  serviceName: string;
+  startsAt: number;
+  timeZone: string;
+}): { title: string; body: string } {
+  const when = `${formatLongDate(b.startsAt, b.timeZone)} ב־${formatTime(b.startsAt, b.timeZone)}`;
+  return { title: `${he.requests.pushTitle} · ${b.customerName}`, body: `${b.serviceName}, ${when}` };
+}
+
 /**
  * Phone notifications to the business's owners, except whoever made the change. Devices that
  * received it are noted in the row, so a retry after a partial failure reaches only the others.
@@ -131,19 +145,26 @@ export function ownerPushText(
 async function deliverPush(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome> {
   const payload = JSON.parse(row.payload_json) as {
     bookingId?: string;
+    requestId?: string;
     actorUserId?: string | null;
     startsAt?: number;
     done?: string[];
   };
-  if (!payload.bookingId || !row.template.startsWith('owner_')) return 'stale';
+  const isRequest = row.template === 'owner_booking_requested';
+  if (isRequest ? !payload.requestId : !payload.bookingId || !row.template.startsWith('owner_'))
+    return 'stale';
   const kind = row.template.slice(6) as OwnerEvent;
-  if (!(kind in PUSH_TITLE)) return 'stale';
+  if (!isRequest && !(kind in PUSH_TITLE)) return 'stale';
   const b = await env.DB.prepare(
-    `SELECT bk.id, bk.starts_at, bk.service_name, biz.timezone, c.name AS customer_name
-       FROM bookings bk JOIN businesses biz ON biz.id = bk.business_id JOIN customers c ON c.id = bk.customer_id
-      WHERE bk.id = ?1 AND bk.business_id = ?2`,
+    isRequest
+      ? `SELECT r.id, r.starts_at, r.service_name, biz.timezone, c.name AS customer_name
+           FROM booking_requests r JOIN businesses biz ON biz.id = r.business_id JOIN customers c ON c.id = r.customer_id
+          WHERE r.id = ?1 AND r.business_id = ?2 AND r.status = 'pending'`
+      : `SELECT bk.id, bk.starts_at, bk.service_name, biz.timezone, c.name AS customer_name
+           FROM bookings bk JOIN businesses biz ON biz.id = bk.business_id JOIN customers c ON c.id = bk.customer_id
+          WHERE bk.id = ?1 AND bk.business_id = ?2`,
   )
-    .bind(payload.bookingId, row.business_id)
+    .bind(isRequest ? payload.requestId : payload.bookingId, row.business_id)
     .first<{
       id: string;
       starts_at: number;
@@ -165,14 +186,17 @@ async function deliverPush(env: AppEnv['Bindings'], row: OutboxRow): Promise<Out
   const done = new Set(payload.done ?? []);
   const todo = devices.filter((d) => !done.has(d.id));
   if (devices.length === 0) return 'no_recipient';
+  const text = {
+    customerName: b.customer_name,
+    serviceName: b.service_name,
+    startsAt: payload.startsAt ?? b.starts_at,
+    timeZone: b.timezone,
+  };
   const message = {
-    ...ownerPushText(kind, {
-      customerName: b.customer_name,
-      serviceName: b.service_name,
-      startsAt: payload.startsAt ?? b.starts_at,
-      timeZone: b.timezone,
-    }),
-    path: `/app/bookings?booking=${b.id}&business=${row.business_id}`,
+    ...(isRequest ? ownerRequestPushText(text) : ownerPushText(kind, text)),
+    path: isRequest
+      ? `/app?business=${row.business_id}`
+      : `/app/bookings?booking=${b.id}&business=${row.business_id}`,
     collapseId: row.id,
   };
   let failed = false;
@@ -234,6 +258,9 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
       }),
     );
   }
+
+  if (row.template === 'owner_booking_requested' || row.template.startsWith('customer_request_'))
+    return deliverRequestEmail(env, row);
 
   if (!payload.bookingId) return 'stale';
   const b = await env.DB.prepare(
@@ -342,6 +369,78 @@ async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome
       replyTo: b.public_email,
       idempotencyKey: row.id,
       ...content,
+    }),
+  );
+}
+
+/** Emails about a booking request: to the owners when it comes in, to the customer when it closes. */
+async function deliverRequestEmail(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome> {
+  const { requestId } = JSON.parse(row.payload_json) as { requestId?: string };
+  if (!requestId) return 'stale';
+  const r = await env.DB.prepare(
+    `SELECT r.id, r.status, r.starts_at, r.ends_at, r.duration_minutes, r.service_name, r.price_agorot, r.expires_at,
+            c.name AS customer_name, c.email AS customer_email, c.phone_e164 AS customer_phone,
+            biz.name AS business_name, biz.slug, biz.timezone, biz.cancel_window_minutes, p.address, p.city, p.public_email,
+            p.phone AS business_phone, ns.email_new_booking
+       FROM booking_requests r
+       JOIN customers c ON c.id = r.customer_id
+       JOIN businesses biz ON biz.id = r.business_id
+       LEFT JOIN business_profiles p ON p.business_id = biz.id
+       LEFT JOIN notification_settings ns ON ns.business_id = biz.id
+      WHERE r.id = ?1`,
+  )
+    .bind(requestId)
+    .first<
+      Omit<BookingContext, 'id' | 'email_canceled' | 'email_rescheduled'> & {
+        id: string;
+        expires_at: number;
+      }
+    >();
+  if (!r) return 'stale';
+  const data: BookingEmailData = {
+    businessName: r.business_name,
+    slug: r.slug,
+    serviceName: r.service_name,
+    priceAgorot: r.price_agorot,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
+    timeZone: r.timezone,
+    address: [r.address, r.city].filter(Boolean).join(', ') || null,
+    customerName: r.customer_name,
+    customerPhone: r.customer_phone ? formatIsraeliPhone(r.customer_phone) : null,
+    bookingId: r.id,
+    origin: env.PUBLIC_ORIGIN,
+    previousStartsAt: null,
+    durationMinutes: r.duration_minutes,
+    businessPhone: r.business_phone,
+    changeDeadline: r.starts_at - r.cancel_window_minutes * 60_000,
+  };
+  if (row.template === 'owner_booking_requested') {
+    if (r.status !== 'pending') return 'stale';
+    if (r.email_new_booking === 0) return 'disabled';
+    const { results: owners } = await env.DB.prepare(
+      `SELECT u.email FROM memberships m JOIN users u ON u.id = m.user_id
+        WHERE m.business_id = ?1 AND m.role = 'business_owner'
+          AND u.deleted_at IS NULL AND u.blocked_at IS NULL ORDER BY u.email`,
+    )
+      .bind(row.business_id)
+      .all<{ email: string }>();
+    if (owners.length === 0) return 'no_recipient';
+    const content = ownerRequestEmail(data, r.expires_at);
+    for (const [i, o] of owners.entries()) {
+      const res = await sendEmail(env, { to: o.email, idempotencyKey: `${row.id}:${i}`, ...content });
+      if (!res.ok) return res.reason;
+    }
+    return 'sent';
+  }
+  if (!r.customer_email) return 'no_recipient';
+  const how = row.template === 'customer_request_declined' ? 'declined' : 'expired';
+  return outcomeOf(
+    await sendEmail(env, {
+      to: r.customer_email,
+      replyTo: r.public_email,
+      idempotencyKey: row.id,
+      ...requestClosedEmail(data, how),
     }),
   );
 }

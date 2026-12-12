@@ -23,6 +23,8 @@ export interface MyBooking {
   businessName: string;
   slug: string;
   timezone: string;
+  /** Still a request (manual approval): waiting, or closed without becoming a booking. */
+  request?: 'pending' | 'declined' | 'expired' | 'withdrawn';
 }
 
 const KEY = '9line:my-bookings-local';

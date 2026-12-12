@@ -25,6 +25,9 @@ export interface CreatedBooking {
   };
   manageToken: string | null;
   confirmationEmail?: boolean;
+  /** Manual approval: a request that waits for the owner, open until expiresAt. */
+  pending?: boolean;
+  expiresAt?: number;
   /** Sandbox confirmation: nothing was sent or stored. */
   sandbox?: boolean;
 }

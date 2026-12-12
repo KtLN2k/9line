@@ -13,7 +13,7 @@ import {
   weekdayOf,
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Check, Clock, Copy, Info, Link2, User } from 'lucide-react';
+import { Check, Clock, Copy, Hourglass, Info, Link2, User } from 'lucide-react';
 import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
@@ -230,7 +230,9 @@ export function BookingFlow({
             ? tb.details
             : step === 'confirm'
               ? tb.summary
-              : tb.successTitle;
+              : created?.pending
+                ? he.requests.successTitle
+                : tb.successTitle;
 
   return (
     <div className="flex flex-col gap-4">
@@ -507,6 +509,12 @@ export function BookingFlow({
                 {details.name} · <Ltr>{details.phone}</Ltr>
               </span>
             </p>
+            {b.approvalRequired && (
+              <p className="flex items-start gap-2 rounded-xl bg-accent-soft/70 p-3 text-[14px] font-semibold">
+                <Hourglass className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
+                {he.requests.approvalNote}
+              </p>
+            )}
             <p className="text-[13px] text-muted">{tb.payAtBusiness}</p>
             <StickyCta>
               <Button
@@ -516,7 +524,7 @@ export function BookingFlow({
                 onClick={() => void submit()}
                 data-demo="confirm"
               >
-                {busy ? tb.confirming : tb.confirm}
+                {busy ? tb.confirming : b.approvalRequired ? he.requests.ctaSend : tb.confirm}
               </Button>
             </StickyCta>
           </div>
@@ -741,6 +749,7 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
   const c = created.booking;
   const manageUrl = created.manageToken ? `${siteOrigin()}/m/${created.manageToken}` : null;
   const [copied, setCopied] = useState(false);
+  const pending = Boolean(created.pending);
   // Keep the booking on this device, so "My bookings" can list it without an account.
   useEffect(() => {
     if (created.sandbox || !created.manageToken) return;
@@ -749,15 +758,21 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
   return (
     <div className="flex flex-col gap-5" role="status">
       <div className="flex flex-col items-center gap-3 pt-2 text-center">
-        <span className="bk-done" aria-hidden>
-          <Check className="size-9" strokeWidth={3} />
+        <span className="bk-done" data-pending={pending || undefined} aria-hidden>
+          {pending ? (
+            <Hourglass className="size-8" strokeWidth={2.5} />
+          ) : (
+            <Check className="size-9" strokeWidth={3} />
+          )}
         </span>
         <p className="text-[15px] font-bold">
           {created.sandbox
             ? 'כך ייראה אישור התור אצל הלקוחות שלכם.'
-            : created.confirmationEmail
-              ? tb.successBody
-              : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
+            : pending
+              ? `${he.requests.successBody(b.name)}${created.confirmationEmail ? ` ${he.requests.successEmailNote}` : ''}`
+              : created.confirmationEmail
+                ? tb.successBody
+                : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
         </p>
       </div>
       <div className="bk-ticket">
@@ -774,10 +789,17 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           </p>
         </div>
         <div className="bk-ticket-tear" aria-hidden />
-        <div className="flex items-center justify-between gap-3 px-5 py-4">
-          <span className="text-[13px] font-bold text-muted">{tb.confirmationNumber}</span>
-          <Ltr className="text-[20px] font-extrabold tracking-[0.12em]">{c.code}</Ltr>
-        </div>
+        {pending ? (
+          <div className="flex items-center justify-between gap-3 px-5 py-4">
+            <span className="text-[13px] font-bold text-muted">סטטוס</span>
+            <span className="bk-pending-badge">{he.requests.statusPending}</span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3 px-5 py-4">
+            <span className="text-[13px] font-bold text-muted">{tb.confirmationNumber}</span>
+            <Ltr className="text-[20px] font-extrabold tracking-[0.12em]">{c.code}</Ltr>
+          </div>
+        )}
       </div>
       {created.sandbox && (
         <p className="flex items-start gap-2 rounded-xl border border-dashed border-ink/25 p-3 text-[14px]">
@@ -785,7 +807,7 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           זו הדגמה: לא נקבע תור, לא נשמרו פרטים ולא נשלחה הודעה.
         </p>
       )}
-      {!created.sandbox && (
+      {!created.sandbox && !pending && (
         <AddToCalendar event={bookingCalendarEvent(b, c)} manageToken={created.manageToken} />
       )}
       {manageUrl && (

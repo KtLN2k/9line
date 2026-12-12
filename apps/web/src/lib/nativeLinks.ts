@@ -56,6 +56,8 @@ export function pushTapPath(data: unknown): string | null {
   const path = (data as { path?: unknown } | null)?.path;
   if (typeof path !== 'string' || path.length > 200) return null;
   if (/^\/app(?:\/[a-z-]+)*$/.test(path)) return path;
+  // A request for one of several businesses opens the owner's home on that business.
+  if (/^\/app\?business=[A-Za-z0-9_-]{1,64}$/.test(path)) return path;
   return /^\/app\/bookings\?booking=[A-Za-z0-9_-]{1,64}(?:&business=[A-Za-z0-9_-]{1,64})?$/.test(path)
     ? path
     : null;

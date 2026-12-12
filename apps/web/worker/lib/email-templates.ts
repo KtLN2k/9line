@@ -212,3 +212,40 @@ export function ownerBookingEmail(kind: OwnerEvent, b: BookingEmailData): EmailC
     footer: `קיבלתם את ההודעה כי אתם בעלי ${b.businessName} ב־9line. אפשר לכבות התראות באימייל בהגדרות.`,
   };
 }
+
+/** To the owners: a request waits for their yes, with the time it stays open. */
+export function ownerRequestEmail(b: BookingEmailData, expiresAt: number): EmailContent {
+  const until = `${formatLongDate(expiresAt, b.timeZone)} בשעה ${formatTime(expiresAt, b.timeZone)}`;
+  return {
+    subject: `בקשה לתור · ${b.customerName} · ${formatTime(b.startsAt, b.timeZone)}`,
+    preheader: `${b.serviceName}, ${formatLongDate(b.startsAt, b.timeZone)} בשעה ${formatTime(b.startsAt, b.timeZone)}`,
+    heading: 'בקשה חדשה לתור',
+    paragraphs: [
+      `${b.customerName} ביקש/ה תור. השעה שמורה עד ${until}. אם לא תאשרו עד אז, הבקשה תיסגר והשעה תתפנה.`,
+    ],
+    details: [
+      { label: 'לקוח/ה', value: b.customerName },
+      ...(b.customerPhone ? [{ label: 'טלפון', value: b.customerPhone }] : []),
+      ...slotRows(b, false, false),
+    ],
+    action: { label: 'לאישור או דחייה', url: `${b.origin}/app` },
+    footer: `קיבלתם את ההודעה כי אתם בעלי ${b.businessName} ב־9line. אפשר לכבות התראות באימייל בהגדרות.`,
+  };
+}
+
+/** To the customer: the request did not become a booking. */
+export function requestClosedEmail(b: BookingEmailData, how: 'declined' | 'expired'): EmailContent {
+  return {
+    subject: `הבקשה לתור לא אושרה · ${b.businessName}`,
+    preheader: `${b.serviceName}, ${formatLongDate(b.startsAt, b.timeZone)}`,
+    heading: 'הבקשה לתור לא אושרה',
+    paragraphs: [
+      how === 'declined'
+        ? `שלום ${b.customerName}, ${b.businessName} לא יכולים לקבל את התור הזה. אפשר לבחור מועד אחר.`
+        : `שלום ${b.customerName}, ${b.businessName} לא אישרו את הבקשה בזמן, אז השעה שוחררה. אפשר לבחור מועד אחר.`,
+    ],
+    details: slotRows(b, false),
+    action: { label: 'בחירת מועד אחר', url: `${b.origin}/b/${b.slug}` },
+    footer: CUSTOMER_FOOTER(b),
+  };
+}

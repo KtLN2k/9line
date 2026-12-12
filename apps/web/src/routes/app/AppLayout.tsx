@@ -24,7 +24,7 @@ import { Dialog, ErrorState, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { refreshPush } from '../../lib/push';
 import { useInstall } from '../../lib/pwa';
-import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
+import { linkedBusiness, setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { DATA_CHANGED } from '../../lib/useLoad';
 import { FullPageSpinner } from '../RequireAuth';
 import { activeTab, BottomNav, type BottomNavItem } from './BottomNav';
@@ -133,7 +133,7 @@ export function AppLayout() {
     void refreshPush().catch(() => {});
   }, []);
   useEffect(() => {
-    const linked = pathname === '/app/bookings' ? new URLSearchParams(search).get('business') : null;
+    const linked = linkedBusiness(pathname, search);
     if (linked && linked === current?.id) setCurrentBusiness(linked);
   }, [current?.id, pathname, search]);
   if (session.loading) return <FullPageSpinner />;

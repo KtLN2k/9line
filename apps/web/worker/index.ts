@@ -4,6 +4,7 @@ import { ApiError, errorResponse } from './lib/errors';
 import { queueUpcomingAlerts } from './lib/inbox';
 import { log } from './lib/log';
 import { processOutbox } from './lib/notify';
+import { expireRequests } from './lib/requests';
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, STRICT_TRANSPORT_SECURITY } from './lib/security';
 import type { AppEnv } from './lib/types';
 import { api } from './routes/api';
@@ -52,7 +53,10 @@ app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 export async function runScheduled(env: Env): Promise<void> {
   const now = Date.now();
   const results = await Promise.allSettled([
-    processOutbox(env, 50),
+    // Requests nobody answered close first, so the customer's email goes out in the same run.
+    expireRequests(env, now)
+      .catch(() => 0)
+      .then(() => processOutbox(env, 50)),
     queueUpcomingAlerts(env.DB, now),
     processAppleRevocations(env, now),
   ]);

@@ -48,7 +48,11 @@ describe('pushTapPath', () => {
     const booking = '/app/bookings?booking=b_123-x&business=shop-2';
     expect(pushTapPath({ path: booking })).toBe(booking);
     expect(pushTapPath({ path: '/app' })).toBe('/app');
+    const request = '/app?business=6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab';
+    expect(pushTapPath({ path: request })).toBe(request);
     for (const path of [
+      '/app?business=https://x',
+      '/app?business=1&next=/admin',
       'https://evil.example/app',
       '//evil.example/app',
       '/app/../admin',

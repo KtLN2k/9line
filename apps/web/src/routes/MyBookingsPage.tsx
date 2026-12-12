@@ -70,7 +70,17 @@ function BookingCard({ booking: b, onForget }: { booking: MyBooking; onForget: (
           <p className="mt-0.5 text-[14.5px]">
             {fmtLongDate(b.startsAt, tz)} · <Ltr className="font-bold">{fmtTime(b.startsAt, tz)}</Ltr>
           </p>
-          {b.status !== 'confirmed' && (
+          {b.request === 'pending' && (
+            <p className="mt-1.5">
+              <span className="bk-pending-badge">{he.requests.statusPending}</span>
+            </p>
+          )}
+          {b.request && b.request !== 'pending' && (
+            <p className="mt-1.5 text-[13.5px] font-bold text-muted">
+              {b.request === 'withdrawn' ? he.requests.withdrawnTitle : he.requests.declinedTitle}
+            </p>
+          )}
+          {!b.request && b.status !== 'confirmed' && (
             <p className="mt-1.5">
               <StatusBadge status={b.status} />
             </p>

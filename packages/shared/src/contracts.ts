@@ -75,6 +75,8 @@ export const PublicBusiness = z.object({
   publicEmail: z.string().nullable(),
   cancellationPolicy: z.string().nullable(),
   cancelWindowMinutes: z.number().int(),
+  /** Online bookings are requests the owner approves first. */
+  approvalRequired: z.boolean().optional(),
   logo: MediaRef.nullable(),
   cover: MediaRef.nullable(),
   gallery: z.array(

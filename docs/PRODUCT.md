@@ -42,7 +42,7 @@ Payments, invoices, marketplace, native apps, loyalty, AI features, multi-branch
 paid WhatsApp/SMS automation. Mobile = responsive web + PWA. A manual "share via WhatsApp" link is allowed.
 
 ## Booking rules (product level)
-- Auto-confirm when the slot is free. No `pending` status unless a full manual-approval flow (with expiry) is built.
+- Auto-confirm when the slot is free, unless the owner turns on manual approval in Settings. Then a booking becomes a request (`booking_requests`) that holds the time until the owner approves or declines it from the home screen, the customer withdraws it, or it expires (24 hours, or 30 minutes before the start, whichever comes first). Approving turns it into an ordinary confirmed booking on the same manage link. The `bookings` table never holds a `pending` status.
 - Statuses: `confirmed`, `canceled`, `completed`, `no_show`. Every transition is written to `booking_events`.
 - Slot taken between view and submit → HTTP 409, explain, keep the customer's details, pick another time.
 - Reschedule never releases the old slot before the new one is secured.
