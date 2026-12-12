@@ -235,8 +235,8 @@
   background: #1f9d4c;
   opacity: 1;
   box-shadow: 0 0 0 0 rgb(31 157 76 / 0.5);
-  /* A few gentle pulses when the page opens, then still: a dot that never stops distracts. */
-  animation: biz-open-pulse 2.4s var(--ease-out) 3;
+  /* Two gentle pulses when the page opens, then still: a dot that never stops distracts. */
+  animation: biz-open-pulse 1.6s var(--ease-out) 2;
 }
 @keyframes biz-open-pulse {
   0% {
