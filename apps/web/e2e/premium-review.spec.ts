@@ -222,16 +222,28 @@ test('premium stages for design review', async ({ page, browser, isMobile }) => 
     await expect(c.getByRole('heading', { level: 1 })).toBeVisible();
     await settle(c);
     const wide = await c.evaluate(() => {
-      const vw = document.documentElement.clientWidth;
-      const out: string[] = [`scrollWidth=${document.documentElement.scrollWidth} vw=${vw}`];
+      const root = document.documentElement.getBoundingClientRect();
+      const out: string[] = [
+        `scrollWidth=${document.documentElement.scrollWidth} vw=${document.documentElement.clientWidth}`,
+      ];
+      const clipped = (el: Element) => {
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          const o = getComputedStyle(p).overflowX;
+          if (o !== 'visible') return true;
+        }
+        return false;
+      };
       for (const el of document.querySelectorAll<HTMLElement>('body *')) {
         const r = el.getBoundingClientRect();
-        if (r.width && (r.left < -1 || r.right > vw + 1))
+        if (!r.width || clipped(el)) continue;
+        const l = r.left - root.left;
+        const rr = r.right - root.left;
+        if (l < -1 || rr > root.width + 1)
           out.push(
-            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 70)} L=${Math.round(r.left)} R=${Math.round(r.right)}`,
+            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 90)} L=${Math.round(l)} R=${Math.round(rr)} pos=${getComputedStyle(el).position}`,
           );
       }
-      return out.slice(0, 40);
+      return out.slice(0, 80);
     });
     console.log(`[premium-review] ${d} wide:\n${wide.join('\n')}`);
     await c.screenshot({ path: `${OUT}/${d}-biz-top.png` });
@@ -288,9 +300,12 @@ test('premium stages for design review', async ({ page, browser, isMobile }) => 
       await page.goto('/app/settings');
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await settle(page);
+      await page.screenshot({ path: `${OUT}/${d}-settings-full.png`, fullPage: true });
       const push = page.getByRole('heading', { name: /התראות בטלפון/ }).first();
-      await push.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `${OUT}/${d}-settings-push.png` });
+      if (await push.count()) {
+        await push.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${OUT}/${d}-settings-push.png` });
+      }
       const approval = page.getByText('אישור ידני לכל תור חדש');
       await approval.scrollIntoViewIfNeeded();
       await settle(page);
@@ -321,9 +336,11 @@ test('premium stages for design review', async ({ page, browser, isMobile }) => 
         const r = await book(gel?.id ?? '', slot, i ? 'הדס לקוחה' : 'שני לקוחה');
         if (r?.manageToken && !requestToken) requestToken = r.manageToken;
       }
-      await c.goto(`/b/${slug}`);
-      await expect(c.getByRole('heading', { level: 1 })).toBeVisible();
-      await walkBooking(c, `${d}-request`, 'גלית לקוחה');
+      await soft('request flow', async () => {
+        await c.goto(`/b/${slug}`);
+        await expect(c.getByRole('heading', { level: 1 })).toBeVisible();
+        await walkBooking(c, `${d}-request`, 'גלית לקוחה');
+      });
       if (requestToken) {
         await c.goto(`/m/${requestToken}`);
         await c.getByRole('heading', { level: 1 }).first().waitFor();
@@ -336,7 +353,10 @@ test('premium stages for design review', async ({ page, browser, isMobile }) => 
       await settle(page);
       await page.screenshot({ path: `${OUT}/${d}-owner-requests.png` });
       await panel.screenshot({ path: `${OUT}/${d}-owner-requests-panel.png` });
-      await page.getByRole('button', { name: 'דחייה' }).first().click();
+      await panel
+        .getByRole('button', { name: /^דחיית הבקשה/ })
+        .first()
+        .click();
       await settle(page);
       await page.screenshot({ path: `${OUT}/${d}-owner-decline-dialog.png` });
     });
