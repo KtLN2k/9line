@@ -1,6 +1,7 @@
 import { ForgotInput, LoginInput, RegisterInput, ResetInput, VerifyInput } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { appleTokenStmt, processAppleRevocations, queueAppleRevocations } from '../lib/apple-revocation';
 import { auditStmt } from '../lib/audit';
@@ -9,7 +10,7 @@ import { emailConfigured, sendEmail } from '../lib/email';
 import { resetEmail, verifyEmail } from '../lib/email-templates';
 import { ApiError } from '../lib/errors';
 import { revokeGoogleToken } from '../lib/google-calendar';
-import { body, defer, isLocalEnv } from '../lib/http';
+import { body, clientIp, defer, isLocalEnv } from '../lib/http';
 import { processOutbox } from '../lib/notify';
 import {
   appleNativeConfigured,
@@ -187,7 +188,11 @@ auth.post('/register', async (c) => {
 auth.post('/login', async (c) => {
   await rateLimit(c, 'login-ip', { limit: 30, windowSeconds: 900 });
   const input = await body(c, LoginInput);
-  await rateLimit(c, 'login-email', { limit: 10, windowSeconds: 900, key: input.email });
+  // Guessing from one address is stopped after 10 tries; a stranger cannot lock the owner out
+  // from their own network, while a looser cap still bounds guessing spread over many addresses.
+  const fromHere = `${input.email}|${clientIp(c)}`;
+  await rateLimit(c, 'login-email-ip', { limit: 10, windowSeconds: 900, key: fromHere });
+  await rateLimit(c, 'login-email', { limit: 100, windowSeconds: 900, key: input.email });
   const row = await c.env.DB.prepare(
     'SELECT id, password_hash FROM users WHERE email = ?1 AND deleted_at IS NULL AND blocked_at IS NULL',
   )
@@ -270,7 +275,18 @@ auth.post('/reset', async (c) => {
   const row = await consumeToken(c, input.token, 'password_reset');
   if (!row) throw new ApiError('BUSINESS_RULE', he.auth.resetInvalid);
   const now = Date.now();
+  const before = await c.env.DB.prepare('SELECT email_verified FROM users WHERE id = ?1')
+    .bind(row.user_id)
+    .first<{ email_verified: number }>();
+  // Pre-hijacking guard: while the address was unverified, someone else may have created the
+  // account through Google or Apple. The reset proves who owns the inbox, so those sign-ins go.
+  const unlink: D1PreparedStatement[] = [];
+  if (before && !before.email_verified) {
+    const drop = `DELETE FROM auth_accounts WHERE user_id = ?1 AND provider_id <> 'email'`;
+    unlink.push(queueAppleRevocations(c.env.DB, row.user_id, now), c.env.DB.prepare(drop).bind(row.user_id));
+  }
   await c.env.DB.batch([
+    ...unlink,
     // A reset link proves control of the inbox, so the address counts as verified.
     c.env.DB.prepare(
       'UPDATE users SET password_hash = ?2, email_verified = 1, updated_at = ?3 WHERE id = ?1',
@@ -283,6 +299,7 @@ auth.post('/reset', async (c) => {
       targetId: row.user_id,
     }),
   ]);
+  if (unlink.length) defer(c, processAppleRevocations(c.env));
   const token = await createSession(c, row.user_id);
   return c.json({ ok: true, ...sessionField(c, token) });
 });
@@ -345,14 +362,39 @@ auth.get('/oauth/:provider/start', async (c) => {
   const p = parsed.data;
   if (!providerConfigured(c.env, p)) return c.redirect('/login?oauth=not_configured', 302);
   await rateLimit(c, 'oauth-start', { limit: 30, windowSeconds: 900 });
-  const { url } = await startAuthorization(
+  const { url, state } = await startAuthorization(
     c.env,
     p,
     callbackUrl(c.env, new URL(c.req.url).origin, p),
     safeReturnTo(c.req.query('returnTo')),
   );
+  // Bind the sign-in to this browser, so a callback link made in someone else's browser
+  // cannot sign this visitor in to that person's account (login CSRF).
+  const local = isLocalEnv(c);
+  setCookie(c, oauthCookieName(c), state, {
+    path: OAUTH_COOKIE_PATH,
+    httpOnly: true,
+    secure: !local,
+    // Apple returns with a cross-site form POST, which only carries SameSite=None cookies.
+    sameSite: local ? 'Lax' : 'None',
+    maxAge: 600,
+  });
   return c.redirect(url, 302);
 });
+
+const OAUTH_COOKIE_PATH = '/api/v1/auth/oauth';
+
+function oauthCookieName(c: Context<AppEnv>): string {
+  return isLocalEnv(c) ? 'nl_oauth' : '__Secure-nl_oauth';
+}
+
+/** True when the callback's state is the one this browser started; the cookie is cleared either way. */
+function stateMatchesBrowser(c: Context<AppEnv>, state: string): boolean {
+  const name = oauthCookieName(c);
+  const bound = getCookie(c, name);
+  deleteCookie(c, name, { path: OAUTH_COOKIE_PATH, secure: !isLocalEnv(c) });
+  return bound === state;
+}
 
 /**
  * Finds or creates the 9line user for a provider identity (shared by the web redirect flow and the app).
@@ -440,6 +482,7 @@ async function finishOAuth(
   appleName: string | null,
 ) {
   if (!code || !state) return c.redirect('/login?oauth=failed', 302);
+  if (!stateMatchesBrowser(c, state)) return c.redirect('/login?oauth=expired', 302);
   const stored = await consumeState(c.env, p, state);
   if (!stored) return c.redirect('/login?oauth=expired', 302);
   if (p === 'apple' && !providerConfigured(c.env, p)) return c.redirect('/login?oauth=not_configured', 302);

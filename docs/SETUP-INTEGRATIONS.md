@@ -89,8 +89,8 @@ Google Calendar sync needs **all three**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SEC
 - An owner connects, then chooses a calendar or creates a dedicated one. The connection shows as
   "מחובר" only after that.
 - 9line is the source of truth. New, rescheduled and canceled bookings are queued in the outbox in
-  the same database write and sent to Google right away. The **cron** (`*/15 * * * *`, already in
-  `wrangler.jsonc` for preview) retries failures with backoff: 2, 4, 8, 16 minutes, then the job is
+  the same database write and sent to Google right away. The **cron** (`*/15 * * * *`, set in
+  `wrangler.jsonc` for production only; preview has no schedule) retries failures with backoff: 2, 4, 8, 16 minutes, then the job is
   marked dead.
 - Event ids are derived from booking ids, so retries never create duplicates. Editing an event in
   Google does not change the booking.

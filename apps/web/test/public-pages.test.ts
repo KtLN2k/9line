@@ -82,3 +82,38 @@ describe('GET /b/:slug/manifest.webmanifest', () => {
     expect((await call('/b/no-such-business/manifest.webmanifest')).status).toBe(404);
   });
 });
+
+describe('link previews and search engines', () => {
+  it('gives the home page a share picture and a canonical address', async () => {
+    const html = await (await call('/')).text();
+    expect(html).toContain('<link rel="canonical" href="http://localhost:5173/">');
+    expect(html).toContain('<meta property="og:image" content="http://localhost:5173/og/9line-share.jpg">');
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
+  });
+
+  it('uses the business picture, or 9line’s, on a business page', async () => {
+    const html = await (await call('/b/demo-barber')).text();
+    expect(html).toMatch(/<meta property="og:image" content="http:\/\/localhost:5173\/[^"]+">/);
+  });
+
+  it('keeps every non-production site out of search', async () => {
+    const robots = await call('/robots.txt');
+    expect(await robots.text()).toBe('User-agent: *\nDisallow: /\n');
+    expect(robots.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect((await call('/sitemap.xml')).status).toBe(404);
+  });
+
+  it('lists public pages and listed businesses for production search engines', async () => {
+    const prod = { APP_ENV: 'production', PUBLIC_ORIGIN: 'https://9line.co.il' } as const;
+    const robots = await (await call('/robots.txt', undefined, prod)).text();
+    expect(robots).toContain('Disallow: /app');
+    expect(robots).toContain('Sitemap: https://9line.co.il/sitemap.xml');
+    const res = await call('/sitemap.xml', undefined, prod);
+    expect(res.headers.get('content-type')).toContain('application/xml');
+    expect(res.headers.get('x-robots-tag')).toBeNull();
+    const xml = await res.text();
+    expect(xml).toContain('<loc>https://9line.co.il/privacy</loc>');
+    // Demo and draft businesses never appear.
+    expect(xml).not.toContain('/b/demo-');
+  });
+});

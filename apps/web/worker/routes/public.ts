@@ -115,6 +115,9 @@ publicApi.get('/businesses/:slug/availability', async (c) => {
   return c.json({ timezone: biz.timezone, days: slotsJson(slots) });
 });
 
+/** Upcoming bookings plus pending requests one customer may hold at one business. */
+const MAX_OPEN_PER_CUSTOMER = 4;
+
 publicApi.post('/businesses/:slug/bookings', async (c) => {
   await rateLimit(c, 'booking-ip', { limit: 20, windowSeconds: 3600 });
   const input = await body(c, PublicBookingInput);
@@ -169,6 +172,9 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
       200,
     );
   }
+  // One network cannot fill a business's calendar (retries above are not counted).
+  const network = `${biz.id}|${clientIp(c)}`;
+  await rateLimit(c, 'booking-business-ip', { limit: 10, windowSeconds: 86_400, key: network });
   const staff = await eligibleStaffForAll(c.env.DB, biz.id, ids, input.staffId ?? null);
   if (staff.length === 0) throw new ApiError('VALIDATION_FAILED', undefined, { staffId: 'invalid' });
 
@@ -190,6 +196,18 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     phone: input.phone,
     email: input.email,
   });
+  // A person can hold only a few upcoming times at one business (bookings and pending requests).
+  const now = Date.now();
+  const open = await c.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM bookings WHERE business_id = ?1 AND customer_id = ?2
+               AND status = 'confirmed' AND starts_at > ?3)
+          + (SELECT COUNT(*) FROM booking_requests WHERE business_id = ?1 AND customer_id = ?2
+               AND status = 'pending' AND expires_at > ?3) AS n`,
+  )
+    .bind(biz.id, customerId, now)
+    .first<{ n: number }>();
+  if ((open?.n ?? 0) >= MAX_OPEN_PER_CUSTOMER)
+    throw new ApiError('BUSINESS_RULE', he.business.tooManyOpenBookings);
   if (biz.approval_required === 1) {
     // Manual approval: a request that holds the time until the owner answers.
     const req = await createRequest(c.env, {

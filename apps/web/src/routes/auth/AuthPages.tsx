@@ -213,15 +213,17 @@ function WebOAuthButtons({ next }: { next: string }) {
       on: 'bg-accent text-white hover:bg-accent-hover',
     },
   ];
-  const off = providers ? list.filter((p) => !providers[p.key]) : [];
+  // A provider that is not set up is not offered at all; until the answer comes, both wait as placeholders.
+  const shown = providers ? list.filter((p) => providers[p.key]) : list;
+  if (shown.length === 0) return null;
   return (
     <div className="mt-5 flex flex-col gap-2.5" aria-busy={!providers || undefined}>
       <p className="flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
         {a.or}
       </p>
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        {list.map((p) =>
-          providers?.[p.key] ? (
+      <div className={`grid gap-2.5 ${shown.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+        {shown.map((p) =>
+          providers ? (
             <a
               key={p.key}
               href={`/api/v1/auth/oauth/${p.key}/start${q}`}
@@ -235,25 +237,14 @@ function WebOAuthButtons({ next }: { next: string }) {
               key={p.key}
               type="button"
               disabled
-              aria-describedby={providers ? 'oauth-off' : undefined}
               className={`${providerButton} cursor-not-allowed border border-line bg-paper text-ink/45`}
             >
-              <span className={providers ? 'opacity-50 grayscale' : ''}>{p.icon}</span>
+              {p.icon}
               {p.label}
-              {providers && (
-                <span className="rounded-full bg-ink/6 px-2 py-0.5 text-[12px] font-medium text-muted sm:sr-only">
-                  {a.providerOff}
-                </span>
-              )}
             </button>
           ),
         )}
       </div>
-      {off.length > 0 && (
-        <p id="oauth-off" className="text-[13px] leading-relaxed text-muted">
-          {a.providersOff(off.map((p) => p.name).join(' ועם '))}
-        </p>
-      )}
     </div>
   );
 }

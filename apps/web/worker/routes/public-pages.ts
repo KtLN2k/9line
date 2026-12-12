@@ -1,4 +1,4 @@
-import { SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
+import { type MediaRef, SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
@@ -51,6 +51,10 @@ publicPages.get('/b/:slug/manifest.webmanifest', async (c) => {
   });
 });
 
+function mediaUrl(origin: string, m: MediaRef): string {
+  return m.src ? new URL(m.src, `${origin}/`).href : `${origin}/api/v1/media/${encodeURIComponent(m.id)}`;
+}
+
 function eligibleForAds(c: Context<AppEnv>): boolean {
   return c.req.query('book') === undefined && !getCookie(c, sessionCookieName(c));
 }
@@ -68,13 +72,44 @@ publicPages.get('/ads.txt', (c) => {
  */
 publicPages.get('/', async (c) => {
   const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url));
-  const ads =
-    shell.ok && eligibleForAds(c) ? await externalAdsOn(c.env, 'landing_page').catch(() => null) : null;
   // An asset response's headers are immutable, and the app adds its security headers on the way
   // out, so pass on a copy rather than the response itself.
-  if (!ads) return new Response(shell.body, shell);
-  return rewrite(shell, null, null, '<meta name="9line-ads" content="on">', 200, { nonce: newNonce() });
+  if (!shell.ok) return new Response(shell.body, shell);
+  const ads = eligibleForAds(c) ? await externalAdsOn(c.env, 'landing_page').catch(() => null) : null;
+  const head = homeHead(c.env.PUBLIC_ORIGIN) + (ads ? '<meta name="9line-ads" content="on">' : '');
+  const page = new Response(shell.body, shell);
+  return rewrite(page, null, null, head, 200, { nonce: ads ? newNonce() : undefined });
 });
+
+/** The picture shown when a link to 9line is shared (WhatsApp, Facebook, X, LinkedIn). */
+export const SHARE_IMAGE = { path: '/og/9line-share.jpg', width: 1200, height: 630 };
+
+/** Link-preview tags for the home page, the address people share most. */
+function homeHead(origin: string): string {
+  const title = he.meta.siteTitle;
+  const description = he.meta.siteDescription;
+  return [
+    `<link rel="canonical" href="${escapeHtml(`${origin}/`)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:locale" content="he_IL">`,
+    `<meta property="og:site_name" content="9line">`,
+    `<meta property="og:title" content="${escapeHtml(title)}">`,
+    `<meta property="og:description" content="${escapeHtml(description)}">`,
+    `<meta property="og:url" content="${escapeHtml(`${origin}/`)}">`,
+    imageTags(`${origin}${SHARE_IMAGE.path}`, he.meta.shareImageAlt, SHARE_IMAGE),
+  ].join('');
+}
+
+function imageTags(url: string, alt: string, size?: { width: number; height: number }): string {
+  return [
+    `<meta property="og:image" content="${escapeHtml(url)}">`,
+    size ? `<meta property="og:image:width" content="${size.width}">` : '',
+    size ? `<meta property="og:image:height" content="${size.height}">` : '',
+    `<meta property="og:image:alt" content="${escapeHtml(alt)}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:image" content="${escapeHtml(url)}">`,
+  ].join('');
+}
 
 /**
  * A private top-level document. A fetch or frame gets no view key. COOP (set by the Worker)
@@ -120,6 +155,7 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
       business.description ?? `${category}${business.city ? ` · ${business.city}` : ''}`
     ).slice(0, 160);
     const canonical = `${origin}/b/${business.slug}`;
+    const picture: MediaRef | null = business.cover ?? business.logo ?? null;
     head = [
       `<link rel="canonical" href="${escapeHtml(canonical)}">`,
       `<meta property="og:type" content="website">`,
@@ -128,7 +164,10 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
       `<meta property="og:title" content="${escapeHtml(title)}">`,
       `<meta property="og:description" content="${escapeHtml(description)}">`,
       `<meta property="og:url" content="${escapeHtml(canonical)}">`,
-      `<meta name="twitter:card" content="summary">`,
+      // The business's own cover (or logo) when it has one, otherwise 9line's share picture.
+      picture
+        ? imageTags(mediaUrl(origin, picture), picture.alt || business.name)
+        : imageTags(`${origin}${SHARE_IMAGE.path}`, he.meta.shareImageAlt, SHARE_IMAGE),
       business.isDemo ? '<meta name="robots" content="noindex, nofollow">' : '',
     ].join('');
     // Google ads only on a real business page, and only when every ads switch is on.

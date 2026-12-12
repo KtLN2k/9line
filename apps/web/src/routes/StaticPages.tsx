@@ -7,6 +7,7 @@ import { Container, SkipLink } from '../components/ui';
 import { useTitle } from '../lib/useTitle';
 import { ContactForm } from './ContactForm';
 import { accessibility, type LegalSection, privacy, terms } from './legalContent';
+import { formatUpdatedOn, legalPagesFinal, OPERATOR } from './legalOperator';
 
 const textLink = 'font-bold text-accent-ink underline underline-offset-4';
 
@@ -50,13 +51,18 @@ function LegalPage({
 }) {
   return (
     <Page title={title} intro={intro}>
-      <p
-        role="note"
-        className="mb-6 flex items-start gap-3 rounded-2xl border border-line bg-white p-4 text-sm leading-relaxed text-muted"
-      >
-        <AlertTriangle className="mt-0.5 size-5 shrink-0 text-accent-ink" aria-hidden />
-        {he.legal.draftNotice}
-      </p>
+      {legalPagesFinal() ? null : (
+        <p
+          role="note"
+          className="mb-6 flex items-start gap-3 rounded-2xl border border-line bg-white p-4 text-sm leading-relaxed text-muted"
+        >
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-accent-ink" aria-hidden />
+          {he.legal.draftNotice}
+        </p>
+      )}
+      {OPERATOR.updatedOn && (
+        <p className="mb-6 text-sm text-muted">{he.legal.updatedOn(formatUpdatedOn(OPERATOR.updatedOn))}</p>
+      )}
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
         <nav
           aria-label="תוכן העמוד"

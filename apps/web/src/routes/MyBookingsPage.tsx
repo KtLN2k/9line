@@ -3,6 +3,7 @@ import { he } from '@9line/shared/i18n';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { LegalLinks } from '../components/LegalLinks';
 import {
   Button,
   Container,
@@ -261,6 +262,7 @@ export function MyBookingsPage() {
           </section>
         )}
       </main>
+      <LegalLinks />
     </div>
   );
 }
