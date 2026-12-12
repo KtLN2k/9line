@@ -12,7 +12,7 @@ async function vapid(): Promise<TestEnv> {
     'sign',
     'verify',
   ])) as CryptoKeyPair;
-  const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const jwk = (await crypto.subtle.exportKey('jwk', pair.privateKey)) as JsonWebKey;
   const pub = new Uint8Array((await crypto.subtle.exportKey('raw', pair.publicKey)) as ArrayBuffer);
   return {
     VAPID_PUBLIC_KEY: b64url(pub),
