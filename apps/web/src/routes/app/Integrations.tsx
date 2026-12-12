@@ -114,6 +114,8 @@ export function IntegrationsPage() {
   );
 
   const [quick, setQuick] = useState(false);
+  // The dedicated calendar being created after the dashboard shortcut; 'done' waits for the reload.
+  const [auto, setAuto] = useState<'idle' | 'running' | 'done'>('idle');
   // Coming back from Google's consent screen.
   useEffect(() => {
     const result = params.get('google');
@@ -137,16 +139,19 @@ export function IntegrationsPage() {
       if (g.state === 'needs_calendar') toast(RETURN_MESSAGES.choose?.text ?? '', 'success');
       return;
     }
+    setAuto('running');
     void api(bizPath(bundle, '/integrations/google/calendar'), {
       method: 'POST',
       json: { create: true },
     }).then(
       () => {
         toast(`היומן חובר. התורים נכנסים ליומן "${bundle.business.name} · 9line" ב-Google.`);
+        setAuto('done');
         reload();
       },
       (err) => {
         toast(describeFailure(err).form, 'error');
+        setAuto('idle');
         reload();
       },
     );
@@ -165,7 +170,12 @@ export function IntegrationsPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-5">
-          <GoogleCard status={data.google} reload={reload} />
+          <GoogleCard
+            status={data.google}
+            reload={reload}
+            // Until the new calendar shows up in the status, a second "save" would create another one.
+            creating={auto === 'running' || (auto === 'done' && data.google.state === 'needs_calendar')}
+          />
           <AppleCard status={data.feed} reload={reload} />
           <EmailCard configured={data.email.configured} />
         </div>
@@ -176,7 +186,15 @@ export function IntegrationsPage() {
 
 // ───────────── Google Calendar ─────────────
 
-function GoogleCard({ status: g, reload }: { status: IntegrationsStatus['google']; reload: () => void }) {
+function GoogleCard({
+  status: g,
+  reload,
+  creating = false,
+}: {
+  status: IntegrationsStatus['google'];
+  reload: () => void;
+  creating?: boolean;
+}) {
   const { bundle } = useBusiness();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -294,18 +312,26 @@ function GoogleCard({ status: g, reload }: { status: IntegrationsStatus['google'
         </div>
       )}
 
-      {(g.state === 'needs_calendar' ||
-        choosing ||
-        (g.state === 'error' && g.error === 'calendar_unavailable')) && (
-        <CalendarChooser
-          status={g}
-          onDone={() => {
-            setChoosing(false);
-            reload();
-          }}
-          onCancel={g.state === 'connected' ? () => setChoosing(false) : undefined}
-        />
+      {creating && (
+        <p role="status" className="inline-flex items-center gap-2 text-[14px] font-medium">
+          <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+          יוצרים את היומן ב-Google…
+        </p>
       )}
+
+      {!creating &&
+        (g.state === 'needs_calendar' ||
+          choosing ||
+          (g.state === 'error' && g.error === 'calendar_unavailable')) && (
+          <CalendarChooser
+            status={g}
+            onDone={() => {
+              setChoosing(false);
+              reload();
+            }}
+            onCancel={g.state === 'connected' ? () => setChoosing(false) : undefined}
+          />
+        )}
 
       {g.state !== 'disconnected' && g.state !== 'not_configured' && (
         <div className="flex flex-wrap gap-2">
