@@ -1,0 +1,65 @@
+# Temporary: takes before-and-after pictures of the premium stages for design review.
+# Runs only on this branch; the branch and this file are not meant to be merged.
+name: Premium shots
+
+on:
+  push:
+    branches: [claude/9line-premium-shots]
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @9line/web exec playwright install --with-deps chromium
+      - name: After (all six stages)
+        continue-on-error: true
+        working-directory: apps/web
+        env:
+          CI: "true"
+          PREMIUM_SHOTS: ${{ github.workspace }}/out/after
+          PREMIUM_STAGE: after
+        run: pnpm exec playwright test e2e/premium-review.spec.ts --retries=0 --workers=1
+      - name: Switch the app to main
+        run: |
+          cp apps/web/e2e/premium-review.spec.ts "$RUNNER_TEMP/"
+          git fetch --depth=1 origin main
+          rm -rf apps packages migrations
+          git checkout FETCH_HEAD -- apps packages migrations
+          cp "$RUNNER_TEMP/premium-review.spec.ts" apps/web/e2e/
+          pnpm install --frozen-lockfile
+      - name: Before (main)
+        continue-on-error: true
+        working-directory: apps/web
+        env:
+          CI: "true"
+          PREMIUM_SHOTS: ${{ github.workspace }}/out/before
+          PREMIUM_STAGE: before
+        run: pnpm exec playwright test e2e/premium-review.spec.ts --retries=0 --workers=1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: premium-shots
+          path: out
+          retention-days: 14
+      - name: Push the pictures to their own branch
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Premium review pictures (run ${{ github.run_number }})"
+          git push -q "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" \
+            "HEAD:refs/heads/claude/9line-premium-shots-pics-${{ github.run_number }}"
