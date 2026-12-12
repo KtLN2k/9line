@@ -46,6 +46,9 @@ const VARIANTS: Variant[] = [
   },
 ];
 
+/** The public business itself, not its time slots or other parts. */
+const BUSINESS_JSON = /\/api\/v1\/public\/businesses\/[^/?]+(\?.*)?$/;
+
 function about(page: Page) {
   return page
     .getByRole('heading', { name: 'על העסק', exact: true })
@@ -58,11 +61,18 @@ test('about section for design review', async ({ page, isMobile }) => {
   const { slug } = await createStudio(page);
   await page.context().clearCookies();
   for (const v of VARIANTS) {
-    await page.unroute('**/api/v1/public/businesses/**');
-    await page.route('**/api/v1/public/businesses/**', async (route) => {
+    await page.unroute(BUSINESS_JSON);
+    await page.route(BUSINESS_JSON, async (route) => {
       const res = await route.fetch();
-      const json = (await res.json()) as { business: Business };
-      v.edit(json.business);
+      const text = await res.text();
+      let json: { business?: Business };
+      try {
+        json = JSON.parse(text);
+      } catch {
+        await route.fulfill({ response: res, body: text });
+        return;
+      }
+      if (json.business) v.edit(json.business);
       await route.fulfill({ response: res, json });
     });
     await page.goto(`/b/${slug}`);
