@@ -196,6 +196,7 @@ export function BusinessView({
   initialBooking,
 }: BusinessViewProps) {
   const canBook = b.bookingEnabled && b.services.length > 0;
+  const showcase = !embedded && b.sandbox && b.slug === SAMPLE_SLUG;
   const contact = contactOf(b);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const ids = embedded
@@ -307,7 +308,7 @@ export function BusinessView({
       }
     : null;
   const [saveOpen, setSaveOpen] = useState(false);
-  const section = useSectionSpy([ids.info, ids.services], !embedded);
+  const section = useSectionSpy(showcase ? [ids.services, ids.info] : [ids.info, ids.services], !embedded);
   const MainTag = embedded ? 'div' : 'main';
   const sheetTitle = bookingDone ? b.name : `${tb.title} · ${b.name}`;
   const flow = booking && (
@@ -324,6 +325,24 @@ export function BusinessView({
       }}
     />
   );
+  const hero = (
+    <>
+      <BusinessCover business={b} />
+      <BusinessProfile business={b} contact={contact} onBook={bookNow} infoId={ids.info} />
+    </>
+  );
+  const details = (
+    <div className="business-intro">
+      <Wrap>
+        <InfoStrip business={b} contact={contact} id={ids.info} />
+        <AboutSection business={b} canBook={canBook} embedded={embedded} />
+        <TeamSection
+          business={b}
+          onBook={canBook ? (staffId) => openBooking({ startsAt: null, staffId }) : null}
+        />
+      </Wrap>
+    </div>
+  );
 
   return (
     <Ctx.Provider value={ctx}>
@@ -333,6 +352,7 @@ export function BusinessView({
           className="public-brand @container relative bg-white font-sans text-ink"
           style={themeCssVars(b.theme) as CSSProperties}
           data-business-page=""
+          data-mila-showcase={showcase ? '' : undefined}
         >
           {b.isPreview && (
             <div role="note" className="bg-accent text-on-accent">
@@ -343,9 +363,9 @@ export function BusinessView({
             </div>
           )}
           {b.isDemo && !embedded && (
-            <div role="note" className="bg-ink text-white">
+            <div role="note" className={showcase ? 'mila-demo-note' : 'bg-ink text-white'}>
               <Wrap className="flex items-center gap-2 py-2.5 text-[14px] font-medium">
-                <Info className="size-4 shrink-0 text-accent" aria-hidden />
+                <Info className={`size-4 shrink-0 ${showcase ? '' : 'text-accent'}`} aria-hidden />
                 {b.sandbox
                   ? 'עמוד לדוגמה: אפשר לנסות את כל תהליך ההזמנה. שום תור לא נקבע ושום פרט לא נשמר.'
                   : t.demoBanner}
@@ -356,19 +376,9 @@ export function BusinessView({
           <div className="relative">
             <BusinessTopBar business={b} />
             <MainTag id={ids.main}>
-              <BusinessCover business={b} />
-              <BusinessProfile business={b} contact={contact} onBook={bookNow} infoId={ids.info} />
-              <div className="business-intro">
-                <Wrap>
-                  <InfoStrip business={b} contact={contact} id={ids.info} />
-                  <AboutSection business={b} canBook={canBook} embedded={embedded} />
-                  <TeamSection
-                    business={b}
-                    onBook={canBook ? (staffId) => openBooking({ startsAt: null, staffId }) : null}
-                  />
-                </Wrap>
-              </div>
-              <Wrap className="pb-12">
+              {showcase ? <div className="mila-hero">{hero}</div> : hero}
+              {!showcase && details}
+              <Wrap className={showcase ? 'mila-booking pb-12' : 'pb-12'}>
                 <div className="mt-8 grid grid-cols-1 gap-10 @5xl:mt-10 @5xl:grid-cols-[minmax(0,1fr)_minmax(380px,440px)] @5xl:items-start @5xl:gap-12">
                   <div className="flex min-w-0 flex-col gap-8">
                     <ServicesSection
@@ -415,6 +425,7 @@ export function BusinessView({
                   </aside>
                 </div>
               </Wrap>
+              {showcase && details}
             </MainTag>
           </div>
 

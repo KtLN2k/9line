@@ -208,6 +208,125 @@
   }
 }
 
+/* The full-page MILA demo places the studio and booking first. The embedded phone uses the standard layout. */
+[data-mila-showcase] {
+  --mila-paper: #fbf6f2;
+  --mila-border: #e9dad3;
+  background: var(--mila-paper);
+}
+.mila-demo-note {
+  border-bottom: 1px solid var(--mila-border);
+  color: var(--color-ink);
+  background: #f0e5df;
+}
+.mila-demo-note > div {
+  justify-content: center;
+  text-align: start;
+}
+.mila-hero .business-cover {
+  height: clamp(12.5rem, 56cqw, 23rem);
+  background-position: center 53%;
+}
+.mila-hero .business-profile {
+  background: var(--mila-paper);
+}
+.mila-hero .biz-avatar-wide {
+  width: min(10rem, 64cqw);
+  height: 4.1rem;
+  margin-top: -2.1rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 1rem;
+  box-shadow: 0 7px 21px rgb(72 39 43 / 13%);
+}
+.mila-hero .biz-actions {
+  margin-top: 1rem;
+}
+.mila-booking :is(#booking, label:has(> input[type="radio"]:checked)) {
+  border: 1px solid var(--mila-border);
+  border-radius: 1.25rem;
+  background: white;
+}
+.mila-booking label:has(> input[type="radio"]:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+[data-mila-showcase] .business-intro {
+  border-block-start: 1px solid var(--mila-border);
+  padding-block: clamp(1.25rem, 4cqw, 3.5rem);
+  background: #f3eae5;
+}
+[data-mila-showcase] .biz-about,
+[data-mila-showcase] .business-info {
+  border-color: var(--mila-border);
+  box-shadow: none;
+}
+[data-mila-showcase] > footer {
+  border-block-start: 1px solid var(--mila-border);
+  background: var(--mila-paper);
+}
+@container (min-width: 64rem) {
+  .mila-hero {
+    display: grid;
+    grid-template-areas: "profile cover";
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+    align-items: stretch;
+    width: min(calc(100% - 4rem), 76rem);
+    margin-inline: auto;
+    overflow: hidden;
+    border: 1px solid var(--mila-border);
+    border-radius: 0 0 1.9rem 1.9rem;
+  }
+  .mila-hero .business-cover {
+    grid-area: cover;
+    height: auto;
+    min-height: 25rem;
+  }
+  .mila-hero .business-profile {
+    display: grid;
+    grid-area: profile;
+    align-items: center;
+    margin: 0;
+    padding: 4.5rem clamp(1.5rem, 3cqw, 3rem) 2.5rem;
+    border-radius: 0;
+  }
+  .mila-hero .business-profile > div {
+    align-items: flex-start;
+    padding: 0;
+    text-align: start;
+  }
+  .mila-hero .biz-avatar-wide {
+    width: 6.25rem;
+    height: 1.85rem;
+    margin: 0 0 0.35rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    mix-blend-mode: multiply;
+  }
+  .mila-hero .business-name {
+    font-size: clamp(2.5rem, 4.2cqw, 4rem);
+  }
+  .mila-hero .biz-actions {
+    justify-content: start;
+    gap: 0.65rem;
+  }
+  .mila-booking #booking {
+    box-shadow: 0 16px 36px -27px rgb(63 32 38 / 45%);
+  }
+  [data-mila-showcase] .biz-steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.8rem;
+  }
+  [data-mila-showcase] .biz-step::before {
+    display: none;
+  }
+  [data-mila-showcase] .biz-step-title {
+    padding-top: 0.25rem;
+  }
+}
+
 /* Open now / closed, as a pill under the name. */
 .biz-open {
   display: inline-flex;
