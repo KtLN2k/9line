@@ -26,7 +26,7 @@ export function GradientPicker({
             className="h-12 rounded-lg border border-ink/10"
             style={{ background: `linear-gradient(125deg, ${accent}, ${end})` }}
           />
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+          <div className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
             <Field label="צבע שני לגרדיאנט">
               {({ id }) => (
                 <Select
@@ -45,13 +45,13 @@ export function GradientPicker({
                 </Select>
               )}
             </Field>
-            <label className="flex min-w-0 flex-col gap-1.5 text-[14px] font-semibold">
+            <label className="flex min-w-0 items-center justify-between gap-2 text-[14px] font-semibold sm:flex-col sm:items-start sm:gap-1.5">
               התאמה אישית
               <input
                 type="color"
                 value={end}
                 onChange={(event) => onChange(event.target.value)}
-                className="h-12 w-full min-w-12 cursor-pointer rounded-[var(--radius-control)] border border-field/45 bg-paper p-1"
+                className="h-12 w-16 shrink-0 cursor-pointer rounded-[var(--radius-control)] border border-field/45 bg-paper p-1 sm:w-full"
               />
             </label>
           </div>
