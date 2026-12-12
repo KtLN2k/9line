@@ -21,6 +21,15 @@ test.describe('sandbox: sample page and landing phone demo', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'MILA סטודיו לציפורניים' })).toBeVisible();
     await expect(page.getByRole('note').first()).toContainText('שום תור לא נקבע');
     await expect(page.locator('[data-mila-showcase] main > .mila-booking + .business-intro')).toHaveCount(1);
+    if (isMobile) {
+      const nav = page.getByRole('navigation', { name: 'ניווט בעמוד העסק' });
+      const details = nav.getByRole('button', { name: 'פרטים', exact: true });
+      const services = nav.getByRole('button', { name: 'שירותים', exact: true });
+      await details.click();
+      await expect(details).toHaveAttribute('aria-current', 'page');
+      await services.click();
+      await expect(services).toHaveAttribute('aria-current', 'page');
+    }
 
     await page
       .locator('label:has(input[type=radio])')

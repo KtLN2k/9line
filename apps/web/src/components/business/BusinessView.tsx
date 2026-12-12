@@ -308,7 +308,7 @@ export function BusinessView({
       }
     : null;
   const [saveOpen, setSaveOpen] = useState(false);
-  const section = useSectionSpy([ids.info, ids.services], !embedded);
+  const section = useSectionSpy(showcase ? [ids.services, ids.info] : [ids.info, ids.services], !embedded);
   const MainTag = embedded ? 'div' : 'main';
   const sheetTitle = bookingDone ? b.name : `${tb.title} · ${b.name}`;
   const flow = booking && (
