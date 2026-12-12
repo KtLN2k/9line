@@ -8,7 +8,7 @@ import { prefersReducedMotion, scrollToSection } from '../lib/scroll';
 import { useSession } from '../lib/session';
 import { useSectionSpy } from '../lib/useSectionSpy';
 import { BottomNav, BottomNavSpacer } from '../routes/app/BottomNav';
-import { MyBookingsButton, MyBookingsDialog } from './MyBookingsLookup';
+import { MyBookingsButton, MyBookingsDialog, openMyBookingsLookup } from './MyBookingsLookup';
 import { Container, LinkButton, Logo, SwapLabel } from './ui';
 import { ArrowForward } from './ui/DirIcons';
 
@@ -176,7 +176,7 @@ export function SiteHeader() {
         onClosed={(target) => {
           setMenuOpen(false);
           if (target === MY_BOOKINGS) {
-            setMyOpen(true);
+            openMyBookingsLookup(() => setMyOpen(true));
             return;
           }
           if (target && onHome && scrollToSection(target)) return;

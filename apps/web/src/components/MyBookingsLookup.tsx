@@ -1,6 +1,7 @@
 import { normalizeIsraeliPhone } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type FormEvent, type ReactNode, useState } from 'react';
+import { adsPolicyOpen } from '../lib/adsense';
 import { ApiFailure } from '../lib/api';
 import { sendPhoneCode, verifyPhoneCode } from '../lib/myBookings';
 import { isNativeApp } from '../lib/native';
@@ -184,6 +185,23 @@ export function MyBookingsDialog({ open, onClose }: { open: boolean; onClose: ()
   );
 }
 
+/** The /my page opens the phone lookup by itself when its address carries this. */
+const PHONE_LOOKUP_PARAM = 'phone';
+
+/** Whether this page was opened to show the phone lookup. */
+export function wantsPhoneLookup(): boolean {
+  return new URLSearchParams(window.location.search).has(PHONE_LOOKUP_PARAM);
+}
+
+/**
+ * Opens the phone lookup. A document served under the ads policy may run Google's script, which must
+ * never see a phone number or its code, so there the lookup opens on the private /my page instead.
+ */
+export function openMyBookingsLookup(show: () => void): void {
+  if (adsPolicyOpen()) window.location.assign(`/my?${PHONE_LOOKUP_PARAM}=1`);
+  else show();
+}
+
 /**
  * A "my bookings" button that opens the phone lookup. The app keeps no list of bookings, so it shows
  * nothing there.
@@ -193,7 +211,12 @@ export function MyBookingsButton({ className, children }: { className?: string; 
   if (isNativeApp()) return null;
   return (
     <>
-      <button type="button" className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={className}
+        aria-haspopup="dialog"
+        onClick={() => openMyBookingsLookup(() => setOpen(true))}
+      >
         {children ?? tr.navLink}
       </button>
       <MyBookingsDialog open={open} onClose={() => setOpen(false)} />

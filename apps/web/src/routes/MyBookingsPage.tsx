@@ -4,7 +4,13 @@ import { ChevronDown, Search, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { LegalLinks } from '../components/LegalLinks';
-import { linkButton, PhoneField, SmsLookup } from '../components/MyBookingsLookup';
+import {
+  linkButton,
+  MyBookingsDialog,
+  PhoneField,
+  SmsLookup,
+  wantsPhoneLookup,
+} from '../components/MyBookingsLookup';
 import {
   Button,
   Container,
@@ -232,6 +238,13 @@ export function MyBookingsPage() {
   const upcoming = list.filter((b) => b.endsAt >= now).sort((a, b) => a.startsAt - b.startsAt);
   const past = list.filter((b) => b.endsAt < now).sort((a, b) => b.startsAt - a.startsAt);
   const card = (b: MyBooking) => <BookingCard key={b.token} booking={b} onForget={reload} />;
+  // Sent here from a page that may run ad scripts: the phone lookup opens here, away from them.
+  const [askedForPhone, setAskedForPhone] = useState(wantsPhoneLookup);
+  const phoneLookup = loaded.state === 'ready' && loaded.phoneLookup;
+  function closePhoneDialog() {
+    setAskedForPhone(false);
+    window.history.replaceState(window.history.state, '', '/my');
+  }
   return (
     <div className="min-h-dvh bg-paper">
       <SkipLink />
@@ -270,12 +283,9 @@ export function MyBookingsPage() {
           </section>
         )}
         {loaded.state !== 'loading' && (
-          <Lookup
-            open={list.length === 0}
-            phoneLookup={loaded.state === 'ready' && loaded.phoneLookup}
-            onFound={reload}
-          />
+          <Lookup open={list.length === 0 || askedForPhone} phoneLookup={phoneLookup} onFound={reload} />
         )}
+        <MyBookingsDialog open={askedForPhone && phoneLookup} onClose={closePhoneDialog} />
         {past.length > 0 && (
           <section aria-labelledby="past-title" className="flex flex-col gap-3">
             <h2 id="past-title" className="text-[15px] font-bold text-muted">
