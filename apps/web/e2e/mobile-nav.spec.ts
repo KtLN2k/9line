@@ -1,5 +1,5 @@
 import { SAMPLE_SLUG } from '@9line/shared';
-import { expect, test } from './fixtures';
+import { createOwner, expect, test } from './fixtures';
 
 /** Phones get the floating tab bar on the public pages too, and "Add to home screen" opens the saved page. */
 
@@ -16,8 +16,8 @@ test('home page: the tab bar replaces the hamburger, and "more" opens the full m
   await expect(bar.getByRole('link', { name: 'פתיחת עסק' })).toHaveAttribute('href', '/register');
   await expect(page.getByRole('button', { name: 'פתיחת תפריט' })).toHaveCount(0);
   // "How it works" glides to its section and lights up its tab.
-  await bar.getByRole('link', { name: 'איך זה עובד' }).click();
-  await expect(bar.getByRole('link', { name: 'איך זה עובד' })).toHaveAttribute('aria-current', 'page');
+  await bar.getByRole('link', { name: 'שלבים', exact: true }).click();
+  await expect(bar.getByRole('link', { name: 'שלבים', exact: true })).toHaveAttribute('aria-current', 'page');
   await bar.getByRole('button', { name: 'עוד', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'ניווט ראשי' })).toBeVisible();
   // The footer's last line scrolls clear of the bar.
@@ -29,6 +29,27 @@ test('home page: the tab bar replaces the hamburger, and "more" opens the full m
     return last ? last.bottom <= top : false;
   });
   expect(clear).toBe(true);
+});
+
+test('signed-in home page opens management from a short, ringless mobile button', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'phones only');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await createOwner(page);
+  await page.goto('/');
+  const bar = page
+    .getByRole('navigation', { name: 'ניווט ראשי' })
+    .filter({ has: page.locator('.bottom-nav-bar') });
+  const manage = bar.getByRole('link', { name: 'ניהול', exact: true });
+  await expect(manage).toBeVisible();
+  await expect(bar.locator('.bottom-nav-caption')).toHaveText('ניהול');
+  const shadow = await manage.evaluate((button) => getComputedStyle(button).boxShadow);
+  expect(shadow).toContain('14px 26px');
+  expect(shadow).not.toContain('rgb(255, 255, 255)');
+  await manage.click();
+  await expect(page).toHaveURL(/\/app$/);
 });
 
 test('business page: tab bar with booking in the centre, and a save-to-phone sheet', async ({
