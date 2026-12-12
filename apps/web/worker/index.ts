@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
 import { processAppleRevocations } from './lib/apple-revocation';
-import { sendCustomerReminders } from './lib/customer-reminders';
 import { ApiError, errorResponse } from './lib/errors';
 import { queueUpcomingAlerts } from './lib/inbox';
 import { log } from './lib/log';
@@ -60,7 +59,6 @@ export async function runScheduled(env: Env): Promise<void> {
       .then(() => processOutbox(env, 50)),
     queueUpcomingAlerts(env.DB, now),
     processAppleRevocations(env, now),
-    sendCustomerReminders(env, now),
   ]);
   const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failure) log('error', 'cron_failed', { error: String(failure.reason).slice(0, 200) });

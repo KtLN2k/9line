@@ -12,7 +12,7 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { ArrowDown, ArrowUp, Check, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { SuggestDialog } from '../../components/SuggestDialog';
 import {
   Button,
@@ -44,11 +44,15 @@ export function DetailsForm({
   bundle,
   onSaved,
   submitLabel,
+  renderActions,
 }: {
   bundle: BusinessBundle;
   onSaved: () => void;
   submitLabel?: string;
+  /** Draw the save button elsewhere (the setup wizard's bottom bar), tied to this form by id. */
+  renderActions?: (form: FormActions) => ReactNode;
 }) {
+  const formId = useId();
   const b = bundle.business;
   const toast = useToast();
   const [v, setV] = useState({
@@ -134,7 +138,7 @@ export function DetailsForm({
   );
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+    <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
       <FormError message={formError} />
       <div className="grid gap-4 sm:grid-cols-2">
         {input('name', tb.name, { autoComplete: 'organization', required: true, maxLength: 80 }, false)}
@@ -242,11 +246,15 @@ export function DetailsForm({
         label="להופיע בחיפוש העסקים של 9line"
         hint="כשהחיפוש ייפתח ללקוחות, הם יוכלו למצוא את העסק לפי סוג העסק, סוג השירות והאזור. הקישור הישיר לעמוד העסק עובד בכל מקרה."
       />
-      <div>
-        <Button type="submit" variant="primary" loading={busy}>
-          {submitLabel ?? he.services.save}
-        </Button>
-      </div>
+      {renderActions ? (
+        renderActions({ busy, formId })
+      ) : (
+        <div>
+          <Button type="submit" variant="primary" loading={busy}>
+            {submitLabel ?? he.services.save}
+          </Button>
+        </div>
+      )}
       <SuggestDialog
         open={suggesting}
         onClose={() => setSuggesting(false)}
@@ -380,7 +388,21 @@ function UploadButton({
   );
 }
 
-export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; onChanged: () => void }) {
+export type MediaPartKind = 'logo' | 'cover' | 'gallery';
+
+/** One kind of business photo: the profile picture, the cover, or the gallery. */
+export function MediaPart({
+  bundle,
+  onChanged,
+  part,
+  heading = true,
+}: {
+  bundle: BusinessBundle;
+  onChanged: () => void;
+  part: MediaPartKind;
+  /** The part's own small heading (off where a folded section already names it). */
+  heading?: boolean;
+}) {
   const toast = useToast();
   const b = bundle.business;
   const logo = bundle.media.find((m) => m.id === b.logoMediaId) ?? null;
@@ -414,21 +436,18 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
       </button>
     </div>
   );
-  return (
-    <div className="flex flex-col gap-6">
-      <p className="text-[14px] text-muted">
-        JPG, PNG או WebP. התמונות מוקטנות ונשמרות בפורמט WebP, בלי נתוני מיקום.
-      </p>
-      <div className="grid gap-6 sm:grid-cols-[auto_1fr]">
-        <div className="flex flex-col gap-2">
-          <h3 className="text-[15px] font-bold">תמונת פרופיל או לוגו</h3>
-          {logo ? (
-            thumb(logo, 'size-28')
-          ) : (
-            <div className="flex size-28 items-center justify-center rounded-xl border border-dashed border-field/60 bg-paper text-[2rem] font-black text-muted">
-              {b.name.slice(0, 1)}
-            </div>
-          )}
+  if (part === 'logo')
+    return (
+      <div className="flex flex-col gap-2">
+        {heading && <h3 className="text-[15px] font-bold">תמונת פרופיל או לוגו</h3>}
+        {logo ? (
+          thumb(logo, 'size-28')
+        ) : (
+          <div className="flex size-28 items-center justify-center rounded-xl border border-dashed border-field/60 bg-paper text-[2rem] font-black text-muted">
+            {b.name.slice(0, 1)}
+          </div>
+        )}
+        <div>
           <UploadButton
             bundle={bundle}
             kind="logo"
@@ -437,56 +456,80 @@ export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; on
             defaultAlt={() => `הלוגו של ${b.name}`}
           />
         </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          <h3 className="text-[15px] font-bold">תמונת שער</h3>
-          {cover ? (
-            thumb(cover, 'aspect-[3/1] w-full')
-          ) : (
-            <div className="flex aspect-[3/1] w-full items-center justify-center rounded-xl border border-dashed border-field/60 bg-paper text-[14px] text-muted">
-              מומלץ 1800×600
-            </div>
-          )}
-          <div>
-            <UploadButton
-              bundle={bundle}
-              kind="cover"
-              label={cover ? 'החלפה' : 'העלאת תמונת שער'}
-              onDone={onChanged}
-              defaultAlt={() => `תמונת שער של ${b.name}`}
-            />
+      </div>
+    );
+  if (part === 'cover')
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        {heading && <h3 className="text-[15px] font-bold">תמונת שער</h3>}
+        {cover ? (
+          thumb(cover, 'aspect-[3/1] w-full')
+        ) : (
+          <div className="flex aspect-[3/1] w-full items-center justify-center rounded-xl border border-dashed border-field/60 bg-paper text-[14px] text-muted">
+            מומלץ 1800×600
           </div>
+        )}
+        <div>
+          <UploadButton
+            bundle={bundle}
+            kind="cover"
+            label={cover ? 'החלפה' : 'העלאת תמונת שער'}
+            onDone={onChanged}
+            defaultAlt={() => `תמונת שער של ${b.name}`}
+          />
         </div>
       </div>
-      <div className="flex flex-col gap-2">
+    );
+  return (
+    <div className="flex flex-col gap-2">
+      {heading && (
         <h3 className="text-[15px] font-bold">
           גלריה{' '}
           <span className="font-normal text-muted">
             ({gallery.length}/{GALLERY_LIMIT})
           </span>
         </h3>
-        {gallery.length > 0 && (
-          <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {gallery.map((m) => (
-              <li key={m.id}>{thumb(m, 'aspect-square w-full')}</li>
-            ))}
-          </ul>
-        )}
-        {gallery.length < GALLERY_LIMIT && (
-          <div>
-            <UploadButton
-              bundle={bundle}
-              kind="gallery"
-              label="הוספת תמונות לגלריה"
-              onDone={onChanged}
-              max={GALLERY_LIMIT - gallery.length}
-              defaultAlt={(n) => `עבודה של ${b.name} · תמונה ${gallery.length + n}`}
-            />
-          </div>
-        )}
-      </div>
+      )}
+      {gallery.length > 0 && (
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+          {gallery.map((m) => (
+            <li key={m.id}>{thumb(m, 'aspect-square w-full')}</li>
+          ))}
+        </ul>
+      )}
+      {gallery.length < GALLERY_LIMIT ? (
+        <div>
+          <UploadButton
+            bundle={bundle}
+            kind="gallery"
+            label="הוספת תמונות לגלריה"
+            onDone={onChanged}
+            max={GALLERY_LIMIT - gallery.length}
+            defaultAlt={(n) => `עבודה של ${b.name} · תמונה ${gallery.length + n}`}
+          />
+        </div>
+      ) : (
+        <p className="text-[13px] text-muted">הגלריה מלאה. כדי להוסיף, הסירו תמונה.</p>
+      )}
     </div>
   );
 }
+
+/** Profile picture, cover and gallery together. */
+export function MediaManager({ bundle, onChanged }: { bundle: BusinessBundle; onChanged: () => void }) {
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-[14px] text-muted">{MEDIA_NOTE}</p>
+      <div className="grid gap-6 sm:grid-cols-[auto_1fr]">
+        <MediaPart bundle={bundle} onChanged={onChanged} part="logo" />
+        <MediaPart bundle={bundle} onChanged={onChanged} part="cover" />
+      </div>
+      <MediaPart bundle={bundle} onChanged={onChanged} part="gallery" />
+    </div>
+  );
+}
+
+export const MEDIA_NOTE = 'JPG, PNG או WebP. התמונות מוקטנות ונשמרות בפורמט WebP, בלי נתוני מיקום.';
 
 // ───────────── Services ─────────────
 export interface OwnerService {
@@ -979,6 +1022,12 @@ export function ServicesEditor({
   );
 }
 
+/** What a form hands to a save button drawn outside it (the setup wizard's bottom bar). */
+export interface FormActions {
+  busy: boolean;
+  formId: string;
+}
+
 // ───────────── Weekly hours ─────────────
 interface Range {
   start: string;
@@ -1009,13 +1058,17 @@ export function HoursEditor({
   onSaved,
   submitLabel,
   source,
+  renderActions,
 }: {
   bundle: BusinessBundle;
   onSaved?: () => void;
   submitLabel?: string;
   /** Edit another set of hours (e.g. one staff member's) instead of the business opening hours. */
   source?: { initial: HourRow[]; save: (hours: HourRow[]) => Promise<unknown> };
+  /** Draw the save button elsewhere (the setup wizard's bottom bar), tied to this form by id. */
+  renderActions?: (form: FormActions) => ReactNode;
 }) {
+  const formId = useId();
   const toast = useToast();
   const { data, error, loading, reload } = useLoad(
     (signal) =>
@@ -1076,86 +1129,121 @@ export function HoursEditor({
     }
   }
 
+  const openDays = current.filter((r) => r.length > 0).length;
   return (
-    <form onSubmit={save} noValidate className="flex flex-col gap-4">
+    <form id={formId} onSubmit={save} noValidate className="flex flex-col gap-3">
       <FormError message={formError} />
-      <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card">
-        {current.map((ranges, d) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: weekdays are a fixed list
-          <li key={d} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:gap-4 sm:p-4">
-            <div className="flex min-h-11 items-center justify-between gap-3 sm:w-40">
-              <span className="font-bold">{he.weekdays[d]}</span>
-              <Toggle
-                checked={ranges.length > 0}
-                onChange={(on) => update(d, () => (on ? [{ start: '09:00', end: '18:00' }] : []))}
-                label={ranges.length > 0 ? 'פתוח' : ta.closed}
-                srPrefix={he.weekdays[d]}
-              />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              {ranges.map((r, i) => (
-                <div
-                  // biome-ignore lint/suspicious/noArrayIndexKey: ranges have no identity
-                  key={i}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
-                >
-                  <label
-                    className="sr-only"
-                    htmlFor={`h-${d}-${i}-s`}
-                  >{`${he.weekdays[d]} ${ta.from}`}</label>
-                  <TimeSelect
-                    id={`h-${d}-${i}-s`}
-                    className="w-full sm:w-28"
-                    value={r.start}
-                    onChange={(val) =>
-                      update(d, (rs) => rs.map((x, j) => (j === i ? { ...x, start: val } : x)))
-                    }
+      <p className="hours-summary" aria-live="polite">
+        {openDays === 0
+          ? 'העסק סגור בכל הימים'
+          : openDays === 7
+            ? 'פתוח כל השבוע'
+            : `פתוח ${openDays} ימים בשבוע`}
+      </p>
+      <ul className="hours-week">
+        {current.map((ranges, d) => {
+          const open = ranges.length > 0;
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: weekdays are a fixed list
+            <li key={d} className="hours-day" data-open={open || undefined}>
+              <div className="hours-day-head">
+                <span className="hours-day-badge" aria-hidden>
+                  {he.weekdaysShort[d]}
+                </span>
+                <span className="hours-day-name">{he.weekdays[d]}</span>
+                <span className="ms-auto">
+                  <Toggle
+                    checked={open}
+                    onChange={(on) => update(d, () => (on ? [{ start: '09:00', end: '18:00' }] : []))}
+                    label={open ? 'פתוח' : ta.closed}
+                    srPrefix={he.weekdays[d]}
                   />
-                  <span aria-hidden>–</span>
-                  <label className="sr-only" htmlFor={`h-${d}-${i}-e`}>{`${he.weekdays[d]} ${ta.to}`}</label>
-                  <TimeSelect
-                    id={`h-${d}-${i}-e`}
-                    className="w-full sm:w-28"
-                    allowEndOfDay
-                    value={r.end}
-                    onChange={(val) =>
-                      update(d, (rs) => rs.map((x, j) => (j === i ? { ...x, end: val } : x)))
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="press flex size-10 items-center justify-center rounded-lg hover:bg-ink/5"
-                    aria-label={`${ta.removeRange} (${he.weekdays[d]})`}
-                    onClick={() => update(d, (rs) => rs.filter((_, j) => j !== i))}
-                  >
-                    <X className="size-4" aria-hidden />
-                  </button>
+                </span>
+              </div>
+              {open && (
+                <div className="hours-ranges">
+                  {ranges.map((r, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: ranges have no identity
+                    <div key={i} className="hours-range">
+                      <div className="hours-time">
+                        <span className="hours-time-cap" aria-hidden>
+                          {i === 0 ? 'פתיחה' : 'חזרה'}
+                        </span>
+                        <label
+                          className="sr-only"
+                          htmlFor={`h-${d}-${i}-s`}
+                        >{`${he.weekdays[d]} ${ta.from}`}</label>
+                        <TimeSelect
+                          id={`h-${d}-${i}-s`}
+                          className="w-full"
+                          value={r.start}
+                          onChange={(val) =>
+                            update(d, (rs) => rs.map((x, j) => (j === i ? { ...x, start: val } : x)))
+                          }
+                        />
+                      </div>
+                      <span className="hours-range-dash" aria-hidden>
+                        –
+                      </span>
+                      <div className="hours-time">
+                        <span className="hours-time-cap" aria-hidden>
+                          {i === ranges.length - 1 ? 'סגירה' : 'הפסקה'}
+                        </span>
+                        <label
+                          className="sr-only"
+                          htmlFor={`h-${d}-${i}-e`}
+                        >{`${he.weekdays[d]} ${ta.to}`}</label>
+                        <TimeSelect
+                          id={`h-${d}-${i}-e`}
+                          className="w-full"
+                          allowEndOfDay
+                          value={r.end}
+                          onChange={(val) =>
+                            update(d, (rs) => rs.map((x, j) => (j === i ? { ...x, end: val } : x)))
+                          }
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="hours-remove press"
+                        aria-label={`${ta.removeRange} (${he.weekdays[d]})`}
+                        onClick={() => update(d, (rs) => rs.filter((_, j) => j !== i))}
+                      >
+                        <X className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                  ))}
+                  {ranges.length < 4 && (
+                    <button
+                      type="button"
+                      className="hours-add press"
+                      onClick={() =>
+                        update(d, (rs) => [...rs, { start: rs.at(-1)?.end ?? '12:00', end: '20:00' }])
+                      }
+                    >
+                      <Plus className="size-4" aria-hidden />
+                      הוספת הפסקה
+                      <span className="sr-only"> ({he.weekdays[d]})</span>
+                    </button>
+                  )}
                 </div>
-              ))}
-              {ranges.length > 0 && ranges.length < 4 && (
-                <button
-                  type="button"
-                  className="self-start text-[14px] font-bold text-ink underline decoration-accent decoration-2 underline-offset-4 hover:decoration-ink"
-                  onClick={() =>
-                    update(d, (rs) => [...rs, { start: rs.at(-1)?.end ?? '12:00', end: '20:00' }])
-                  }
-                >
-                  + הפסקה / {ta.addRange}
-                  <span className="sr-only"> ({he.weekdays[d]})</span>
-                </button>
               )}
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
       <p className="text-[13px] text-muted">
         כדי להגדיר הפסקה, פצלו את היום לשני טווחים (למשל 09:00–13:00 ו־14:00–19:00).
       </p>
-      <div>
-        <Button type="submit" variant="primary" loading={busy}>
-          {submitLabel ?? ta.save}
-        </Button>
-      </div>
+      {renderActions ? (
+        renderActions({ busy, formId })
+      ) : (
+        <div>
+          <Button type="submit" variant="primary" loading={busy}>
+            {submitLabel ?? ta.save}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

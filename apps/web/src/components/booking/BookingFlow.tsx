@@ -38,7 +38,6 @@ import {
   StaffAvatar,
   type TrailItem,
 } from './parts';
-import { ReminderButton } from './ReminderButton';
 
 const tb = he.booking;
 type Step = 'service' | 'staff' | 'time' | 'details' | 'confirm' | 'success';
@@ -754,8 +753,8 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
   // Keep the booking on this device, so "My bookings" can list it without an account.
   useEffect(() => {
     if (created.sandbox || !created.manageToken) return;
-    void keepBooking(created.manageToken, { code: c.code, startsAt: c.startsAt });
-  }, [created, c.code, c.startsAt]);
+    void keepBooking(created.manageToken, c.startsAt);
+  }, [created, c.startsAt]);
   return (
     <div className="flex flex-col gap-5" role="status">
       <div className="flex flex-col items-center gap-3 pt-2 text-center">
@@ -807,9 +806,6 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           <Info className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
           זו הדגמה: לא נקבע תור, לא נשמרו פרטים ולא נשלחה הודעה.
         </p>
-      )}
-      {!created.sandbox && !pending && created.manageToken && (
-        <ReminderButton token={created.manageToken} code={c.code} startsAt={c.startsAt} />
       )}
       {!created.sandbox && !pending && (
         <AddToCalendar event={bookingCalendarEvent(b, c)} manageToken={created.manageToken} />

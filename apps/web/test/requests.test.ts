@@ -131,7 +131,16 @@ describe('manual approval', () => {
     const made = (await res.json()) as { manageToken: string };
     expect((await client.post('/api/v1/public/my', { tokens: [made.manageToken] })).status).toBe(200);
     type My = { bookings: { token: string; code: string; request?: string; startsAt: number }[] };
-    const before = (await (await client.get('/api/v1/public/my')).json()) as My;
+    const document = await client.req('GET', '/my', undefined, {
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'document',
+    });
+    expect(document.status).toBe(200);
+    const [, view] = (await document.text()).match(/name="9line-my-view" content="([A-Za-z0-9_-]+)"/) ?? [];
+    if (!view) throw new Error('Private document did not include its view key');
+    const savedBookings = () =>
+      client.req('GET', '/api/v1/public/my', undefined, { 'X-9line-My-View': view });
+    const before = (await (await savedBookings()).json()) as My;
     expect(before.bookings).toHaveLength(1);
     expect(before.bookings[0]).toMatchObject({
       token: made.manageToken,
@@ -142,7 +151,7 @@ describe('manual approval', () => {
 
     const ov = (await (await biz.client.get(`/api/v1/biz/${biz.businessId}/overview`)).json()) as Overview;
     await biz.client.post(`/api/v1/biz/${biz.businessId}/requests/${ov.requests[0]?.id}/approve`);
-    const after = (await (await client.get('/api/v1/public/my')).json()) as My;
+    const after = (await (await savedBookings()).json()) as My;
     expect(after.bookings).toHaveLength(1);
     expect(after.bookings[0]?.request).toBeUndefined();
     expect(after.bookings[0]?.code).toMatch(/^[A-Z0-9]{6}$/);

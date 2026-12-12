@@ -26,7 +26,6 @@ import { rateLimit } from '../lib/ratelimit';
 import { open } from '../lib/secretbox';
 import { createSession, destroySession, requireUser } from '../lib/session';
 import type { AppEnv, SessionUser } from '../lib/types';
-import { isPushEndpoint, webPushConfigured } from '../lib/webpush';
 
 export const auth = new Hono<AppEnv>();
 
@@ -222,9 +221,9 @@ auth.post('/login', async (c) => {
 });
 
 auth.post('/logout', async (c) => {
-  // Older clients send an empty body. The app sends its notification token, a browser its push
-  // endpoint; either is removed together with the session, and only for this user.
-  const input = LogoutInput.safeParse(await c.req.json().catch(() => null));
+  // Older clients send an empty body. Only the native session can remove its notification token.
+  const input =
+    c.get('client') === 'native' ? LogoutInput.safeParse(await c.req.json().catch(() => null)) : null;
   await destroySession(c, input?.data?.pushToken);
   return c.json({ ok: true });
 });
@@ -571,59 +570,6 @@ auth.post('/push-devices', async (c) => {
          (SELECT id FROM push_devices WHERE user_id = ?1 ORDER BY updated_at DESC LIMIT ?2)`,
     ).bind(user.id, MAX_DEVICES_PER_USER),
   ]);
-  return c.json({ ok: true });
-});
-
-// ───────────── Browser notifications (web push) ─────────────
-const WebPushInput = z.object({
-  endpoint: z.string().trim().url().max(1024),
-  keys: z.object({
-    p256dh: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9_-]{86,88}={0,2}$/),
-    auth: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9_-]{16,32}={0,2}$/),
-  }),
-});
-
-/** The server's public VAPID key, or null while browser notifications are not set up. */
-auth.get('/web-push/key', (c) =>
-  c.json({ publicKey: webPushConfigured(c.env) ? (c.env.VAPID_PUBLIC_KEY as string) : null }),
-);
-
-/** Registers this browser for the signed-in user. An endpoint seen on another account moves to this one. */
-auth.post('/web-push', async (c) => {
-  const user = requireUser(c);
-  await rateLimit(c, 'web-push', { limit: 30, windowSeconds: 3600, key: user.id });
-  const input = await body(c, WebPushInput);
-  if (!isPushEndpoint(input.endpoint)) throw new ApiError('VALIDATION_FAILED');
-  const now = Date.now();
-  const strip = (v: string) => v.replace(/=+$/, '');
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `INSERT INTO web_push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
-       ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh,
-         auth = excluded.auth, updated_at = excluded.updated_at`,
-    ).bind(newId(), user.id, input.endpoint, strip(input.keys.p256dh), strip(input.keys.auth), now),
-    c.env.DB.prepare(
-      `DELETE FROM web_push_subscriptions WHERE user_id = ?1 AND id NOT IN
-         (SELECT id FROM web_push_subscriptions WHERE user_id = ?1 ORDER BY updated_at DESC LIMIT ?2)`,
-    ).bind(user.id, MAX_DEVICES_PER_USER),
-  ]);
-  return c.json({ ok: true });
-});
-
-/** Stops notifications to this browser. */
-auth.post('/web-push/remove', async (c) => {
-  const user = requireUser(c);
-  const input = await body(c, WebPushInput.pick({ endpoint: true }));
-  await c.env.DB.prepare('DELETE FROM web_push_subscriptions WHERE user_id = ?1 AND endpoint = ?2')
-    .bind(user.id, input.endpoint)
-    .run();
   return c.json({ ok: true });
 });
 

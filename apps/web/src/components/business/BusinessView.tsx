@@ -47,7 +47,7 @@ import { Link } from 'react-router';
 import { adsPolicyOpen } from '../../lib/adsense';
 import { imageSrc } from '../../lib/api';
 import { useFont } from '../../lib/fonts';
-import { useUpcomingCount } from '../../lib/myBookings';
+import { useHasUpcomingBooking } from '../../lib/myBookings';
 import { isNativeApp } from '../../lib/native';
 import { countPageEvent } from '../../lib/pageStats';
 import { useSectionSpy } from '../../lib/useSectionSpy';
@@ -717,11 +717,11 @@ function BusinessTopBar({ business: b }: { business: PublicBusiness }) {
 /** A way back to the bookings kept on this device, once there is one still ahead. */
 function MyBookingsChip() {
   const page = usePage();
-  const ahead = useUpcomingCount();
+  const ahead = useHasUpcomingBooking();
   if (page.embedded || page.sandbox) return null;
   if (!ahead) return null;
   return (
-    <Link to="/my" className="biz-chip my-nav-chip" aria-label={he.myBookings.navLinkCount(ahead)}>
+    <Link to="/my" className="biz-chip my-nav-chip" aria-label={he.myBookings.navLink}>
       <CalendarCheck className="size-[18px]" aria-hidden />
       <span>{he.myBookings.navLink}</span>
     </Link>

@@ -71,7 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    const pushToken = await preparePushLogout().catch(() => null);
+    const pushToken = isNativeApp() ? await preparePushLogout() : null;
     await api('/auth/logout', { method: 'POST', json: pushToken ? { pushToken } : undefined }).catch(
       () => {},
     );

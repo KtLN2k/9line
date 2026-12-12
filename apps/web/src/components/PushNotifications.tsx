@@ -1,9 +1,8 @@
 import { BellRing, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { chimeEnabled, playChime, setChimeEnabled } from '../lib/chime';
 import { disablePush, enablePush, type PushState, pushAvailable, pushState } from '../lib/push';
 import { useToast } from '../lib/toast';
-import { Section, Toggle } from '../routes/app/kit';
+import { Toggle } from '../routes/app/kit';
 import { Button } from './ui';
 
 const DISMISSED = '9line:push-prompt-dismissed';
@@ -11,14 +10,8 @@ const DISMISSED = '9line:push-prompt-dismissed';
 const T = {
   title: 'התראות בטלפון',
   label: 'התראה על תור חדש, ביטול או שינוי מועד',
-  hint: 'נשלחת למכשיר הזה בלבד. על שינויים שעשיתם בעצמכם לא תגיע התראה.',
-  blocked:
-    'ההתראות חסומות בהגדרות המכשיר או הדפדפן. כדי לקבל אותן, מאפשרים התראות ל־9line בהגדרות ומרעננים את הדף.',
-  sound: 'צליל כשנכנס תור והמסך פתוח',
-  soundHint: 'צליל קצר ושקט, והמסך מתעדכן מעצמו.',
-  install:
-    'באייפון ההתראות מגיעות מ־9line שעל מסך הבית: בספארי לוחצים על כפתור השיתוף, בוחרים "הוספה למסך הבית", ופותחים את 9line משם.',
-  installTitle: 'רוצים התראה על כל תור חדש?',
+  hint: 'נשלחת לטלפון הזה בלבד. על שינויים שעשיתם בעצמכם לא תגיע התראה.',
+  blocked: 'ההתראות חסומות בהגדרות הטלפון. כדי לקבל אותן, מאפשרים התראות ל־9line בהגדרות הטלפון.',
   failed: 'לא הצלחנו להפעיל התראות. כדאי לנסות שוב בעוד רגע.',
   failedOff: 'לא הצלחנו לכבות התראות. כדאי לנסות שוב בעוד רגע.',
   promptTitle: 'לדעת על כל תור ברגע שנקבע',
@@ -52,9 +45,7 @@ export function PushToggle() {
   const [state, setState] = usePushState();
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  const [sound, setSound] = useState(chimeEnabled);
   if (state === null || state === 'unavailable') return null;
-  if (state === 'install') return <p className="text-[14px] text-muted">{T.install}</p>;
   async function change(on: boolean) {
     setBusy(true);
     try {
@@ -79,30 +70,7 @@ export function PushToggle() {
         hint={T.hint}
       />
       {state === 'blocked' && <p className="text-[14px] text-muted">{T.blocked}</p>}
-      {state === 'on' && (
-        <Toggle
-          checked={sound}
-          onChange={(on) => {
-            setChimeEnabled(on);
-            setSound(on);
-            if (on) playChime(true);
-          }}
-          label={T.sound}
-          hint={T.soundHint}
-        />
-      )}
     </div>
-  );
-}
-
-/** The Settings section for notifications, shown only where this device can get them. */
-export function PushSection() {
-  const [state] = usePushState();
-  if (state === null || state === 'unavailable') return null;
-  return (
-    <Section title={T.title}>
-      <PushToggle />
-    </Section>
   );
 }
 
@@ -118,7 +86,7 @@ export function PushPrompt() {
   });
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  if (hidden || (state !== 'off' && state !== 'install')) return null;
+  if (hidden || state !== 'off') return null;
   function dismiss() {
     setHidden(true);
     try {
@@ -148,15 +116,13 @@ export function PushPrompt() {
         <BellRing className="size-5" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className="font-extrabold">{state === 'install' ? T.installTitle : T.promptTitle}</h2>
-        <p className="mt-0.5 text-[14px] text-muted">{state === 'install' ? T.install : T.promptBody}</p>
-        {state === 'off' && (
-          <div className="mt-3">
-            <Button variant="primary" loading={busy} onClick={() => void turnOn()}>
-              {T.promptCta}
-            </Button>
-          </div>
-        )}
+        <h2 className="font-extrabold">{T.promptTitle}</h2>
+        <p className="mt-0.5 text-[14px] text-muted">{T.promptBody}</p>
+        <div className="mt-3">
+          <Button variant="primary" loading={busy} onClick={() => void turnOn()}>
+            {T.promptCta}
+          </Button>
+        </div>
       </div>
       <button
         type="button"

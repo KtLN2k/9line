@@ -22,12 +22,19 @@ export class ApiFailure extends Error {
 /** JSON API call. Throws ApiFailure with a Hebrew message; never returns error bodies as data. */
 export async function api<T>(
   path: string,
-  init: { method?: string; json?: unknown; body?: BodyInit; contentType?: string; signal?: AbortSignal } = {},
+  init: {
+    method?: string;
+    json?: unknown;
+    body?: BodyInit;
+    contentType?: string;
+    signal?: AbortSignal;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new ApiFailure(0, 'OFFLINE', he.booking.offline);
   }
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { accept: 'application/json', ...init.headers };
   // In the iOS/Android app the session is a Bearer token, never a cookie (ADR-0005).
   const native = isNativeApp();
   const token = currentSessionToken();

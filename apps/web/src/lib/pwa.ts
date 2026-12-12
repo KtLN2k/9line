@@ -41,22 +41,10 @@ export function setupPwa() {
   });
   const embedded = window.top !== window.self;
   if (import.meta.env.PROD && 'serviceWorker' in navigator && !embedded) {
-    registering = new Promise((resolve) => {
-      const register = () => navigator.serviceWorker.register('/sw.js').then(resolve, () => resolve(null));
-      if (document.readyState === 'complete') register();
-      else window.addEventListener('load', register, { once: true });
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
     });
   }
-}
-
-let registering: Promise<ServiceWorkerRegistration | null> = Promise.resolve(null);
-
-/**
- * The first registration, which waits for the page's load event. Anything that needs the service
- * worker on a first visit (browser notifications) waits for this instead of finding none yet.
- */
-export function serviceWorkerRegistering(): Promise<ServiceWorkerRegistration | null> {
-  return registering;
 }
 
 export function isStandalone() {

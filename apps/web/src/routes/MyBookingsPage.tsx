@@ -3,7 +3,6 @@ import { he } from '@9line/shared/i18n';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { ReminderButton } from '../components/booking/ReminderButton';
 import {
   Button,
   Container,
@@ -52,7 +51,7 @@ function BookingCard({ booking: b, onForget }: { booking: MyBooking; onForget: (
   async function forget() {
     setBusy(true);
     try {
-      await forgetBooking(b.token, b.code);
+      await forgetBooking(b.token, b.startsAt);
       onForget();
     } catch {
       setBusy(false);
@@ -98,12 +97,7 @@ function BookingCard({ booking: b, onForget }: { booking: MyBooking; onForget: (
           <X className="size-[18px]" aria-hidden />
         </button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {b.status === 'confirmed' && !b.request && !past ? (
-          <ReminderButton token={b.token} code={b.code} startsAt={b.startsAt} />
-        ) : (
-          <span />
-        )}
+      <div className="flex justify-end">
         <Link
           to={`/m/${b.token}`}
           className="inline-flex min-h-11 items-center gap-1 text-[15px] font-bold text-accent-ink underline-offset-4 hover:underline"
@@ -238,7 +232,7 @@ export function MyBookingsPage() {
         {loaded.state === 'error' && (
           <div role="alert" className="rounded-[var(--radius-card)] bg-white p-6 text-center shadow-card">
             <p className="text-[14.5px] text-muted">{tr.listUnavailable}</p>
-            <Button variant="secondary" className="mt-3" onClick={reload}>
+            <Button variant="secondary" className="mt-3" onClick={() => window.location.reload()}>
               {tr.retry}
             </Button>
           </div>

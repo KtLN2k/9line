@@ -154,15 +154,24 @@ test('new owner: sign up → set up → design → publish → booking → resch
     await page.getByRole('button', { name: button }).setInputFiles('e2e/assets/studio.webp');
     await expect(page.getByRole('button', { name: after })).toBeVisible();
   };
+  // Each kind of picture folds open on its own, so the screen stays short.
+  const fold = (name: RegExp) => page.getByRole('button', { name, expanded: false });
+  await fold(/^תמונת פרופיל או לוגו/).click();
   await pickFile('העלאת לוגו או תמונה', /^הסרת התמונה: הלוגו/);
   await expect(page.locator('.business-design-preview .biz-avatar img')).toHaveCSS('object-fit', 'cover');
+  await fold(/^תמונת שער/).click();
+  await expect(page.getByRole('button', { name: /^תמונת פרופיל או לוגו/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await pickFile('העלאת תמונת שער', /^הסרת התמונה: תמונת שער/);
   // Several gallery photos in one pick, no confirming one by one.
+  await fold(/^גלריה/).click();
   await page
     .getByRole('button', { name: 'הוספת תמונות לגלריה' })
     .setInputFiles(['e2e/assets/hands.webp', 'e2e/assets/polish.webp']);
   await expect(page.getByRole('button', { name: /^הסרת התמונה: עבודה של .* · תמונה 2$/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'גלריה (2/5)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^גלריה.*2 מתוך 5 תמונות/ })).toBeVisible();
   await shot(page, 'onboarding-4-done', isMobile);
   await expectNoHorizontalScroll(page);
   await expectControlsToFit(page);
@@ -170,6 +179,8 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expect(page.getByText('שלב 5 מתוך 5', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText('שלב 5 מתוך 5', { exact: true })).toBeVisible();
+  // The step name on top opens the list of steps, and a done step can be opened again.
+  await page.getByRole('button', { name: /שלב 5 מתוך 5.*כל השלבים/ }).click();
   await page
     .getByRole('navigation', { name: 'שלבי ההקמה' })
     .getByRole('button', { name: /שלב 4 מתוך 5/ })

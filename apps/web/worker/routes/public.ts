@@ -39,11 +39,11 @@ import { ApiError, errorResponse } from '../lib/errors';
 import { body, clientIp, defer, isLocalEnv } from '../lib/http';
 import { bookingIcs } from '../lib/ics';
 import { issueManageToken } from '../lib/manage-link';
+import { hasMyBookingsViewKey } from '../lib/my-bookings-view';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { closeRequest, createRequest, requestForToken } from '../lib/requests';
 import type { AppEnv } from '../lib/types';
-import { isPushEndpoint } from '../lib/webpush';
 
 export const publicApi = new Hono<AppEnv>();
 
@@ -504,54 +504,6 @@ publicApi.post('/manage/:token/withdraw', async (c) => {
   return c.json({ ok: true });
 });
 
-// ───────────── The customer's own reminder in the browser ─────────────
-const ReminderSubscription = z.object({
-  endpoint: z.string().trim().url().max(1024),
-  keys: z.object({
-    p256dh: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9_-]{86,88}={0,2}$/),
-    auth: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9_-]{16,32}={0,2}$/),
-  }),
-});
-const MAX_REMINDER_BROWSERS = 3;
-
-/** A reminder in this browser about two hours before the booking. */
-publicApi.post('/manage/:token/reminder', async (c) => {
-  const b = await manageBooking(c);
-  await rateLimit(c, 'reminder-push', { limit: 20, windowSeconds: 3600 });
-  const input = await body(c, ReminderSubscription);
-  if (!isPushEndpoint(input.endpoint)) throw new ApiError('VALIDATION_FAILED');
-  if (b.status !== 'confirmed' || b.starts_at <= Date.now())
-    throw new ApiError('BUSINESS_RULE', he.myBookings.reminderTooLate);
-  const strip = (v: string) => v.replace(/=+$/, '');
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `INSERT INTO booking_push_subscriptions (id, booking_id, endpoint, p256dh, auth, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-       ON CONFLICT (booking_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`,
-    ).bind(newId(), b.id, input.endpoint, strip(input.keys.p256dh), strip(input.keys.auth), Date.now()),
-    c.env.DB.prepare(
-      `DELETE FROM booking_push_subscriptions WHERE booking_id = ?1 AND id NOT IN
-         (SELECT id FROM booking_push_subscriptions WHERE booking_id = ?1 ORDER BY created_at DESC LIMIT ?2)`,
-    ).bind(b.id, MAX_REMINDER_BROWSERS),
-  ]);
-  return c.json({ ok: true });
-});
-
-publicApi.post('/manage/:token/reminder/remove', async (c) => {
-  const b = await manageBooking(c);
-  const input = await body(c, ReminderSubscription.pick({ endpoint: true }));
-  await c.env.DB.prepare('DELETE FROM booking_push_subscriptions WHERE booking_id = ?1 AND endpoint = ?2')
-    .bind(b.id, input.endpoint)
-    .run();
-  return c.json({ ok: true });
-});
-
 // ───────────── Finding a booking again: phone and confirmation code ─────────────
 const LookupInput = z.object({
   phone: z.string().trim().min(7).max(20),
@@ -695,8 +647,9 @@ const MyForgetInput = z.object({ token: z.string().regex(MANAGE_TOKEN_RE) });
 
 /** The list, read fresh from each booking; links that stopped working drop out of the cookie. */
 publicApi.get('/my', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  if (!hasMyBookingsViewKey(c)) return errorResponse(c, 'FORBIDDEN');
   await rateLimit(c, 'my-bookings', { limit: 120, windowSeconds: 300 });
-  c.header('Cache-Control', 'no-store');
   const tokens = myTokens(c);
   const rows = await myRows(c, tokens);
   const bookings = [];

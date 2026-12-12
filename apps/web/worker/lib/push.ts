@@ -18,8 +18,6 @@ export interface PushMessage {
   path: string;
   /** Same id ⇒ the phone replaces the earlier notification instead of showing a second one. */
   collapseId: string;
-  /** Browser push only: how long it may wait for an offline browser. Default and most a day. */
-  ttlSeconds?: number;
 }
 
 export type PushResult = 'sent' | 'gone' | 'not_configured' | 'error';
