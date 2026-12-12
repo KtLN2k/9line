@@ -69,6 +69,11 @@ export async function destroySession(c: Context<AppEnv>, pushToken?: string): Pr
           user.id,
           pushToken,
         ),
+        // On the website the "token" is the browser's push endpoint.
+        c.env.DB.prepare('DELETE FROM web_push_subscriptions WHERE user_id = ?1 AND endpoint = ?2').bind(
+          user.id,
+          pushToken,
+        ),
         session,
       ]);
     } else {

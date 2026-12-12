@@ -232,6 +232,24 @@ Needed only once the apps exist (docs/APP-PLAN.md). Server side is ready since s
   [apps/mobile/README.md](../apps/mobile/README.md#phone-notifications). No migration; it uses the
   `push_devices` table from `0008`.
 
+## 5a1. Browser notifications to owners (web push)
+
+New booking, cancellation and reschedule, in the browser and in 9line added to the home screen,
+the same events as the phone apps. The Worker encrypts and signs them itself (RFC 8291 and RFC 8292,
+`worker/lib/webpush.ts`); there is no third-party service to sign up for.
+
+1. Run `node scripts/vapid-keys.mjs production` on your own computer. It prints a key pair and the
+   three `wrangler secret put` commands: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`
+   (a `mailto:` address you read; push services use it to reach you about problems).
+2. Apply migration `0012_web_push.sql` (`docs/PRODUCTION.md`).
+3. Owners turn notifications on from the dashboard card or in Settings. Until the secrets are set,
+   the switch stays hidden and nothing is sent.
+
+Keep the same pair: a new one means every browser has to turn notifications on again. iPhone and
+iPad get them only from 9line added to the home screen, on iOS 16.4 or later; in Safari the switch
+explains how to add it. Endpoints are accepted only at the browsers' own push services
+(Google, Mozilla, Apple, Microsoft).
+
 ## 5b. Google AdSense (ads on the website's business pages and home page)
 
 Google ads appear **only** on two kinds of website page, each in one labelled "ממומן" slot and only
