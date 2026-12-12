@@ -56,6 +56,7 @@ import { AdSlot } from '../AdSlot';
 import { AddOnPicker } from '../booking/AddOnPicker';
 import { BookingFlow } from '../booking/BookingFlow';
 import { pickServices } from '../booking/backend';
+import { MyBookingsButton } from '../MyBookingsLookup';
 import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
 import { ArrowForward } from '../ui/DirIcons';
 import { Heading, HeadingOffset } from './heading';
@@ -1580,9 +1581,7 @@ function BusinessFooter({ business: b, onBook }: { business: PublicBusiness; onB
             </>
           )}
           <span aria-hidden className="h-4 w-px bg-ink/15" />
-          <Link to="/my" className={nav}>
-            {he.myBookings.navLink}
-          </Link>
+          <MyBookingsButton className={nav} />
           <span aria-hidden className="h-4 w-px bg-ink/15" />
           <Link to="/accessibility" className={nav}>
             נגישות

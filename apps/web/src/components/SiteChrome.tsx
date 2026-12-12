@@ -1,12 +1,14 @@
 import { SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { CircleHelp, House, LayoutDashboard, Menu, Plus, Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
+import { isNativeApp } from '../lib/native';
 import { prefersReducedMotion, scrollToSection } from '../lib/scroll';
 import { useSession } from '../lib/session';
 import { useSectionSpy } from '../lib/useSectionSpy';
 import { BottomNav, BottomNavSpacer } from '../routes/app/BottomNav';
+import { MyBookingsButton, MyBookingsDialog } from './MyBookingsLookup';
 import { Container, LinkButton, Logo, SwapLabel } from './ui';
 import { ArrowForward } from './ui/DirIcons';
 
@@ -38,6 +40,12 @@ function useScrolled() {
   return scrolled;
 }
 
+const headerLink =
+  'rounded-md px-3 py-2 text-[15px] font-semibold transition-colors duration-[var(--duration-hover)] hover:bg-ink/5';
+
+/** Passed through the drawer's close so the lookup opens once the drawer has slid away. */
+const MY_BOOKINGS = ':my-bookings';
+
 /** Three bars that fold into an X. Purely visual: the button around it carries the name. */
 function MenuGlyph({ open }: { open: boolean }) {
   return (
@@ -59,6 +67,7 @@ export function SiteHeader() {
   const scrolled = useScrolled();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [myOpen, setMyOpen] = useState(false);
   const menuButton = useRef<HTMLElement>(null);
   const onHome = location.pathname === '/';
   const section = useSectionSpy(['how', 'faq'], onHome);
@@ -99,16 +108,14 @@ export function SiteHeader() {
             ))}
           </nav>
           <div className="ms-auto hidden items-center gap-2 md:flex">
+            <MyBookingsButton className={headerLink} />
             {user ? (
               <LinkButton to="/app" variant="primary">
                 {he.nav.dashboard}
               </LinkButton>
             ) : (
               <>
-                <Link
-                  to="/login"
-                  className="rounded-md px-3 py-2 text-[15px] font-semibold transition-colors duration-[var(--duration-hover)] hover:bg-ink/5"
-                >
+                <Link to="/login" className={headerLink}>
                   {he.nav.login}
                 </Link>
                 <LinkButton to="/register" className="swap-trigger">
@@ -117,11 +124,14 @@ export function SiteHeader() {
               </>
             )}
           </div>
-          {!user && (
-            <Link to="/login" className="ms-auto rounded-md px-3 py-2 text-[15px] font-semibold md:hidden">
-              {he.nav.login}
-            </Link>
-          )}
+          <div className="ms-auto flex items-center md:hidden">
+            <MyBookingsButton className="rounded-md px-3 py-2 text-[15px] font-semibold" />
+            {!user && (
+              <Link to="/login" className="rounded-md px-3 py-2 text-[15px] font-semibold">
+                {he.nav.login}
+              </Link>
+            )}
+          </div>
         </Container>
       </header>
       {/* Phones: the floating tab bar; "עוד" opens the full menu. */}
@@ -165,11 +175,22 @@ export function SiteHeader() {
         open={menuOpen}
         onClosed={(target) => {
           setMenuOpen(false);
+          if (target === MY_BOOKINGS) {
+            setMyOpen(true);
+            return;
+          }
           if (target && onHome && scrollToSection(target)) return;
           menuButton.current?.focus();
         }}
         user={!!user}
         onHome={onHome}
+      />
+      <MyBookingsDialog
+        open={myOpen}
+        onClose={() => {
+          setMyOpen(false);
+          menuButton.current?.focus();
+        }}
       />
     </div>
   );
@@ -294,11 +315,23 @@ function NavDrawer({
               </Link>
             );
           })}
+          {!isNativeApp() && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              style={{ '--i': items.length } as React.CSSProperties}
+              className="nav-drawer-item flex min-h-14 items-center justify-between border-b border-line text-start text-[1.375rem] font-semibold"
+              onClick={() => close(MY_BOOKINGS)}
+            >
+              <span>{he.myBookings.navLink}</span>
+              <ArrowForward className="size-5 text-ink/30" aria-hidden />
+            </button>
+          )}
         </nav>
         {!user && (
           <div
             className="nav-drawer-item mt-auto px-5 pt-6"
-            style={{ '--i': items.length } as React.CSSProperties}
+            style={{ '--i': items.length + 1 } as React.CSSProperties}
           >
             <LinkButton to="/register" size="lg" className="w-full" onClick={() => close()}>
               {he.nav.startFree}
@@ -332,10 +365,11 @@ export function SiteFooter() {
     { href: '/accessibility', label: he.footer.accessibility },
   ];
   const link = 'inline-block py-1.5 text-[15px] text-white/75 transition-colors hover:text-white';
-  const col = (title: string, items: { href: string; label: string }[], label: string) => (
+  const col = (title: string, items: { href: string; label: string }[], label: string, first?: ReactNode) => (
     <nav aria-label={label}>
       <p className="mb-2 text-[13px] font-bold tracking-wide text-white/70">{title}</p>
       <ul>
+        {first}
         {items.map((l) => (
           <li key={l.href}>
             {l.href.startsWith('/#') ? (
@@ -363,7 +397,16 @@ export function SiteFooter() {
           </p>
         </div>
         {col('המוצר', product, 'המוצר')}
-        {col('חשבון וקשר', account, 'חשבון ויצירת קשר')}
+        {col(
+          'חשבון וקשר',
+          account,
+          'חשבון ויצירת קשר',
+          !isNativeApp() && (
+            <li>
+              <MyBookingsButton className={`${link} text-start`} />
+            </li>
+          ),
+        )}
         {col('מידע משפטי', legal, he.a11y.legalNav)}
       </Container>
       <div className="border-t border-white/10">

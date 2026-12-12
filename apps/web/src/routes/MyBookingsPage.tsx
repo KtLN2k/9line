@@ -4,6 +4,7 @@ import { ChevronDown, Search, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { LegalLinks } from '../components/LegalLinks';
+import { linkButton, PhoneField, SmsLookup } from '../components/MyBookingsLookup';
 import {
   Button,
   Container,
@@ -23,8 +24,6 @@ import {
   keepLinks,
   loadMyBookings,
   type MyBooking,
-  sendPhoneCode,
-  verifyPhoneCode,
 } from '../lib/myBookings';
 import { useTitle } from '../lib/useTitle';
 
@@ -123,29 +122,6 @@ function BookingCard({ booking: b, onForget }: { booking: MyBooking; onForget: (
 
 const failure = (err: unknown) => (err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
 
-function PhoneField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <Field label={tr.lookupPhone}>
-      {({ id, describedBy }) => (
-        <Input
-          id={id}
-          aria-describedby={describedBy}
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          dir="ltr"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          required
-        />
-      )}
-    </Field>
-  );
-}
-
-const linkButton =
-  'inline-flex min-h-11 items-center text-[14.5px] font-bold text-accent-ink underline-offset-4 hover:underline';
-
 /** Phone and the booking's confirmation code: finds that one booking. */
 function CodeLookup({ onFound }: { onFound: () => void }) {
   const [phone, setPhone] = useState('');
@@ -206,116 +182,6 @@ function CodeLookup({ onFound }: { onFound: () => void }) {
       <div>
         <Button type="submit" variant="dark" loading={busy} disabled={code.length !== 6 || !phone}>
           {tr.lookupSubmit}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-/** Phone and a one-time code by SMS: finds every booking made with that number. */
-function SmsLookup({ onFound }: { onFound: () => void }) {
-  const [phone, setPhone] = useState('');
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
-
-  async function send(e?: FormEvent) {
-    e?.preventDefault();
-    setError(null);
-    setResult(null);
-    if (!normalizeIsraeliPhone(phone)) {
-      setError(tr.lookupPhoneInvalid);
-      return;
-    }
-    setBusy(true);
-    try {
-      await sendPhoneCode(phone);
-      setSentTo(phone);
-      setCode('');
-    } catch (err) {
-      setError(failure(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verify(e: FormEvent) {
-    e.preventDefault();
-    if (!sentTo) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const found = await verifyPhoneCode(sentTo, code);
-      onFound();
-      setResult(found > 0 ? tr.smsFound(found) : tr.smsNone);
-      setSentTo(null);
-      setCode('');
-    } catch (err) {
-      setError(failure(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (sentTo) {
-    return (
-      <form onSubmit={(e) => void verify(e)} className="flex flex-col gap-3" noValidate>
-        <p role="status" className="rounded-lg bg-paper p-3 text-[14.5px] font-bold">
-          {tr.smsSent}
-        </p>
-        <Field label={tr.smsCode} hint={tr.smsCodeHint}>
-          {({ id, describedBy }) => (
-            <Input
-              id={id}
-              aria-describedby={describedBy}
-              dir="ltr"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={10}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              required
-            />
-          )}
-        </Field>
-        <FormError message={error} />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Button type="submit" variant="dark" loading={busy} disabled={code.length < 4}>
-            {tr.smsVerify}
-          </Button>
-          <button type="button" className={linkButton} disabled={busy} onClick={() => void send()}>
-            {tr.smsResend}
-          </button>
-          <button
-            type="button"
-            className={linkButton}
-            disabled={busy}
-            onClick={() => {
-              setSentTo(null);
-              setError(null);
-            }}
-          >
-            {tr.smsOtherPhone}
-          </button>
-        </div>
-      </form>
-    );
-  }
-  return (
-    <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3" noValidate>
-      <p className="text-[14px] text-muted">{tr.smsBody}</p>
-      <PhoneField value={phone} onChange={setPhone} />
-      <FormError message={error} />
-      {result && (
-        <p role="status" className="rounded-lg bg-paper p-3 text-[14.5px] font-bold">
-          {result}
-        </p>
-      )}
-      <div>
-        <Button type="submit" variant="dark" loading={busy} disabled={!phone}>
-          {tr.smsSend}
         </Button>
       </div>
     </form>
