@@ -1087,7 +1087,7 @@ function AboutSection({
   const socials = socialHandles(b);
   const photos = businessPhotos(b);
   const perks: { icon: ReactNode; title: string; note: string }[] = [];
-  const ic = 'size-[18px]';
+  const ic = 'size-5';
   if (canBook) perks.push({ icon: <CalendarCheck className={ic} aria-hidden />, ...t.perks.online });
   if (canBook) perks.push({ icon: <ShieldCheck className={ic} aria-hidden />, ...t.perks.noPrepay });
   if (b.services.length > 1)
@@ -1133,17 +1133,22 @@ function AboutSection({
             </div>
           )}
           {perks.length > 0 && (
-            <ul className="biz-perks">
-              {perks.map((p) => (
-                <li key={p.title} className="biz-perk">
-                  <span className="biz-perk-icon">{p.icon}</span>
-                  <span className="min-w-0">
-                    <span className="biz-perk-title">{p.title}</span>
-                    <span className="biz-perk-note">{p.note}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="biz-steps-wrap">
+              <p id={`${titleId}-perks`} className="biz-steps-title">
+                {t.perksTitle}
+              </p>
+              <ul className="biz-steps" aria-labelledby={`${titleId}-perks`}>
+                {perks.map((p) => (
+                  <li key={p.title} className="biz-step">
+                    <span className="biz-step-icon">{p.icon}</span>
+                    <span className="min-w-0">
+                      <span className="biz-step-title">{p.title}</span>
+                      <span className="biz-step-note">{p.note}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {socials.length > 0 && <SocialLinks business={b} />}
         </div>

@@ -1050,52 +1050,91 @@
   font-size: 15px;
   line-height: 1.65;
 }
-.biz-perks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.6rem;
-  margin-top: 1.25rem;
+/* Highlights: a vertical list joined by a thin line, an icon in a soft square, a bold title and
+   a line under it. The first one leads, with a filled icon and a strong stretch of the line. */
+.biz-steps-wrap {
+  margin-top: 1.5rem;
 }
-.biz-perk {
+.biz-steps-title {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.55rem;
-  min-width: 0;
-  padding: 0.8rem 0.85rem;
-  border: 1px solid var(--color-line);
-  border-radius: 1.1rem;
-  background: linear-gradient(160deg, white, color-mix(in srgb, var(--color-accent-soft) 70%, white));
-}
-/* An odd last tile takes the whole row, laid out on its side. */
-.biz-perk:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-  flex-direction: row;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.6rem;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--color-accent-ink);
 }
-.biz-perk-icon {
+.biz-steps-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to left, var(--color-line), transparent);
+}
+.biz-steps {
+  margin-top: 0.85rem;
+}
+.biz-step {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding-block: 0.85rem;
+  padding-inline-start: 1.15rem;
+}
+/* The line runs along the start edge, from the first item to the last. */
+.biz-step::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+.biz-step:first-child::before {
+  width: 3px;
+  background: var(--color-accent);
+}
+.biz-step-icon {
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 2.1rem;
-  height: 2.1rem;
-  border-radius: 0.7rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.9rem;
   background: var(--color-accent-soft);
   color: var(--color-accent-ink);
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast);
 }
-.biz-perk-title {
+.biz-step:first-child .biz-step-icon {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+.biz-step:hover .biz-step-icon {
+  transform: translateY(-2px);
+}
+.biz-step-title {
   display: block;
-  font-size: 14.5px;
+  padding-top: 0.15rem;
+  font-size: 16px;
   font-weight: 800;
   line-height: 1.3;
 }
-.biz-perk-note {
+.biz-step-note {
   display: block;
-  margin-top: 0.1rem;
-  font-size: 12.5px;
-  line-height: 1.35;
+  margin-top: 0.25rem;
+  max-width: 44ch;
+  font-size: 14px;
+  line-height: 1.55;
   color: var(--color-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .biz-step-icon {
+    transition: none;
+  }
 }
 @container (min-width: 40rem) {
   .biz-about {
@@ -1128,15 +1167,28 @@
   .biz-about-text {
     font-size: 17px;
   }
-  .biz-perks {
-    grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  /* No photos: the owner's words and the highlights sit side by side. */
+  .biz-about:not([data-photos]) .biz-about-body:has(> .biz-steps-wrap) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    align-items: start;
+    gap: 3rem;
   }
-  .biz-perk {
-    flex-direction: row;
-    gap: 0.65rem;
+  .biz-about:not([data-photos]) .biz-steps-wrap {
+    margin-top: 0;
   }
-  .biz-perk:last-child:nth-child(odd) {
-    grid-column: auto;
+  .biz-about:not([data-photos]) .biz-follow {
+    grid-column: 1 / -1;
+  }
+  .biz-step {
+    padding-block: 1rem;
+  }
+  .biz-step-icon {
+    width: 3rem;
+    height: 3rem;
+  }
+  .biz-step-title {
+    font-size: 17px;
   }
 }
 /* The miniature booking demo opens on services. The full business page and editor include contact details. */

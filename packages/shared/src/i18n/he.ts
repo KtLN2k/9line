@@ -175,16 +175,33 @@ export const he = {
     followUs: 'עוקבים אחרינו',
     followNote: 'עוד מהעסק, ישירות ברשתות שלו',
     team: 'הצוות שלנו',
-    // "About the business": short highlights, each a title and a line under it.
+    // "About the business": highlights built from the page's real setup (never typed in by the
+    // business), each a title and a line or two under it.
+    perksTitle: 'טוב לדעת',
     perks: {
-      online: { title: 'תור אונליין', note: 'מכל מקום, בכל שעה' },
-      noPrepay: { title: 'בלי תשלום מראש', note: 'משלמים ישירות בעסק' },
-      services: (n: number) => ({ title: `${n} שירותים`, note: 'לבחירה בהמשך העמוד' }),
-      team: (n: number) => ({ title: `צוות של ${n}`, note: 'בוחרים אצל מי' }),
-      combine: { title: 'כמה שירותים בתור אחד', note: 'הכול בביקור אחד' },
+      online: {
+        title: 'קביעת תור אונליין',
+        note: 'בוחרים שירות ושעה פנויה מכל מקום, בכל שעה. התור נקבע מיד.',
+      },
+      noPrepay: {
+        title: 'בלי תשלום מראש',
+        note: 'לא צריך כרטיס אשראי כדי לקבוע. משלמים ישירות בעסק.',
+      },
+      services: (n: number) => ({
+        title: `${n} שירותים לבחירה`,
+        note: 'ליד כל שירות מופיעים המחיר והמשך, כך שיודעים מראש למה לצפות.',
+      }),
+      team: (n: number) => ({
+        title: `צוות של ${n}`,
+        note: 'בוחרים אצל מי לקבוע, או קובעים אצל מי שפנוי בשעה שבחרתם.',
+      }),
+      combine: {
+        title: 'כמה שירותים בתור אחד',
+        note: 'משלבים טיפולים לביקור אחד, והמשך והמחיר מתעדכנים לבד.',
+      },
     },
     aboutWelcome: 'ברוכים הבאים',
-    aboutWelcomeBook: 'כאן בוחרים שירות ושעה פנויה וקובעים תור אונליין. התור נקבע מיד.',
+    aboutWelcomeBook: 'כאן אפשר להכיר את העסק, לראות את השירותים ולקבוע תור אונליין.',
     aboutWelcomeInfo: 'כאן אפשר לראות את השירותים ואת הדרכים ליצור קשר עם העסק.',
     readMore: 'קראו עוד',
     readLess: 'הצגת פחות',
