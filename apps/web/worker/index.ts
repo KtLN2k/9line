@@ -63,6 +63,7 @@ export async function runScheduled(env: Env): Promise<void> {
       .then(() => processOutbox(env, 50)),
     queueUpcomingAlerts(env.DB, now),
     processAppleRevocations(env, now),
+    env.DB.prepare('DELETE FROM customer_phone_access WHERE expires_at <= ?1').bind(now).run(),
   ]);
   const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failure) log('error', 'cron_failed', { error: String(failure.reason).slice(0, 200) });

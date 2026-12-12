@@ -30,13 +30,13 @@ const tm = he.manage;
 
 interface ManageData {
   booking: {
-    code: string;
+    code: string | null;
     status: BookingStatus;
     startsAt: number;
     endsAt: number;
     serviceName: string;
     priceAgorot: number;
-    customerName: string;
+    customerName: string | null;
     canChange: boolean;
     changeDeadline: number;
   };
@@ -85,7 +85,7 @@ export function ManagePage() {
   }, [data, action, setParams]);
   // Opening the link on a device keeps the booking in "My bookings" there too.
   useEffect(() => {
-    if (!data) return;
+    if (!data || ('booking' in data && !data.booking.code)) return;
     const item = 'booking' in data ? data.booking : data.request;
     void keepBooking(token, item.startsAt);
   }, [data, token]);
@@ -165,10 +165,14 @@ export function ManagePage() {
                     <dd>{biz.address}</dd>
                   </>
                 )}
-                <dt className="text-muted">{he.booking.confirmationNumber}</dt>
-                <dd>
-                  <Ltr className="font-bold">{b.code}</Ltr>
-                </dd>
+                {b.code && (
+                  <>
+                    <dt className="text-muted">{he.booking.confirmationNumber}</dt>
+                    <dd>
+                      <Ltr className="font-bold">{b.code}</Ltr>
+                    </dd>
+                  </>
+                )}
                 <dt className="text-muted">סטטוס</dt>
                 <dd>
                   <StatusBadge status={b.status} />
@@ -205,7 +209,7 @@ export function ManagePage() {
                       title: `${b.serviceName} · ${biz.name}`,
                       startsAt: b.startsAt,
                       endsAt: b.endsAt,
-                      details: `${he.booking.confirmationNumber}: ${b.code}`,
+                      details: b.code ? `${he.booking.confirmationNumber}: ${b.code}` : '',
                       location: biz.address,
                       timeZone: tz,
                     }}

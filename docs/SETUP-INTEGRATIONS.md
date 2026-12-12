@@ -297,3 +297,26 @@ cookies; have it reviewed before you switch ads on.
 | `PUBLIC_ORIGIN` | `wrangler.jsonc` → `vars` | production is `https://9line.co.il` with a dedicated D1 binding (`docs/PRODUCTION.md`) |
 
 Nothing in this repository creates Cloudflare resources or deploys by itself.
+
+## Customer booking lookup by SMS
+
+The browser's `/my` path supports SMS lookup for Israeli mobile numbers when Twilio Verify is configured.
+Customers can still find a booking with its confirmation code when SMS is off.
+
+1. Apply `0015_customer_phone_access.sql` to the environment's D1 database before deploying the Worker.
+2. Create a [Twilio Verify service](https://www.twilio.com/docs/verify/api/service) named 9line with
+   six-digit SMS codes, set Israel as the allowed destination, and keep Verify Fraud Guard enabled.
+   Use separate services and API credentials for preview and production.
+3. Add the following as Worker secrets. Configure the provider and its billing limits before activating
+   production. Twilio charges for Verify and SMS under its pricing.
+
+| Secret | Value |
+|---|---|
+| `TWILIO_VERIFY_SERVICE_SID` | Verify Service SID beginning with `VA` |
+| `TWILIO_API_KEY_SID` | API Key SID with access to Verify |
+| `TWILIO_API_KEY_SECRET` | Secret for that API key |
+
+From a fresh browser, open `/my`, send a code to an Israeli test number, and confirm its upcoming
+bookings from two businesses appear once. Open one booking, add it to a calendar, return to the list,
+sign out, and check that the temporary booking link is denied in a second browser. The verified
+browser session lasts 30 minutes and the Worker limits SMS requests by phone, IP and environment.
