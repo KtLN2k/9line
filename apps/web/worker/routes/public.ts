@@ -34,6 +34,7 @@ import {
 } from '../lib/bookings';
 import { getPublishedBusiness } from '../lib/businesses';
 import { newId, sha256 } from '../lib/crypto';
+import { phoneAccessHash } from '../lib/customer-phone-access';
 import { emailConfigured } from '../lib/email';
 import { ApiError, errorResponse } from '../lib/errors';
 import { body, clientIp, defer, isLocalEnv } from '../lib/http';
@@ -44,8 +45,10 @@ import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
 import { closeRequest, createRequest, requestForToken } from '../lib/requests';
 import type { AppEnv } from '../lib/types';
+import { customerPhoneApi } from './customer-phone';
 
 export const publicApi = new Hono<AppEnv>();
+publicApi.route('/my/phone', customerPhoneApi);
 
 const MAX_DAYS = 14;
 
@@ -335,6 +338,7 @@ interface ManageRow extends BookingRow {
   service_name: string;
   price_agorot: number;
   customer_name: string;
+  phone_access_hash: string | null;
   b_slug: string;
   b_name: string;
   b_timezone: string;
@@ -353,16 +357,22 @@ async function manageBooking(c: Context<AppEnv>): Promise<ManageRow> {
     `SELECT ${BOOKING_ROW_COLUMNS.split(', ')
       .map((col) => `bk.${col}`)
       .join(', ')}, bk.confirmation_code AS code, bk.service_name, bk.price_agorot, cu.name AS customer_name,
-            biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone, biz.cancel_window_minutes AS b_cancel_window,
+            t.phone_access_hash, biz.slug AS b_slug, biz.name AS b_name, biz.timezone AS b_timezone,
+            biz.cancel_window_minutes AS b_cancel_window,
             p.address AS b_address, p.city AS b_city, p.phone AS b_phone, p.cancellation_policy AS b_policy
        FROM booking_tokens t
        JOIN bookings bk ON bk.id = t.booking_id
        JOIN customers cu ON cu.id = bk.customer_id
        JOIN businesses biz ON biz.id = bk.business_id
        LEFT JOIN business_profiles p ON p.business_id = biz.id
-      WHERE t.token_hash = ?1 AND t.revoked_at IS NULL AND t.expires_at > ?2`,
+      WHERE t.token_hash = ?1 AND t.revoked_at IS NULL AND t.expires_at > ?2
+        AND (t.phone_access_hash IS NULL OR EXISTS (
+          SELECT 1 FROM customer_phone_access a
+           WHERE a.token_hash = t.phone_access_hash AND a.token_hash = ?3
+             AND a.phone_e164 = cu.phone_e164 AND a.expires_at > ?2 AND a.verification_sid IS NULL
+        ))`,
   )
-    .bind(await sha256(token), Date.now())
+    .bind(await sha256(token), Date.now(), await phoneAccessHash(c))
     .first<ManageRow>();
   if (!row) throw new ApiError('NOT_FOUND');
   return row;
@@ -413,14 +423,14 @@ publicApi.get('/manage/:token', async (c) => {
   c.header('Cache-Control', 'no-store');
   return c.json({
     booking: {
-      code: b.code,
+      code: b.phone_access_hash ? null : b.code,
       status: b.status,
       startsAt: b.starts_at,
       endsAt: b.ends_at,
       serviceId: b.service_id,
       serviceName: b.service_name,
       priceAgorot: b.price_agorot,
-      customerName: b.customer_name,
+      customerName: b.phone_access_hash ? null : b.customer_name,
       canChange: canChange(b),
       changeDeadline: b.starts_at - b.b_cancel_window * 60_000,
     },
@@ -609,7 +619,7 @@ async function myRows(c: Context<AppEnv>, tokens: string[]): Promise<Map<string,
        JOIN bookings bk ON bk.id = t.booking_id
        JOIN businesses biz ON biz.id = bk.business_id
       WHERE t.token_hash IN (${hashes.map((_, i) => `?${i + 2}`).join(', ')})
-        AND t.revoked_at IS NULL AND t.expires_at > ?1`,
+        AND t.revoked_at IS NULL AND t.expires_at > ?1 AND t.phone_access_hash IS NULL`,
   )
     .bind(Date.now(), ...hashes)
     .all<MyRow>();
@@ -708,7 +718,7 @@ publicApi.get('/manage/:token/ics', async (c) => {
     endsAt: b.ends_at,
     title: `${b.service_name} · ${b.b_name}`,
     location: [b.b_address, b.b_city].filter(Boolean).join(', ') || null,
-    description: `${he.manage.icsDescription} ${b.code} · ${formatPrice(b.price_agorot)}`,
+    description: `${he.manage.icsDescription} ${b.phone_access_hash ? '' : `${b.code} · `}${formatPrice(b.price_agorot)}`,
     url: `${origin}/b/${b.b_slug}`,
     canceled: b.status === 'canceled',
   });
@@ -718,7 +728,7 @@ publicApi.get('/manage/:token/ics', async (c) => {
       // Inline, so Safari on iPhone and Mac offers "Add to Calendar" instead of saving a file.
       // Other browsers still download it (they do not display calendars), and the page's own
       // button asks for a download there.
-      'content-disposition': `inline; filename="9line-${b.code}.ics"`,
+      'content-disposition': `inline; filename="9line${b.phone_access_hash ? '' : `-${b.code}`}.ics"`,
       'cache-control': 'no-store',
     },
   });

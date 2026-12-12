@@ -1,6 +1,6 @@
 import { SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { AppWindow, Infinity as InfinityIcon, Tag } from 'lucide-react';
+import { AppWindow, CalendarDays, Infinity as InfinityIcon, Tag } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { AdSlot } from '../components/AdSlot';
@@ -42,18 +42,27 @@ export function Landing() {
                 >
                   <SwapLabel label={he.nav.startFree} next={he.nav.startFreeHover} />
                 </LinkButton>
-                <Link
-                  to={`/b/${SAMPLE_SLUG}`}
-                  className="group inline-flex min-h-11 items-center justify-center gap-1.5 px-2 text-[17px] font-bold"
-                >
-                  <span className="underline decoration-2 underline-offset-[6px] group-hover:decoration-accent">
-                    {t.heroSecondary}
-                  </span>
-                  <ArrowForward
-                    className="size-5 transition-transform group-hover:-translate-x-0.5"
-                    aria-hidden
-                  />
-                </Link>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Link
+                    to="/my"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 bg-ink/40 px-3 text-[16px] font-bold text-white transition-colors hover:bg-ink/70"
+                  >
+                    <CalendarDays className="size-4" aria-hidden />
+                    {he.myBookings.navLink}
+                  </Link>
+                  <Link
+                    to={`/b/${SAMPLE_SLUG}`}
+                    className="group inline-flex min-h-11 items-center justify-center gap-1.5 px-2 text-[17px] font-bold"
+                  >
+                    <span className="underline decoration-2 underline-offset-[6px] group-hover:decoration-accent">
+                      {t.heroSecondary}
+                    </span>
+                    <ArrowForward
+                      className="size-5 transition-transform group-hover:-translate-x-0.5"
+                      aria-hidden
+                    />
+                  </Link>
+                </div>
               </div>
             </div>
             <HeroVisual />

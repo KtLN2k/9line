@@ -771,7 +771,9 @@ export async function rescheduleBooking(
         )
         .bind(booking.id, startsAt, endsAt, staffId, now),
       db
-        .prepare('UPDATE booking_tokens SET expires_at = ?2 WHERE booking_id = ?1 AND revoked_at IS NULL')
+        .prepare(
+          'UPDATE booking_tokens SET expires_at = ?2 WHERE booking_id = ?1 AND revoked_at IS NULL AND phone_access_hash IS NULL',
+        )
         .bind(booking.id, endsAt + 30 * 86_400_000),
       eventStmt(db, booking.business_id, booking.id, 'rescheduled', actor.type, actor.userId, {
         from: booking.starts_at,

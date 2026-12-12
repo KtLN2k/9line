@@ -1,6 +1,6 @@
 import { SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { CircleHelp, House, LayoutDashboard, Menu, Plus, Sparkles } from 'lucide-react';
+import { CalendarDays, CircleHelp, House, LayoutDashboard, Menu, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { prefersReducedMotion, scrollToSection } from '../lib/scroll';
@@ -76,7 +76,7 @@ export function SiteHeader() {
           scrolled ? 'h-14 border-line shadow-[0_6px_14px_-12px_rgb(0_0_0/0.18)]' : 'h-16 border-line/70'
         }`}
       >
-        <Container className="flex h-full items-center gap-6">
+        <Container className="flex h-full items-center gap-2 sm:gap-4 lg:gap-6">
           <Link to="/" aria-label={he.a11y.homeLink} className="shrink-0">
             <Logo
               tone={onHome ? 'dark' : 'light'}
@@ -92,11 +92,18 @@ export function SiteHeader() {
                 key={a.href}
                 href={a.href}
                 onClick={(e) => goToSection(e, a.href)}
-                className="rounded-md px-3 py-2 text-[15px] font-medium text-ink/75 transition-colors duration-[var(--duration-hover)] hover:text-ink"
+                className="rounded-md px-3 py-2 text-[15px] font-medium whitespace-nowrap text-ink/75 transition-colors duration-[var(--duration-hover)] hover:text-ink"
               >
                 {a.label}
               </a>
             ))}
+            <Link
+              to="/my"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-[15px] font-bold whitespace-nowrap text-ink hover:bg-ink/5"
+            >
+              <CalendarDays className="size-4" aria-hidden />
+              {he.myBookings.navLink}
+            </Link>
           </nav>
           <div className="ms-auto hidden items-center gap-2 md:flex">
             {user ? (
@@ -117,8 +124,18 @@ export function SiteHeader() {
               </>
             )}
           </div>
+          <Link
+            to="/my"
+            className="ms-auto inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-[15px] font-bold whitespace-nowrap text-ink md:hidden"
+          >
+            <CalendarDays className="size-4" aria-hidden />
+            {he.myBookings.navLink}
+          </Link>
           {!user && (
-            <Link to="/login" className="ms-auto rounded-md px-3 py-2 text-[15px] font-semibold md:hidden">
+            <Link
+              to="/login"
+              className="inline-flex min-h-11 items-center rounded-md px-2 text-[15px] font-semibold md:hidden"
+            >
               {he.nav.login}
             </Link>
           )}
@@ -228,6 +245,7 @@ function NavDrawer({
   };
 
   const items = [
+    { href: '/my', label: he.myBookings.navLink },
     ...anchors,
     user ? { href: '/app', label: he.nav.dashboard } : { href: '/login', label: he.nav.login },
   ];

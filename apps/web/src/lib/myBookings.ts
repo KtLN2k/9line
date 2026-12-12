@@ -79,15 +79,39 @@ export function hasMyBookingsDocument(): boolean {
 }
 
 /** The list as it stands now, with current booking details from the server. */
-export async function loadMyBookings(): Promise<MyBooking[]> {
-  if (!kept()) return [];
+export type PhoneBooking = Pick<
+  MyBooking,
+  'startsAt' | 'endsAt' | 'serviceName' | 'businessName' | 'timezone'
+> & {
+  id: string;
+};
+
+export interface PhoneBookings {
+  enabled: boolean;
+  expiresAt: number | null;
+  bookings: PhoneBooking[];
+}
+
+function privateHeaders() {
   const view = document.querySelector<HTMLMetaElement>('meta[name="9line-my-view"]')?.content;
   if (!view) throw new Error('Missing private bookings document');
-  const { bookings } = await api<{ bookings: MyBooking[] }>('/public/my', {
-    headers: { 'X-9line-My-View': view },
-  });
+  return { 'X-9line-My-View': view };
+}
+
+export async function loadMyBookings(): Promise<MyBooking[]> {
+  if (!kept()) return [];
+  const { bookings } = await api<{ bookings: MyBooking[] }>('/public/my', { headers: privateHeaders() });
   write(bookings.map(({ startsAt }) => startsAt));
   return bookings;
+}
+
+export async function loadPhoneBookings(): Promise<PhoneBookings> {
+  if (!kept()) return { enabled: false, expiresAt: null, bookings: [] };
+  return api<PhoneBookings>('/public/my/phone', { headers: privateHeaders() });
+}
+
+export function phoneBookingAction<T>(action: 'start' | 'verify' | 'logout' | 'manage', json: object = {}) {
+  return api<T>(`/public/my/phone/${action}`, { method: 'POST', headers: privateHeaders(), json });
 }
 
 export async function forgetBooking(token: string, startsAt: number): Promise<void> {

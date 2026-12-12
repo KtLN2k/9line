@@ -4,6 +4,9 @@ export interface OptionalConfig {
   RESEND_API_KEY?: string;
   /** e.g. "9line <no-reply@your-domain>" — must be a verified sender at the provider. */
   EMAIL_FROM?: string;
+  TWILIO_VERIFY_SERVICE_SID?: string;
+  TWILIO_API_KEY_SID?: string;
+  TWILIO_API_KEY_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   /** Apple Services ID (client_id), Team ID, Key ID and the .p8 private key (PKCS#8 PEM). */

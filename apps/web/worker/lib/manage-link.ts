@@ -74,6 +74,7 @@ export async function manageTokenFor(env: AppEnv['Bindings'], bookingId: string)
   const { results } = await env.DB.prepare(
     `SELECT id, token_hash FROM booking_tokens
       WHERE booking_id = ?1 AND scope = 'manage' AND revoked_at IS NULL AND expires_at > ?2
+        AND phone_access_hash IS NULL
       ORDER BY created_at`,
   )
     .bind(bookingId, Date.now())

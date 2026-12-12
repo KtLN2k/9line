@@ -2,7 +2,8 @@ import { normalizeIsraeliPhone } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+import { PhoneBookingLookup } from '../components/booking/PhoneBookingLookup';
 import { LegalLinks } from '../components/LegalLinks';
 import {
   Button,
@@ -18,12 +19,24 @@ import {
 import { ChevronForward } from '../components/ui/DirIcons';
 import { ApiFailure, api } from '../lib/api';
 import { fmtLongDate, fmtTime } from '../lib/format';
-import { forgetBooking, keepLinks, loadMyBookings, type MyBooking } from '../lib/myBookings';
+import {
+  forgetBooking,
+  keepLinks,
+  loadMyBookings,
+  loadPhoneBookings,
+  type MyBooking,
+  type PhoneBooking,
+  type PhoneBookings,
+  phoneBookingAction,
+} from '../lib/myBookings';
 import { useTitle } from '../lib/useTitle';
 
 const tr = he.myBookings;
 
-type Loaded = { state: 'loading' } | { state: 'ready'; list: MyBooking[] } | { state: 'error' };
+type Loaded =
+  | { state: 'loading' }
+  | { state: 'ready'; list: MyBooking[]; phone: PhoneBookings | null }
+  | { state: 'error' };
 
 /** The list kept on this device, read fresh from each booking; `reload` after a change. */
 function useMyBookings(): [Loaded, () => void] {
@@ -32,8 +45,8 @@ function useMyBookings(): [Loaded, () => void] {
   // biome-ignore lint/correctness/useExhaustiveDependencies: round asks for a fresh read
   useEffect(() => {
     let alive = true;
-    loadMyBookings().then(
-      (list) => alive && setLoaded({ state: 'ready', list }),
+    Promise.all([loadMyBookings(), loadPhoneBookings().catch(() => null)]).then(
+      ([list, phone]) => alive && setLoaded({ state: 'ready', list, phone }),
       () => alive && setLoaded({ state: 'error' }),
     );
     return () => {
@@ -43,23 +56,44 @@ function useMyBookings(): [Loaded, () => void] {
   return [loaded, () => setRound((n) => n + 1)];
 }
 
-function BookingCard({ booking: b, onForget }: { booking: MyBooking; onForget: () => void }) {
+function BookingCard({ booking: b, onForget }: { booking: MyBooking | PhoneBooking; onForget: () => void }) {
+  const navigate = useNavigate();
+  const saved = 'token' in b ? b : null;
+  const phone = 'id' in b ? b : null;
+  const [openError, setOpenError] = useState<string | null>(null);
   const tz = b.timezone;
   const past = b.endsAt < Date.now();
   const day = new Intl.DateTimeFormat('he-IL', { weekday: 'short', timeZone: tz }).format(b.startsAt);
   const num = new Intl.DateTimeFormat('he-IL', { day: 'numeric', timeZone: tz }).format(b.startsAt);
   const [busy, setBusy] = useState(false);
   async function forget() {
+    if (!saved) return;
     setBusy(true);
     try {
-      await forgetBooking(b.token, b.startsAt);
+      await forgetBooking(saved.token, saved.startsAt);
       onForget();
     } catch {
       setBusy(false);
     }
   }
+  async function open() {
+    if (!phone) return;
+    setBusy(true);
+    setOpenError(null);
+    try {
+      const { token } = await phoneBookingAction<{ token: string }>('manage', { bookingId: phone.id });
+      await navigate(`/m/${token}`);
+    } catch (err) {
+      setOpenError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const openClass =
+    'inline-flex min-h-11 items-center gap-1 text-[15px] font-bold text-accent-ink underline-offset-4 hover:underline';
   return (
-    <li className="my-card" data-past={past || b.status === 'canceled' || undefined}>
+    <li className="my-card" data-past={past || saved?.status === 'canceled' || undefined}>
       <div className="flex items-start gap-4">
         <span className="my-when" aria-hidden>
           <span className="my-when-day">{day}</span>
@@ -71,41 +105,48 @@ function BookingCard({ booking: b, onForget }: { booking: MyBooking; onForget: (
           <p className="mt-0.5 text-[14.5px]">
             {fmtLongDate(b.startsAt, tz)} · <Ltr className="font-bold">{fmtTime(b.startsAt, tz)}</Ltr>
           </p>
-          {b.request === 'pending' && (
+          {saved?.request === 'pending' && (
             <p className="mt-1.5">
               <span className="bk-pending-badge">{he.requests.statusPending}</span>
             </p>
           )}
-          {b.request && b.request !== 'pending' && (
+          {saved?.request && saved.request !== 'pending' && (
             <p className="mt-1.5 text-[13.5px] font-bold text-muted">
-              {b.request === 'withdrawn' ? he.requests.withdrawnTitle : he.requests.declinedTitle}
+              {saved.request === 'withdrawn' ? he.requests.withdrawnTitle : he.requests.declinedTitle}
             </p>
           )}
-          {!b.request && b.status !== 'confirmed' && (
+          {saved && !saved.request && saved.status !== 'confirmed' && (
             <p className="mt-1.5">
-              <StatusBadge status={b.status} />
+              <StatusBadge status={saved.status} />
             </p>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => void forget()}
-          disabled={busy}
-          aria-label={tr.removeLabel(b.serviceName)}
-          title={tr.remove}
-          className="tap -m-1 flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-paper"
-        >
-          <X className="size-[18px]" aria-hidden />
-        </button>
+        {saved && (
+          <button
+            type="button"
+            onClick={() => void forget()}
+            disabled={busy}
+            aria-label={tr.removeLabel(b.serviceName)}
+            title={tr.remove}
+            className="tap -m-1 flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-paper"
+          >
+            <X className="size-[18px]" aria-hidden />
+          </button>
+        )}
       </div>
+      <FormError message={openError} />
       <div className="flex justify-end">
-        <Link
-          to={`/m/${b.token}`}
-          className="inline-flex min-h-11 items-center gap-1 text-[15px] font-bold text-accent-ink underline-offset-4 hover:underline"
-        >
-          {tr.open}
-          <ChevronForward className="size-4" aria-hidden />
-        </Link>
+        {saved ? (
+          <Link to={`/m/${saved.token}`} className={openClass}>
+            {tr.open}
+            <ChevronForward className="size-4" aria-hidden />
+          </Link>
+        ) : (
+          <button type="button" className={openClass} disabled={busy} onClick={() => void open()}>
+            {tr.open}
+            <ChevronForward className="size-4" aria-hidden />
+          </button>
+        )}
       </div>
     </li>
   );
@@ -207,11 +248,60 @@ function Lookup({ open: initiallyOpen, onFound }: { open: boolean; onFound: () =
   );
 }
 
+function VerifiedPhoneBookings({ phone, onExit }: { phone: PhoneBookings; onExit: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!phone.expiresAt) return;
+    const timer = window.setTimeout(onExit, Math.max(0, phone.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [phone.expiresAt, onExit]);
+
+  async function signOut() {
+    setBusy(true);
+    setError(null);
+    try {
+      await phoneBookingAction('logout');
+      onExit();
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.message : he.errors.INTERNAL);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="verified-bookings-title" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h2 id="verified-bookings-title" className="text-[17px] font-bold">
+          {tr.upcoming}
+        </h2>
+        <Button variant="ghost" loading={busy} onClick={() => void signOut()}>
+          {tr.phoneAccess.logout}
+        </Button>
+      </div>
+      <FormError message={error} />
+      {phone.bookings.length > 0 ? (
+        <ul className="flex flex-col gap-3">
+          {phone.bookings.map((b) => (
+            <BookingCard key={b.id} booking={b} onForget={onExit} />
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-[var(--radius-card)] bg-white p-5 text-muted shadow-card" role="status">
+          {tr.phoneAccess.empty}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function MyBookingsPage() {
   useTitle(`${tr.title} · 9line`);
   const [loaded, reload] = useMyBookings();
   const list = loaded.state === 'ready' ? loaded.list : [];
+  const phone = loaded.state === 'ready' ? loaded.phone : null;
   const now = Date.now();
+  const phoneVerified = !!phone?.expiresAt && phone.expiresAt > now;
   const upcoming = list.filter((b) => b.endsAt >= now).sort((a, b) => a.startsAt - b.startsAt);
   const past = list.filter((b) => b.endsAt < now).sort((a, b) => b.startsAt - a.startsAt);
   const card = (b: MyBooking) => <BookingCard key={b.token} booking={b} onForget={reload} />;
@@ -238,13 +328,15 @@ export function MyBookingsPage() {
             </Button>
           </div>
         )}
-        {loaded.state === 'ready' && list.length === 0 && (
+        {phoneVerified && phone && <VerifiedPhoneBookings phone={phone} onExit={reload} />}
+        {phone?.enabled && !phoneVerified && <PhoneBookingLookup onVerified={reload} />}
+        {loaded.state === 'ready' && !phone?.enabled && list.length === 0 && (
           <div className="rounded-[var(--radius-card)] bg-white p-6 text-center shadow-card">
             <h2 className="text-[19px] font-extrabold">{tr.empty}</h2>
             <p className="mt-1.5 text-[14.5px] text-muted">{tr.emptyBody}</p>
           </div>
         )}
-        {upcoming.length > 0 && (
+        {!phoneVerified && upcoming.length > 0 && (
           <section aria-labelledby="upcoming-title" className="flex flex-col gap-3">
             <h2 id="upcoming-title" className="text-[15px] font-bold text-muted">
               {tr.upcoming}
@@ -252,8 +344,10 @@ export function MyBookingsPage() {
             <ul className="flex flex-col gap-3">{upcoming.map(card)}</ul>
           </section>
         )}
-        {loaded.state !== 'loading' && <Lookup open={list.length === 0} onFound={reload} />}
-        {past.length > 0 && (
+        {!phoneVerified && loaded.state !== 'loading' && (
+          <Lookup open={!phone?.enabled && list.length === 0} onFound={reload} />
+        )}
+        {!phoneVerified && past.length > 0 && (
           <section aria-labelledby="past-title" className="flex flex-col gap-3">
             <h2 id="past-title" className="text-[15px] font-bold text-muted">
               {tr.past}
