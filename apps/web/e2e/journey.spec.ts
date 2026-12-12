@@ -43,11 +43,20 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await expectNoHorizontalScroll(page);
 
   // 1 · Business details.
+  // The details come one question per screen.
   await page.getByLabel('שם העסק').fill(`סטודיו נועה ${tag}`);
-  await page.getByLabel('תחום').selectOption('ציפורניים');
+  await page.getByRole('button', { name: 'המשך', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /במה העסק עוסק/ })).toBeVisible();
+  await page.locator('label.wizard-tile', { hasText: 'ציפורניים' }).click();
+  await expect(page.getByRole('radio', { name: 'ציפורניים' })).toBeChecked();
+  await shot(page, 'onboarding-1-category', isMobile);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole('button', { name: 'המשך', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /איפה אפשר למצוא אתכם/ })).toBeVisible();
   await page.getByRole('textbox', { name: /^כתובת/ }).fill('הנביאים 12');
   await page.getByRole('textbox', { name: /^עיר/ }).fill('חיפה');
   await page.getByRole('textbox', { name: /^טלפון העסק/ }).fill('04-8123456');
+  await shot(page, 'onboarding-1-contact', isMobile);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'מתי אפשר לקבוע תור?' })).toBeVisible();
   await shot(page, 'onboarding-2', isMobile);
@@ -101,8 +110,12 @@ test('new owner: sign up → set up → design → publish → booking → resch
   };
   await pickFile('העלאת לוגו', /^הסרת התמונה: הלוגו/);
   await pickFile('העלאת תמונת שער', /^הסרת התמונה: תמונת שער/);
-  await pickFile('הוספת תמונה לגלריה', /^הסרת התמונה: עבודה של .* · תמונה 1$/);
-  await expect(page.getByRole('heading', { name: 'גלריה (1/5)' })).toBeVisible();
+  // Several gallery photos in one pick, no confirming one by one.
+  await page
+    .getByRole('button', { name: 'הוספת תמונות לגלריה' })
+    .setInputFiles(['e2e/assets/hands.webp', 'e2e/assets/polish.webp']);
+  await expect(page.getByRole('button', { name: /^הסרת התמונה: עבודה של .* · תמונה 2$/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'גלריה (2/5)' })).toBeVisible();
   await shot(page, 'onboarding-4-done', isMobile);
   await expectNoHorizontalScroll(page);
   await page.getByRole('button', { name: 'שמירה והמשך' }).click();
@@ -156,15 +169,17 @@ test('new owner: sign up → set up → design → publish → booking → resch
   await page.getByRole('tab', { name: 'לוגו' }).click();
   await radio(/לוגו עגול/);
   await page.getByRole('tab', { name: 'תמונות' }).click();
-  await page.getByRole('button', { name: 'הוספת תמונה' }).setInputFiles('e2e/assets/studio.webp');
+  await page.getByRole('button', { name: 'הוספת תמונות' }).setInputFiles('e2e/assets/studio.webp');
   const crop = page.getByRole('dialog', { name: 'חיתוך תמונה לגלריה' });
   await crop.getByRole('button', { name: 'שמירת התמונה' }).click();
   await expect(crop).toBeHidden();
   // New photos come in hidden; show it and move it first.
   await page.getByRole('button', { name: /^הצגה בעמוד:/ }).click();
-  await expect(page.getByText('2/5 מוצגות')).toBeVisible();
-  await page.getByRole('button', { name: /^הקדמה: עבודה של .* · תמונה 2$/ }).click();
-  await expect(page.getByText('מוצגת · מקום 1').locator('..')).toContainText('תמונה 2');
+  await expect(page.getByText('3/5 מוצגות')).toBeVisible();
+  for (const place of ['מקום 2', 'מקום 1']) {
+    await page.getByRole('button', { name: /^הקדמה: עבודה של .* · תמונה 3$/ }).click();
+    await expect(page.getByText(`מוצגת · ${place}`).locator('..')).toContainText('תמונה 3');
+  }
   await radio('מחשב');
   await expect(page.getByText(`localhost:4173/b/${slug}`, { exact: true })).toBeVisible();
   await shot(page, 'designer', isMobile);

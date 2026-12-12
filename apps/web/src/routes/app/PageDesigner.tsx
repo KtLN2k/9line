@@ -44,6 +44,7 @@ import { loadFont } from '../../lib/fonts';
 import { siteOrigin } from '../../lib/native';
 import { useToast } from '../../lib/toast';
 import { type BusinessBundle, bizPath, type OwnerMedia } from './BusinessContext';
+import { prepareImage } from './editors';
 import { describeFailure } from './kit';
 
 interface DesignState {
@@ -659,10 +660,15 @@ function useUploader(bundle: BusinessBundle, onChanged: () => void) {
 function FileButton({
   label,
   onFile,
+  onFiles,
+  multiple = false,
   variant = 'secondary',
 }: {
   label: string;
   onFile: (f: File | undefined) => void;
+  /** With `multiple`: called instead of onFile when more than one photo is chosen. */
+  onFiles?: (files: File[]) => void;
+  multiple?: boolean;
   variant?: 'secondary' | 'ghost';
 }) {
   return (
@@ -677,8 +683,11 @@ function FileButton({
         type="file"
         accept="image/jpeg,image/png,image/webp"
         className="sr-only"
+        multiple={multiple}
         onChange={(e) => {
-          onFile(e.target.files?.[0]);
+          const files = [...(e.target.files ?? [])];
+          if (files.length > 1 && onFiles) onFiles(files);
+          else onFile(files[0]);
           e.target.value = '';
         }}
       />
@@ -850,6 +859,49 @@ function PhotosPanel({
   ];
   const full = shown.length >= GALLERY_LIMIT;
   const canUpload = all.length < GALLERY_LIMIT;
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  /** Several photos at once: no cropping, each keeps its own proportions (cropping stays per photo). */
+  async function addMany(files: File[]) {
+    const room = GALLERY_LIMIT - all.length;
+    const pick = files.slice(0, room);
+    setBulkError(null);
+    setBulk({ done: 0, total: pick.length });
+    let added = 0;
+    let failed = 0;
+    for (const [i, file] of pick.entries()) {
+      try {
+        const { blob, w, h } = await prepareImage(file, 'gallery');
+        const qs = new URLSearchParams({
+          kind: 'gallery',
+          alt: `עבודה של ${bundle.business.name} · תמונה ${all.length + i + 1}`,
+          shown: '0',
+          w: String(w),
+          h: String(h),
+        });
+        await api(bizPath(bundle, `/media?${qs}`), { method: 'POST', body: blob, contentType: blob.type });
+        added++;
+      } catch {
+        failed++;
+      }
+      setBulk({ done: i + 1, total: pick.length });
+    }
+    setBulk(null);
+    if (added > 0) {
+      toast(added === 1 ? 'התמונה נשמרה' : `${added} תמונות נשמרו`);
+      onChanged();
+    }
+    const skipped = files.length - pick.length;
+    if (failed > 0 || skipped > 0)
+      setBulkError(
+        [
+          failed > 0 ? `${failed} תמונות לא עלו (רק JPG, PNG או WebP).` : '',
+          skipped > 0 ? `יש מקום ל־${GALLERY_LIMIT} תמונות, ולכן ${skipped} לא נוספו.` : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+  }
   const galleryCrop = {
     title: 'חיתוך תמונה לגלריה',
     aspects: [
@@ -1021,7 +1073,11 @@ function PhotosPanel({
         {canUpload ? (
           <div>
             <FileButton
-              label="הוספת תמונה"
+              label={
+                bulk ? `מעלים ${Math.min(bulk.done + 1, bulk.total)} מתוך ${bulk.total}…` : 'הוספת תמונות'
+              }
+              multiple={GALLERY_LIMIT - all.length > 1}
+              onFiles={(files) => void addMany(files)}
               onFile={(f) =>
                 void choose(f, galleryCrop, {
                   kind: 'gallery',
@@ -1031,7 +1087,8 @@ function PhotosPanel({
               }
             />
             <p className="mt-1 text-[12px] text-muted">
-              תמונה חדשה נכנסת מוסתרת. הציגו אותה בעין ופרסמו, כדי שתופיע בעמוד.
+              אפשר לבחור כמה תמונות בבת אחת. תמונה אחת נפתחת לחיתוך; כמה תמונות עולות כמו שהן. תמונה חדשה
+              נכנסת מוסתרת: הציגו אותה בעין ופרסמו, כדי שתופיע בעמוד.
             </p>
           </div>
         ) : (
@@ -1039,9 +1096,9 @@ function PhotosPanel({
             הגעתם למספר התמונות המרבי. אפשר להחליף או למחוק תמונה קיימת.
           </p>
         )}
-        {error && (
+        {(error ?? bulkError) && (
           <p role="alert" className="text-[13px] font-medium text-danger">
-            {error}
+            {error ?? bulkError}
           </p>
         )}
       </section>

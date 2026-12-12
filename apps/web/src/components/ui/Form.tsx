@@ -53,7 +53,7 @@ export function Textarea({ className = '', ...props }: ComponentProps<'textarea'
 }
 
 export function Select({ className = '', ...props }: ComponentProps<'select'>) {
-  return <select className={`${control} appearance-auto ${className}`} {...props} />;
+  return <select className={`${control} ${className}`} {...props} />;
 }
 
 export function FormError({ message }: { message: string | null }) {

@@ -678,52 +678,259 @@
   background: #0f1229;
   border-top: 1px solid #2b2f5a;
 }
-.business-hero {
+.business-cover {
+  height: clamp(13rem, 30cqw, 23rem);
+  background:
+    radial-gradient(
+      120% 90% at 85% 0%,
+      color-mix(in srgb, var(--color-accent) 70%, white) 0%,
+      transparent 60%
+    ),
+    linear-gradient(135deg, var(--color-accent), color-mix(in srgb, var(--color-accent) 45%, #11142b));
+  background-size: cover;
+  background-position: center;
+}
+.business-cover[data-photo] {
+  background-color: #11142b;
+}
+/* Over the cover: frosted chips that read on any photo. */
+.biz-topbar {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 2;
+}
+.biz-chip {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 90%);
+  color: var(--color-ink);
+  box-shadow: 0 2px 10px rgb(17 20 43 / 16%);
+  backdrop-filter: blur(8px);
+  transition: background-color var(--duration-fast);
+}
+.biz-chip:hover {
+  background: white;
+}
+/* The profile: a rounded sheet over the cover, the logo on its edge like a profile photo. */
+.business-profile {
+  position: relative;
+  margin-top: -1.75rem;
+  padding-bottom: 1.5rem;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: white;
+}
+.biz-avatar {
+  display: grid;
+  place-items: center;
+  width: 6.75rem;
+  height: 6.75rem;
+  margin-top: -3.6rem;
+  border-radius: 999px;
+  border: 4px solid white;
+  background: white;
+  box-shadow: 0 10px 30px rgb(17 20 43 / 18%);
+  overflow: hidden;
+}
+.biz-avatar-wide {
+  width: min(13rem, 70cqw);
+  height: 6rem;
+  margin-top: -3.25rem;
+  padding: 0.8rem 1rem;
+  border-radius: 1.4rem;
+}
+.biz-avatar-initial {
+  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-hover));
+  color: var(--color-on-accent);
+  font-size: 2.75rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.business-name {
+  margin-top: 0.85rem;
+  font-size: clamp(1.75rem, 4.2cqw, 2.75rem);
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  max-width: 22ch;
+  overflow-wrap: anywhere;
+}
+.biz-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 4.75rem);
+  justify-content: center;
+  gap: clamp(0.4rem, 3.5cqw, 1.5rem);
+  margin-top: 1.25rem;
+  max-width: 100%;
+}
+.biz-action {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  min-height: clamp(16rem, 35cqw, 32rem);
-  padding: 3rem 1.25rem 4rem;
-  text-align: center;
-  background: linear-gradient(130deg, #4045c9, #1a1d4a);
-  background-size: cover;
-  background-position: center;
-  color: white;
+  gap: 0.4rem;
+  min-width: 0;
+  border-radius: 0.9rem;
+  cursor: pointer;
 }
-.business-hero-name {
-  font-size: clamp(2.25rem, 5.2cqw, 5.5rem);
-  line-height: 1.05;
+.biz-action-icon {
+  display: grid;
+  place-items: center;
+  width: clamp(2.9rem, 15cqw, 3.5rem);
+  height: clamp(2.9rem, 15cqw, 3.5rem);
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast),
+    transform var(--duration-fast) var(--ease-out);
+}
+.biz-action-icon svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.biz-action:hover .biz-action-icon {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.biz-action:active .biz-action-icon {
+  transform: scale(0.94);
+}
+.biz-action-label {
+  font-size: 13px;
   font-weight: 700;
-  max-width: 20ch;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .business-hero-action {
-  margin-top: 1.2rem;
-  min-height: 44px;
-  padding: 0.7rem 1.65rem;
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.4rem;
+  min-height: 48px;
+  padding: 0.75rem 1.9rem;
   border-radius: 999px;
   color: var(--color-on-cta);
   background: var(--color-cta);
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--color-cta) 35%, transparent);
 }
 .business-hero-action:hover {
   background: var(--color-cta-hover);
 }
 .business-intro {
   display: flow-root;
-  background: var(--color-accent-soft);
+  background: linear-gradient(white, var(--color-accent-soft) 3rem);
   padding-bottom: 1.5rem;
 }
+/* Hours, place and contact: one tidy card of rows on a phone, three columns on a wide screen. */
 .business-info {
-  position: relative;
-  margin: -1.7rem auto 0;
-  padding: 1.4rem;
-  border-radius: 12px;
+  display: grid;
+  margin-top: 0.25rem;
+  border: 1px solid var(--color-line);
+  border-radius: 1.5rem;
   background: white;
-  box-shadow: 0 6px 24px rgb(21 25 54 / 8%);
+  box-shadow: 0 8px 28px rgb(21 25 54 / 7%);
   overflow-wrap: anywhere;
+}
+.biz-info-row {
+  display: flex;
+  gap: 0.9rem;
+  padding: 1.1rem 1.15rem;
+}
+.biz-info-row + .biz-info-row {
+  border-top: 1px solid var(--color-line);
+}
+.biz-info-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.85rem;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+}
+.biz-info-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.biz-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.biz-hours li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0.55rem;
+  margin-inline: -0.55rem;
+  border-radius: 0.6rem;
+}
+.biz-hours li[data-today] {
+  background: var(--color-accent-soft);
+}
+.biz-today {
+  margin-inline-start: 0.45rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 11.5px;
+  font-weight: 800;
+  vertical-align: 0.1em;
+}
+.biz-info-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  min-height: 2.25rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-accent-ink);
+}
+.biz-info-link:hover {
+  border-color: var(--color-accent);
+}
+@container (min-width: 48rem) {
+  .business-hero-action {
+    display: inline-flex;
+  }
+  .biz-avatar {
+    width: 8.5rem;
+    height: 8.5rem;
+    margin-top: -4.5rem;
+  }
+  .biz-avatar-wide {
+    width: 16rem;
+    height: 7rem;
+    margin-top: -3.75rem;
+  }
+  .business-profile {
+    margin-top: -2.5rem;
+    border-radius: 2.5rem 2.5rem 0 0;
+    padding-bottom: 2.25rem;
+  }
+  .business-info {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .biz-info-row {
+    padding: 1.5rem;
+  }
+  .biz-info-row + .biz-info-row {
+    border-top: 0;
+    border-inline-start: 1px solid var(--color-line);
+  }
 }
 .business-story {
   display: grid;
@@ -735,9 +942,8 @@
 .landing [data-business-page] .business-intro {
   display: none;
 }
-.landing [data-business-page] .business-hero {
-  min-height: 12rem;
-  padding: 1.5rem 1rem;
+.landing [data-business-page] .business-cover {
+  height: 9rem;
 }
 .landing .calendar-preview-nav {
   background: #1b1f40;
@@ -2175,4 +2381,117 @@ button.biz-story:hover .biz-story-face {
   .save-prompt {
     animation: none;
   }
+}
+
+/* Dropdowns: one calm look everywhere, with the phone's own picker when opened (wheel on iPhone,
+ * sheet on Android), which stays the most familiar and accessible way to choose. Unlayered, so
+ * the arrow's room wins over a control's own padding utilities. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6385' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 0.8rem center;
+  background-size: 1.05rem;
+  padding-inline-end: 2.4rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select:not([multiple]):not([size])[dir="ltr"] {
+  background-position: right 0.8rem center;
+}
+select:not([multiple]):not([size]):disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+@media (pointer: coarse) {
+  select:not([multiple]):not([size]) {
+    min-height: 3rem;
+    border-radius: 0.9rem;
+    font-size: 16px;
+  }
+}
+
+/* Setup wizard: each screen slides in from the side the owner is heading to (RTL: next comes
+ * from the left), and category choices are big tiles instead of a dropdown. */
+@keyframes wizard-next {
+  from {
+    opacity: 0;
+    transform: translateX(-2.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes wizard-back {
+  from {
+    opacity: 0;
+    transform: translateX(2.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes wizard-fade {
+  from {
+    opacity: 0;
+  }
+}
+.wizard-slide {
+  animation: wizard-next 320ms var(--ease-out) both;
+}
+.wizard-slide.wizard-back {
+  animation-name: wizard-back;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wizard-slide,
+  .wizard-slide.wizard-back {
+    animation: wizard-fade 160ms ease-out both;
+  }
+}
+.wizard-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 1rem 0.5rem 0.9rem;
+  border: 1.5px solid var(--color-line);
+  border-radius: 1.1rem;
+  background: white;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast),
+    background-color var(--duration-fast),
+    transform var(--duration-fast) var(--ease-out);
+}
+.wizard-tile:hover {
+  border-color: color-mix(in srgb, var(--color-ink) 30%, transparent);
+}
+.wizard-tile:active {
+  transform: scale(0.97);
+}
+.wizard-tile:has(:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.wizard-tile:has(:focus-visible) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.wizard-tile-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background: var(--color-paper);
+  color: var(--color-accent-ink);
+}
+.wizard-tile:has(:checked) .wizard-tile-icon {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }

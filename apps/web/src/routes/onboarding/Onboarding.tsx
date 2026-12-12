@@ -1,19 +1,21 @@
 import { BusinessDetailsInput, baseCategory, fieldErrors } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
-import { Check, ChevronDown, MailWarning } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import {
-  Button,
-  ErrorState,
-  Field,
-  FormError,
-  Input,
-  LinkButton,
-  Logo,
-  Select,
-  SkipLink,
-} from '../../components/ui';
+  Check,
+  ChevronDown,
+  Droplet,
+  Dumbbell,
+  Eye,
+  Hand,
+  MailWarning,
+  Scissors,
+  Sparkles,
+  Store,
+  Wind,
+} from 'lucide-react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { Button, ErrorState, Field, FormError, Input, LinkButton, Logo, SkipLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { setCurrentBusiness, useCurrentBusiness, useSession } from '../../lib/session';
 import { useTaxonomy } from '../../lib/taxonomy';
@@ -79,7 +81,27 @@ function Stepper({ current, done, onPick }: { current: number; done: number; onP
   );
 }
 
-/** Step 1 when there is no business yet: creates it. */
+const CATEGORY_ICON: Record<string, typeof Scissors> = {
+  barber: Scissors,
+  hair: Wind,
+  nails: Hand,
+  brows_lashes: Eye,
+  cosmetics: Sparkles,
+  grooming: Droplet,
+  fitness: Dumbbell,
+  other: Store,
+};
+
+/** Moves in from the side the visitor is heading to; just fades with reduced motion. */
+function Slide({ id, back, children }: { id: string | number; back: boolean; children: ReactNode }) {
+  return (
+    <div key={id} className={back ? 'wizard-slide wizard-back' : 'wizard-slide'}>
+      {children}
+    </div>
+  );
+}
+
+/** Step 1 when there is no business yet: one question per screen, then creates it. */
 function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
   const [v, setV] = useState({
     name: '',
@@ -90,11 +112,42 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
     whatsapp: '',
   });
   const taxonomy = useTaxonomy().data;
+  const [part, setPart] = useState(0);
+  const [back, setBack] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const question = useRef<HTMLHeadingElement>(null);
+  const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus follows the screen change
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    question.current?.focus({ preventScroll: true });
+  }, [part]);
+  const go = (n: number) => {
+    setBack(n < part);
+    setPart(n);
+  };
+  const PARTS = 3;
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (part === 0) {
+      if (!v.name.trim()) {
+        setErrors({ name: 'מה שם העסק?' });
+        return;
+      }
+      setErrors({});
+      go(1);
+      return;
+    }
+    if (part === 1) {
+      go(2);
+      return;
+    }
     const parsed = BusinessDetailsInput.safeParse({
       ...v,
       category: baseCategory(v.category),
@@ -102,8 +155,10 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
     });
     if (!parsed.success) {
       const f = fieldErrors(parsed.error);
-      setErrors(Object.fromEntries(Object.entries(f).map(([k, c]) => [k, fieldMessage(c) ?? ''])));
+      const mapped = Object.fromEntries(Object.entries(f).map(([k, c]) => [k, fieldMessage(c) ?? '']));
+      setErrors(mapped);
       setFormError(he.errors.VALIDATION_FAILED);
+      if (mapped.name) go(0);
       return;
     }
     setBusy(true);
@@ -116,97 +171,143 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
       const d = describeFailure(err);
       setErrors(d.fields);
       setFormError(d.form);
+      if (d.fields.name) go(0);
       setBusy(false);
     }
   }
   const tb = t.business;
+  const categories =
+    taxonomy?.categories ?? Object.entries(he.categories).map(([key, label]) => ({ key, label }));
+  const questions = ['איך קוראים לעסק?', 'במה העסק עוסק?', 'איפה אפשר למצוא אתכם?'];
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <FormError message={formError} />
-      <Field label={tb.name} error={errors.name}>
-        {({ id, describedBy, invalid }) => (
-          <Input
-            id={id}
-            aria-describedby={describedBy}
-            aria-invalid={invalid}
-            autoComplete="organization"
-            maxLength={80}
-            value={v.name}
-            onChange={(e) => setV({ ...v, name: e.target.value })}
+    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <div className="flex items-center gap-1.5" aria-hidden>
+        {Array.from({ length: PARTS }, (_, i) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed number of dots
+            key={i}
+            className={`h-1.5 rounded-full transition-all duration-[var(--duration-base)] ${i === part ? 'w-7 bg-accent' : i < part ? 'w-3 bg-accent-hover' : 'w-3 bg-line'}`}
           />
-        )}
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={tb.category}>
-          {({ id }) => (
-            <Select id={id} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })}>
-              {(
-                taxonomy?.categories ?? Object.entries(he.categories).map(([key, label]) => ({ key, label }))
-              ).map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="כתובת (רחוב ומספר)" optional error={errors.address}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              aria-describedby={describedBy}
-              aria-invalid={invalid}
-              autoComplete="street-address"
-              maxLength={160}
-              value={v.address}
-              onChange={(e) => setV({ ...v, address: e.target.value })}
-            />
-          )}
-        </Field>
-        <Field label={tb.city} optional error={errors.city}>
-          {({ id }) => (
-            <Input
-              id={id}
-              autoComplete="address-level2"
-              value={v.city}
-              onChange={(e) => setV({ ...v, city: e.target.value })}
-            />
-          )}
-        </Field>
-        <Field label={tb.phone} optional error={errors.phone}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              aria-describedby={describedBy}
-              aria-invalid={invalid}
-              type="tel"
-              inputMode="tel"
-              dir="ltr"
-              autoComplete="tel"
-              value={v.phone}
-              onChange={(e) => setV({ ...v, phone: e.target.value })}
-            />
-          )}
-        </Field>
-        <Field label="וואטסאפ" optional error={errors.whatsapp}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              aria-describedby={describedBy}
-              aria-invalid={invalid}
-              type="tel"
-              inputMode="tel"
-              dir="ltr"
-              value={v.whatsapp}
-              onChange={(e) => setV({ ...v, whatsapp: e.target.value })}
-            />
-          )}
-        </Field>
+        ))}
       </div>
-      <div>
+      <FormError message={formError} />
+      <Slide id={part} back={back}>
+        <h2
+          ref={question}
+          tabIndex={-1}
+          className="mb-4 text-[1.35rem] font-extrabold outline-none sm:text-[1.5rem]"
+        >
+          <span className="sr-only">{`${part + 1} מתוך ${PARTS}: `}</span>
+          {questions[part]}
+        </h2>
+        {part === 0 && (
+          <Field label={tb.name} error={errors.name} hint="כך הלקוחות יראו את העסק בעמוד ובתזכורות.">
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                autoComplete="organization"
+                maxLength={80}
+                value={v.name}
+                className="min-h-14 text-[18px]"
+                onChange={(e) => setV({ ...v, name: e.target.value })}
+              />
+            )}
+          </Field>
+        )}
+        {part === 1 && (
+          <fieldset>
+            <legend className="sr-only">{tb.category}</legend>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {categories.map((c) => {
+                const Icon = CATEGORY_ICON[baseCategory(c.key)] ?? Store;
+                return (
+                  <label key={c.key} className="wizard-tile">
+                    <input
+                      type="radio"
+                      name="category"
+                      value={c.key}
+                      checked={v.category === c.key}
+                      onChange={() => setV({ ...v, category: c.key })}
+                      className="sr-only"
+                    />
+                    <span className="wizard-tile-icon">
+                      <Icon className="size-[1.35rem]" aria-hidden />
+                    </span>
+                    <span className="text-[14.5px] font-bold">{c.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+        {part === 2 && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="כתובת (רחוב ומספר)" optional error={errors.address}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  autoComplete="street-address"
+                  maxLength={160}
+                  value={v.address}
+                  onChange={(e) => setV({ ...v, address: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={tb.city} optional error={errors.city}>
+              {({ id }) => (
+                <Input
+                  id={id}
+                  autoComplete="address-level2"
+                  value={v.city}
+                  onChange={(e) => setV({ ...v, city: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={tb.phone} optional error={errors.phone}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  autoComplete="tel"
+                  value={v.phone}
+                  onChange={(e) => setV({ ...v, phone: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="וואטסאפ" optional error={errors.whatsapp}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  value={v.whatsapp}
+                  onChange={(e) => setV({ ...v, whatsapp: e.target.value })}
+                />
+              )}
+            </Field>
+          </div>
+        )}
+      </Slide>
+      <div className="flex items-center gap-3 border-t border-line pt-5">
         <Button type="submit" size="lg" loading={busy}>
-          {t.saveAndContinue}
+          {part < PARTS - 1 ? 'המשך' : t.saveAndContinue}
         </Button>
+        {part > 0 && (
+          <Button type="button" variant="ghost" size="lg" onClick={() => go(part - 1)}>
+            חזרה
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -250,6 +351,12 @@ export function OnboardingPage() {
   const done = bundle?.business.onboardingStep ?? 0;
   const [step, setStep] = useState<number | null>(null);
   const active = step ?? Math.min(done + 1, 5);
+  // Which way the step card slides: back to an earlier step, or on to the next.
+  const lastStep = useRef(active);
+  const back = active < lastStep.current;
+  useEffect(() => {
+    lastStep.current = active;
+  }, [active]);
 
   async function complete(n: number, accent?: string | null) {
     if (!bundle) return;
@@ -298,98 +405,108 @@ export function OnboardingPage() {
       <main id="main" className="mx-auto max-w-3xl px-4 pt-6 pb-16 sm:px-6">
         <VerifyBanner />
         <Stepper current={active} done={businessId ? done : 0} onPick={setStep} />
-        <div className="mt-6 rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4 sm:p-8">
-          <p className="text-[13px] font-bold text-muted">{he.booking.stepOf(active, 5)}</p>
-          <h1 className="mt-1 mb-5 text-[1.5rem] leading-tight font-extrabold sm:text-[1.75rem]">
-            {heading}
-          </h1>
-          {error && <ErrorState message={error.message} onRetry={reload} />}
-          {!businessId && (
-            <CreateBusiness
-              onCreated={(id) => {
-                setCurrentBusiness(id);
-                setBusinessId(id);
-                setStep(2);
-                void session.refresh();
-              }}
-            />
-          )}
-          {bundle && active === 1 && (
-            <>
-              <p className="-mt-3 mb-5 text-[15px] text-muted">{t.intro.details}</p>
-              <DetailsForm bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(1)} />
-            </>
-          )}
-          {bundle && active === 2 && (
-            <div className="flex flex-col gap-8">
-              <p className="-mt-3 text-[15px] text-muted">{t.availability.body}</p>
-              <HoursEditor bundle={bundle} submitLabel={t.saveAndContinue} onSaved={() => void complete(2)} />
-              <details className="group rounded-xl border border-line p-4">
-                <summary className="tap -m-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg p-2 font-bold">
-                  {he.availability.exceptions}
-                  <ChevronDown
-                    className="size-5 text-muted transition-transform group-open:rotate-180"
-                    aria-hidden
-                  />
-                </summary>
-                <div className="mt-4">
-                  <ExceptionsEditor bundle={bundle} />
-                </div>
-              </details>
-            </div>
-          )}
-          {bundle && active === 3 && <ServicesStep bundle={bundle} onNext={() => void complete(3)} />}
-          {bundle && active === 4 && (
-            <DesignStep
-              key={bundle.business.id}
-              bundle={bundle}
-              reload={reload}
-              onNext={(accent) => complete(4, accent)}
-            />
-          )}
-          {bundle && active === 5 && (
-            <div className="flex flex-col gap-6">
-              {published ? (
-                <>
-                  <div
-                    role="status"
-                    className="flex items-center gap-3 rounded-xl bg-success/10 p-4 text-success"
-                  >
-                    <span className="flex size-10 shrink-0 animate-[pop_var(--duration-base)_var(--ease-out)] items-center justify-center rounded-full bg-success text-white">
-                      <Check className="size-5" strokeWidth={3} aria-hidden />
-                    </span>
-                    <span>
-                      <span className="block font-extrabold">{t.publish.published}</span>
-                      <span className="block text-[14px] text-ink/75">{t.success.body}</span>
-                    </span>
+        <div className="mt-6 overflow-hidden rounded-[var(--radius-card)] border border-line/70 bg-white shadow-card p-4 sm:p-8">
+          <Slide id={active} back={back}>
+            <p className="text-[13px] font-bold text-muted">{he.booking.stepOf(active, 5)}</p>
+            <h1 className="mt-1 mb-5 text-[1.5rem] leading-tight font-extrabold sm:text-[1.75rem]">
+              {heading}
+            </h1>
+            {error && <ErrorState message={error.message} onRetry={reload} />}
+            {!businessId && (
+              <CreateBusiness
+                onCreated={(id) => {
+                  setCurrentBusiness(id);
+                  setBusinessId(id);
+                  setStep(2);
+                  void session.refresh();
+                }}
+              />
+            )}
+            {bundle && active === 1 && (
+              <>
+                <p className="-mt-3 mb-5 text-[15px] text-muted">{t.intro.details}</p>
+                <DetailsForm
+                  bundle={bundle}
+                  submitLabel={t.saveAndContinue}
+                  onSaved={() => void complete(1)}
+                />
+              </>
+            )}
+            {bundle && active === 2 && (
+              <div className="flex flex-col gap-8">
+                <p className="-mt-3 text-[15px] text-muted">{t.availability.body}</p>
+                <HoursEditor
+                  bundle={bundle}
+                  submitLabel={t.saveAndContinue}
+                  onSaved={() => void complete(2)}
+                />
+                <details className="group rounded-xl border border-line p-4">
+                  <summary className="tap -m-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg p-2 font-bold">
+                    {he.availability.exceptions}
+                    <ChevronDown
+                      className="size-5 text-muted transition-transform group-open:rotate-180"
+                      aria-hidden
+                    />
+                  </summary>
+                  <div className="mt-4">
+                    <ExceptionsEditor bundle={bundle} />
                   </div>
-                  <ShareLink slug={bundle.business.slug} />
-                  <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
-                    <LinkButton to="/app" size="lg" variant="primary">
-                      {t.publish.toDashboard}
-                    </LinkButton>
-                    <Link
-                      to="/app/page"
-                      className="text-[14px] font-bold underline decoration-accent decoration-2 underline-offset-4"
+                </details>
+              </div>
+            )}
+            {bundle && active === 3 && <ServicesStep bundle={bundle} onNext={() => void complete(3)} />}
+            {bundle && active === 4 && (
+              <DesignStep
+                key={bundle.business.id}
+                bundle={bundle}
+                reload={reload}
+                onNext={(accent) => complete(4, accent)}
+              />
+            )}
+            {bundle && active === 5 && (
+              <div className="flex flex-col gap-6">
+                {published ? (
+                  <>
+                    <div
+                      role="status"
+                      className="flex items-center gap-3 rounded-xl bg-success/10 p-4 text-success"
                     >
-                      {t.success.design}
-                    </Link>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="-mt-3 text-[15px] text-muted">{t.intro.publish}</p>
-                  <PublishPanel
-                    bundle={bundle}
-                    onPublished={() => {
-                      reload();
-                      void session.refresh();
-                    }}
-                  />
-                </>
-              )}
-            </div>
-          )}
+                      <span className="flex size-10 shrink-0 animate-[pop_var(--duration-base)_var(--ease-out)] items-center justify-center rounded-full bg-success text-white">
+                        <Check className="size-5" strokeWidth={3} aria-hidden />
+                      </span>
+                      <span>
+                        <span className="block font-extrabold">{t.publish.published}</span>
+                        <span className="block text-[14px] text-ink/75">{t.success.body}</span>
+                      </span>
+                    </div>
+                    <ShareLink slug={bundle.business.slug} />
+                    <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
+                      <LinkButton to="/app" size="lg" variant="primary">
+                        {t.publish.toDashboard}
+                      </LinkButton>
+                      <Link
+                        to="/app/page"
+                        className="text-[14px] font-bold underline decoration-accent decoration-2 underline-offset-4"
+                      >
+                        {t.success.design}
+                      </Link>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="-mt-3 text-[15px] text-muted">{t.intro.publish}</p>
+                    <PublishPanel
+                      bundle={bundle}
+                      onPublished={() => {
+                        reload();
+                        void session.refresh();
+                      }}
+                    />
+                  </>
+                )}
+              </div>
+            )}
+          </Slide>
         </div>
       </main>
     </div>
