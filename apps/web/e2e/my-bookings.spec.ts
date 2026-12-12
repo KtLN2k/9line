@@ -18,7 +18,7 @@ test('the saved bookings link opens an isolated document on a full navigation', 
 test('the homepage opens My bookings from the header and the hero', async ({ page }) => {
   await page.goto('/');
   const headerLink = page.locator('header').getByRole('link', { name: 'התורים שלי' });
-  const heroLink = page.locator('.landing-hero').getByRole('link', { name: 'התורים שלי' });
+  const heroLink = page.locator('.landing-hero-copy').getByRole('link', { name: 'התורים שלי' });
   await expect(headerLink).toBeVisible();
   await expect(heroLink).toBeVisible();
   await headerLink.click();
