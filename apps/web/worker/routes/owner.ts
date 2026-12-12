@@ -1105,10 +1105,14 @@ owner.get('/:businessId/overview', async (c) => {
   const weekStartDate = startOfWeek(today);
   const weekStart = startOfLocalDayUtc(weekStartDate, biz.timezone);
   const weekEnd = startOfLocalDayUtc(addDays(weekStartDate, 7), biz.timezone);
-  const [todayRows, upcoming, week] = await c.env.DB.batch<Record<string, unknown>>([
+  // The overview's day strip: how many bookings each of the next seven local days holds.
+  const stripDates = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  const stripStarts = stripDates.map((d) => startOfLocalDayUtc(d, biz.timezone));
+  const stripEnd = startOfLocalDayUtc(addDays(today, 7), biz.timezone);
+  const [todayRows, upcoming, week, stripRows] = await c.env.DB.batch<Record<string, unknown>>([
     c.env.DB.prepare(
       `SELECT b.id, b.starts_at AS startsAt, b.ends_at AS endsAt, b.status, b.service_name AS serviceName,
-              b.price_agorot AS priceAgorot, c.name AS customerName, c.phone_e164 AS customerPhone
+              b.price_agorot AS priceAgorot, b.staff_id AS staffId, c.name AS customerName, c.phone_e164 AS customerPhone
          FROM bookings b JOIN customers c ON c.id = b.customer_id
         WHERE b.business_id = ?1 AND b.starts_at >= ?2 AND b.starts_at < ?3 ORDER BY b.starts_at`,
     ).bind(biz.id, todayStart, todayEnd),
@@ -1126,7 +1130,20 @@ owner.get('/:businessId/overview', async (c) => {
          SUM(CASE WHEN status IN ('confirmed','completed') THEN price_agorot ELSE 0 END) AS estimate
          FROM bookings WHERE business_id = ?1 AND starts_at >= ?2 AND starts_at < ?3`,
     ).bind(biz.id, weekStart, weekEnd),
+    c.env.DB.prepare(
+      `SELECT starts_at AS startsAt FROM bookings
+        WHERE business_id = ?1 AND status != 'canceled' AND starts_at >= ?2 AND starts_at < ?3`,
+    ).bind(biz.id, todayStart, stripEnd),
   ]);
+  const days = stripDates.map((d, i) => {
+    const from = stripStarts[i] as number;
+    const until = i + 1 < stripStarts.length ? (stripStarts[i + 1] as number) : stripEnd;
+    const count = (stripRows?.results ?? []).filter((r) => {
+      const t = r.startsAt as number;
+      return t >= from && t < until;
+    }).length;
+    return { date: toIsoDate(d), count };
+  });
   const [free, counts] = await Promise.all([
     freeTimeOnDate(c.env.DB, biz, today, now),
     c.env.DB.prepare(
@@ -1149,6 +1166,7 @@ owner.get('/:businessId/overview', async (c) => {
     week: { booked: w.booked ?? 0, canceled: w.canceled ?? 0, estimateAgorot: w.estimate ?? 0 },
     upcomingCount: counts?.n ?? 0,
     free,
+    days,
   });
 });
 

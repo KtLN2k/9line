@@ -187,9 +187,10 @@ export function StaffAvatar({
   name: string;
   photo?: string | null;
   any?: boolean;
-  size?: 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg';
 }) {
-  const dim = size === 'lg' ? 'size-16 text-[22px]' : 'size-10 text-[16px]';
+  const dim =
+    size === 'lg' ? 'size-16 text-[22px]' : size === 'sm' ? 'size-7 text-[13px]' : 'size-10 text-[16px]';
   if (photo)
     return (
       <img

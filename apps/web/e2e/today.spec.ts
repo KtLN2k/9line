@@ -20,7 +20,7 @@ test.describe('"today" for the owner', () => {
     await page.getByLabel('סיסמה', { exact: true }).fill('e2e-password-123');
     await page.getByRole('tabpanel').getByRole('button', { name: 'התחברות' }).click();
     await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'היום' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^(היום|שלום, .+)$/ })).toBeVisible();
     await expectNoHorizontalScroll(page);
 
     // On a phone, "add booking" is the raised + in the middle of the tab bar, under the thumb.
@@ -63,7 +63,7 @@ test.describe('"today" for the owner', () => {
     await details.getByRole('button', { name: 'סגירה' }).click();
     await expect(details).toBeHidden();
     // Back on "today", the same row now carries the new time.
-    await expect(page.getByRole('heading', { level: 1, name: 'היום' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^(היום|שלום, .+)$/ })).toBeVisible();
     await expect(row).toContainText('14:30');
 
     // Tomorrow's day: the booking appears once, at the new time.

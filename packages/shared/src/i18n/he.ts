@@ -598,6 +598,19 @@ export const he = {
         privacy: 'ספירה אנונימית בלבד: בלי עוגיות ובלי פרטים על המבקרים. ביקורים שלך לא נספרים.',
       },
       greeting: (name: string) => `שלום, ${name}`,
+      hello: 'שלום',
+      todaySummary: 'היום במספרים',
+      todayClients: 'לקוחות היום',
+      todayIncome: 'הכנסה היום',
+      estimateTag: 'הערכה',
+      todayIncomeHint: 'לפי מחירי התורים, לא כסף שנגבה',
+      daysAhead: 'השבוע הקרוב',
+      dayToday: 'היום',
+      dayBookings: (n: number) => (n === 0 ? 'אין תורים' : n === 1 ? 'תור אחד' : `${n} תורים`),
+      staffFilter: 'הצגת התורים לפי איש צוות',
+      allStaff: 'כולם',
+      withStaff: (name: string) => `אצל ${name}`,
+      noneLaterStaff: 'אין עוד תורים היום אצל איש הצוות הזה.',
       /** By the business's local hour. */
       timeGreeting: (hour: number) =>
         hour >= 5 && hour < 12
