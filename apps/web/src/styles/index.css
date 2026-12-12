@@ -1067,8 +1067,12 @@
   border-radius: 1.1rem;
   background: linear-gradient(160deg, white, color-mix(in srgb, var(--color-accent-soft) 70%, white));
 }
+/* An odd last tile takes the whole row, laid out on its side. */
 .biz-perk:last-child:nth-child(odd) {
   grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.65rem;
 }
 .biz-perk-icon {
   display: grid;
