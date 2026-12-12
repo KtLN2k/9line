@@ -174,7 +174,7 @@ export const he = {
     opensOn: (weekday: string) => `ביום ${weekday}`,
     heroBook: 'קביעת תור',
     heroInfo: 'מיקום ושעות',
-    teamBook: (name: string) => `קביעת תור אצל ${name}`,
+    teamBookPrefix: 'קביעת תור אצל',
     teamBookShort: 'לקביעה',
     contact: 'פרטי קשר',
     call: 'התקשרות',

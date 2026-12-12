@@ -1329,13 +1329,9 @@ function TeamSection({
           return (
             <li key={m.id} className="biz-team-card">
               {onBook ? (
-                <button
-                  type="button"
-                  className="biz-team-button"
-                  onClick={() => onBook(m.id)}
-                  aria-label={t.teamBook(m.name)}
-                >
+                <button type="button" className="biz-team-button" onClick={() => onBook(m.id)}>
                   {face}
+                  <span className="sr-only">{t.teamBookPrefix} </span>
                   {text}
                   <span className="biz-team-book" aria-hidden>
                     <CalendarPlus className="size-3.5" />
