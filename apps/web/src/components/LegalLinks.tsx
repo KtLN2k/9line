@@ -1,5 +1,6 @@
 import { he } from '@9line/shared/i18n';
 import { Link } from 'react-router';
+import { MyBookingsButton } from './MyBookingsLookup';
 
 /** The legal pages and support, at the foot of the customer's own pages (manage link, my bookings). */
 export function LegalLinks() {
@@ -7,6 +8,7 @@ export function LegalLinks() {
   return (
     <footer className="mx-auto max-w-xl px-4 pb-10">
       <nav aria-label={he.footer.legalNav} className="flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-muted">
+        <MyBookingsButton className={link} />
         <Link to="/terms" className={link}>
           {he.footer.terms}
         </Link>

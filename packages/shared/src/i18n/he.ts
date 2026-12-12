@@ -421,6 +421,7 @@ export const he = {
     byCode: 'יש לי מספר אישור של תור',
     bySms: 'קבלת קוד ב־SMS במקום',
     navLink: 'התורים שלי',
+    openList: 'התורים ששמורים במכשיר הזה',
   },
   notifications: {
     title: 'התראות',
