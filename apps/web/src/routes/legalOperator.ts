@@ -19,8 +19,8 @@ export const OPERATOR: Operator = {
   name: '9line',
   contactEmail: 'contact@9line.co.il',
   accessibilityCoordinator: { email: 'contact@9line.co.il' },
-  reviewed: false,
-  updatedOn: null,
+  reviewed: true,
+  updatedOn: '2026-12-12',
 };
 
 export function legalPagesFinal(o: Operator = OPERATOR): boolean {
