@@ -301,6 +301,9 @@
   width: 9.25rem;
 }
 .biz-team-button {
+  /* Positioned, so the hidden "book with" text stays inside the card. Otherwise a card scrolled
+     out of the row places that text beside the page and makes the phone page wider. */
+  position: relative;
   display: block;
   width: 100%;
   border-radius: 24px;
