@@ -392,6 +392,37 @@ export interface CreateBookingArgs {
   quietForOwner?: boolean;
 }
 
+const MAX_OPEN_PER_CUSTOMER = 4;
+
+/** Run after inserting the new row. The reservation CHECK aborts the whole batch over the limit. */
+export function customerBookingLimitGuard(
+  db: D1Database,
+  businessId: string,
+  customerId: string,
+  now: number,
+) {
+  return db
+    .prepare(
+      `INSERT INTO booking_reservations (business_id, resource_id, tick, booking_id, block_id)
+       SELECT ?1, '__customer_booking_limit__', 0, NULL, NULL
+        WHERE (SELECT COUNT(*) FROM bookings WHERE business_id = ?1 AND customer_id = ?2
+                 AND status = 'confirmed' AND starts_at > ?3)
+            + (SELECT COUNT(*) FROM booking_requests WHERE business_id = ?1 AND customer_id = ?2
+                 AND status = 'pending' AND expires_at > ?3) > ?4`,
+    )
+    .bind(businessId, customerId, now, MAX_OPEN_PER_CUSTOMER);
+}
+
+export function checkCustomerBookingLimitError(err: unknown) {
+  if (
+    String((err as Error)?.message ?? err).includes(
+      'CHECK constraint failed: (booking_id IS NOT NULL) <> (block_id IS NOT NULL)',
+    )
+  ) {
+    throw new ApiError('BUSINESS_RULE', he.business.tooManyOpenBookings);
+  }
+}
+
 /**
  * Writes booking + reservation ticks + event (+ manage token + notifications) in ONE D1 batch.
  * D1 runs a batch as a transaction: if any tick is already reserved the UNIQUE(resource_id, tick)
@@ -416,6 +447,8 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
     a.service.buffer_after_minutes,
   );
   const manageToken = a.manageToken?.token ?? null;
+  // Approval converts an existing hold, and manually added visits are an owner action.
+  const limitCustomer = a.source === 'online' && a.actorUserId === null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = confirmationCode();
@@ -448,6 +481,7 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
           now,
           JSON.stringify(a.addOnServiceIds ?? []),
         ),
+      ...(limitCustomer ? [customerBookingLimitGuard(db, a.business.id, a.customerId, now)] : []),
       ...reservationStmts(db, a.business.id, a.staffId, id, ticks),
       eventStmt(db, a.business.id, id, 'created', a.actorUserId ? 'user' : 'customer', a.actorUserId, {
         source: a.source,
@@ -504,6 +538,7 @@ export async function createBooking(db: D1Database, a: CreateBookingArgs) {
       return { id, code, manageToken, replay: false };
     } catch (err) {
       if (a.prelude && isStale(err)) throw new ApiError('CONFLICT');
+      if (limitCustomer) checkCustomerBookingLimitError(err);
       if (isConstraint(err, 'booking_reservations')) throw new ApiError('SLOT_TAKEN');
       if (
         isConstraint(err, 'bookings.business_id, bookings.idempotency_key') ||

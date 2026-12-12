@@ -115,9 +115,6 @@ publicApi.get('/businesses/:slug/availability', async (c) => {
   return c.json({ timezone: biz.timezone, days: slotsJson(slots) });
 });
 
-/** Upcoming bookings plus pending requests one customer may hold at one business. */
-const MAX_OPEN_PER_CUSTOMER = 4;
-
 publicApi.post('/businesses/:slug/bookings', async (c) => {
   await rateLimit(c, 'booking-ip', { limit: 20, windowSeconds: 3600 });
   const input = await body(c, PublicBookingInput);
@@ -196,18 +193,6 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
     phone: input.phone,
     email: input.email,
   });
-  // A person can hold only a few upcoming times at one business (bookings and pending requests).
-  const now = Date.now();
-  const open = await c.env.DB.prepare(
-    `SELECT (SELECT COUNT(*) FROM bookings WHERE business_id = ?1 AND customer_id = ?2
-               AND status = 'confirmed' AND starts_at > ?3)
-          + (SELECT COUNT(*) FROM booking_requests WHERE business_id = ?1 AND customer_id = ?2
-               AND status = 'pending' AND expires_at > ?3) AS n`,
-  )
-    .bind(biz.id, customerId, now)
-    .first<{ n: number }>();
-  if ((open?.n ?? 0) >= MAX_OPEN_PER_CUSTOMER)
-    throw new ApiError('BUSINESS_RULE', he.business.tooManyOpenBookings);
   if (biz.approval_required === 1) {
     // Manual approval: a request that holds the time until the owner answers.
     const req = await createRequest(c.env, {
