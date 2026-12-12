@@ -1,5 +1,11 @@
 import { OPERATOR } from './legalOperator';
 
+function accessibilityContact(c: NonNullable<(typeof OPERATOR)['accessibilityCoordinator']>): string {
+  const who = c.name ? `: ${c.name},` : '';
+  const phone = c.phone ? ` או בטלפון ${c.phone}` : '';
+  return `אפשר לפנות גם ישירות לרכז הנגישות של 9line${who} באימייל ${c.email}${phone}.`;
+}
+
 export interface LegalSection {
   id: string;
   title: string;
@@ -175,7 +181,7 @@ export const accessibility: LegalSection[] = [
     paragraphs: [
       'בחרו ״נגישות ובקשת התאמה״ בטופס יצירת הקשר. כדאי לציין את כתובת העמוד, מה ניסיתם לעשות, ובמידת האפשר את הדפדפן, המכשיר והטכנולוגיה המסייעת. אין צורך למסור מידע רפואי. אפשר לציין מהי דרך מענה שתהיה נגישה עבורכם.',
       OPERATOR.accessibilityCoordinator
-        ? `אפשר לפנות גם ישירות לרכז או לרכזת הנגישות של 9line: ${OPERATOR.accessibilityCoordinator.name}, באימייל ${OPERATOR.accessibilityCoordinator.email}${OPERATOR.accessibilityCoordinator.phone ? ` או בטלפון ${OPERATOR.accessibilityCoordinator.phone}` : ''}.`
+        ? accessibilityContact(OPERATOR.accessibilityCoordinator)
         : 'פרטי רכז או רכזת נגישות, ככל שקיימת חובת מינוי, והסדרי הנגישות של מפעיל השירות מיועדים להשלמה לאחר בירור תחולת החובה. בממשק זה אפשר להעביר פנייה לצוות 9line כבר דרך הטופס.',
     ],
   },

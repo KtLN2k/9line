@@ -8,7 +8,7 @@ export interface Operator {
   /** Where privacy and accessibility requests can go besides the contact form. */
   contactEmail: string | null;
   /** The accessibility coordinator named in the accessibility statement. */
-  accessibilityCoordinator: { name: string; email: string; phone?: string } | null;
+  accessibilityCoordinator: { name?: string; email: string; phone?: string } | null;
   /** Set to true only once the operator has had the wording reviewed and accepts it as final. */
   reviewed: boolean;
   /** When the legal pages last changed, as YYYY-MM-DD. */
@@ -18,7 +18,7 @@ export interface Operator {
 export const OPERATOR: Operator = {
   name: '9line',
   contactEmail: 'contact@9line.co.il',
-  accessibilityCoordinator: null,
+  accessibilityCoordinator: { email: 'contact@9line.co.il' },
   reviewed: false,
   updatedOn: null,
 };
