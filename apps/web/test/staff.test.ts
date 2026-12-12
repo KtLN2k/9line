@@ -151,3 +151,42 @@ describe('staff schedule, services and time off', () => {
 function putPhoto(client: Client, path: string, bytes: Uint8Array) {
   return client.req('PUT', path, undefined, { 'content-type': 'image/webp' }, bytes);
 }
+
+describe('staff role (title)', () => {
+  it('is saved, shown on the public page, kept when left out and cleared with an empty value', async () => {
+    const b = await setupBusiness('staff-title');
+    const base = `/api/v1/biz/${b.businessId}/staff`;
+    const { id } = (await (
+      await b.client.post(base, { displayName: 'דנה', title: 'ספרית בכירה' })
+    ).json()) as {
+      id: string;
+    };
+    const publicStaff = async () =>
+      (
+        (await (await new Client().get(`/api/v1/public/businesses/${b.slug}`)).json()) as {
+          business: { staff: { id: string; title?: string | null }[] };
+        }
+      ).business.staff.find((s) => s.id === id);
+    expect((await publicStaff())?.title).toBe('ספרית בכירה');
+
+    // A change without a title (the active switch) keeps it.
+    expect((await b.client.patch(`${base}/${id}`, { displayName: 'דנה', isActive: true })).status).toBe(200);
+    expect((await publicStaff())?.title).toBe('ספרית בכירה');
+    const detail = (await (await b.client.get(`${base}/${id}`)).json()) as {
+      staff: { title: string | null };
+    };
+    expect(detail.staff.title).toBe('ספרית בכירה');
+
+    // An empty title clears it.
+    expect(
+      (await b.client.patch(`${base}/${id}`, { displayName: 'דנה', isActive: true, title: '' })).status,
+    ).toBe(200);
+    expect((await publicStaff())?.title ?? null).toBeNull();
+
+    // Too long is refused.
+    expect(
+      (await b.client.patch(`${base}/${id}`, { displayName: 'דנה', isActive: true, title: 'א'.repeat(41) }))
+        .status,
+    ).toBe(400);
+  });
+});

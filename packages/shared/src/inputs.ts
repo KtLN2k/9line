@@ -227,7 +227,12 @@ export const NotificationSettingsInput = z.object({
 
 export const SlugInput = z.object({ slug: z.string().max(60) });
 
-export const StaffInput = z.object({ displayName: trimmed(60).min(1), isActive: z.boolean().default(true) });
+export const StaffInput = z.object({
+  displayName: trimmed(60).min(1),
+  isActive: z.boolean().default(true),
+  /** A short role shown under the name ("ספר בכיר"). Left out = unchanged; null or "" = none. */
+  title: trimmed(40).nullish(),
+});
 
 export const CustomerContactInput = z.object({
   name: trimmed(80).min(2),

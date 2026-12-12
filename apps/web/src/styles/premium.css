@@ -188,3 +188,149 @@
 .bk-ticket-tear::after {
   inset-inline-end: calc(-1.1rem - 11px);
 }
+
+/* ───────────── Business page: hero and team ───────────── */
+
+/* A photo cover gets depth: a soft dark fade at the bottom, under the profile sheet's edge. */
+.business-cover[data-photo] {
+  position: relative;
+}
+.business-cover[data-photo]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(17 20 43 / 0.25) 0%, transparent 30%, rgb(17 20 43 / 0.55) 100%);
+  pointer-events: none;
+}
+@container (max-width: 47.99rem) {
+  .business-cover {
+    height: clamp(15rem, 62cqw, 19rem);
+  }
+}
+
+/* Open now / closed, as a pill under the name. */
+.biz-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.85rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background: var(--color-paper);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.biz-open[data-open] {
+  background: #e7f6ec;
+  color: #14532d;
+}
+.biz-open-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.6;
+}
+.biz-open[data-open] .biz-open-dot {
+  background: #1f9d4c;
+  opacity: 1;
+  box-shadow: 0 0 0 0 rgb(31 157 76 / 0.5);
+  animation: biz-open-pulse 2.4s var(--ease-out) infinite;
+}
+@keyframes biz-open-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(31 157 76 / 0.45);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px rgb(31 157 76 / 0);
+  }
+}
+
+/* Two big actions: book (filled) and where and when (outlined). */
+.biz-hero-ctas {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  width: min(100%, 26rem);
+  margin-top: 1.25rem;
+}
+.biz-hero-book,
+.biz-hero-info {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1rem;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    transform var(--duration-fast) var(--ease-out);
+}
+.biz-hero-book {
+  background: var(--color-cta);
+  color: var(--color-on-cta);
+  box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--color-cta) 70%, transparent);
+}
+.biz-hero-book:hover {
+  background: var(--color-cta-hover);
+}
+.biz-hero-info {
+  border: 1.5px solid var(--color-line);
+  background: var(--color-white);
+  color: var(--color-ink);
+}
+.biz-hero-info:hover {
+  border-color: var(--color-accent);
+}
+
+.biz-hero-book:active,
+.biz-hero-info:active {
+  transform: scale(0.98);
+}
+
+/* Team cards: tap one to book with that person. */
+.biz-team-card {
+  width: 9.25rem;
+}
+.biz-team-button {
+  display: block;
+  width: 100%;
+  border-radius: 24px;
+  padding: 0.5rem 0.5rem 0.75rem;
+  background: var(--color-white);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    box-shadow var(--duration-normal) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.biz-team-button:hover {
+  box-shadow: var(--shadow-float);
+}
+.biz-team-button:active {
+  transform: scale(0.98);
+}
+.biz-team-book {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.biz-team-button:hover .biz-team-book {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
