@@ -238,6 +238,7 @@ describe('my bookings: every booking by phone, with a code by SMS', () => {
     );
     expect(calls[0]?.form.get('To')).toBe(`+972${phone.replace('-', '').slice(1)}`);
     expect(calls[0]?.form.get('Channel')).toBe('sms');
+    expect(calls[0]?.form.getAll('Locale')).toEqual(['he']);
     expect(calls[0]?.auth).toBe(`Basic ${btoa(`${TWILIO.TWILIO_ACCOUNT_SID}:${TWILIO.TWILIO_AUTH_TOKEN}`)}`);
 
     const wrong = await browser.post('/api/v1/public/my/phone/verify', { phone, code: '000000' });
@@ -308,7 +309,6 @@ describe('my bookings: every booking by phone, with a code by SMS', () => {
     const response = await browser.post('/api/v1/public/my/phone/start', { phone });
     expect(response.status).toBe(422);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.form.has('Locale')).toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('"providerCode":20003'));
     const output = JSON.stringify(warn.mock.calls) + (await response.text());
     expect(output).not.toContain(phone);
