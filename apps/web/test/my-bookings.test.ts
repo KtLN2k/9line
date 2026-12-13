@@ -139,6 +139,8 @@ describe('my bookings: every booking by phone, with a code by SMS', () => {
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (!url.startsWith('https://verify.twilio.com/')) return realFetch(input, init);
+      // Construct a real workerd request before mocking the provider response.
+      expect(new Request(url, init).redirect).toBe('manual');
       const form = new URLSearchParams(String(init?.body ?? ''));
       calls.push({
         method: init?.method ?? 'GET',

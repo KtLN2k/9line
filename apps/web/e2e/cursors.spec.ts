@@ -6,6 +6,9 @@ test('active controls show a hand across booking and owner screens', async ({ pa
   for (const path of ['/', '/my', '/app', '/app/settings', `/b/${slug}`]) {
     await page.goto(path);
     await expect(page.locator('h1:visible').first()).toBeVisible();
+    // The signed-in header replaces the login/register links after the session resolves.
+    if (path === '/')
+      await expect(page.locator('header[data-site-header] a[href="/app"]:visible')).toBeVisible();
     const actions = page.locator(
       ':is(a[href],button,select,summary,[role="tab"],[role="switch"],input[type="checkbox"],input[type="radio"]):visible:not(:disabled,[aria-disabled="true"])',
     );

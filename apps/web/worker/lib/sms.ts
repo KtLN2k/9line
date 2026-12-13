@@ -44,7 +44,7 @@ export async function verifyServiceStatus(env: AppEnv['Bindings']) {
   try {
     const res = await fetch(verifyUrl(env, ''), {
       headers: { authorization: authHeader(env) },
-      redirect: 'error',
+      redirect: 'manual',
     });
     if (!res.ok) {
       await failure('service', res);
@@ -74,7 +74,7 @@ export async function sendSmsCode(env: AppEnv['Bindings'], e164: string): Promis
   try {
     res = await fetch(verifyUrl(env, 'Verifications'), {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       headers: { authorization: authHeader(env), 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ To: e164, Channel: 'sms' }).toString(),
     });
@@ -109,7 +109,7 @@ export async function checkSmsCode(
   try {
     res = await fetch(verifyUrl(env, 'VerificationCheck'), {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       headers: { authorization: authHeader(env), 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ To: e164, Code: code }).toString(),
     });
