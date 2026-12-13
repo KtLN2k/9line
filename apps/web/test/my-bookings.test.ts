@@ -153,6 +153,42 @@ describe('my bookings: every booking by phone, with a code by SMS', () => {
     return (await res.json()) as { bookings: { code: string }[]; phoneLookup: boolean };
   }
 
+  it('recovers a pending request on another device and keeps it after approval without email', async () => {
+    const biz = await setupBusiness('sms-pending');
+    biz.client.env = KEY;
+    const path = `/api/v1/biz/${biz.businessId}`;
+    expect(
+      (
+        await biz.client.patch(`${path}/policy`, {
+          slotIntervalMinutes: 15,
+          minLeadMinutes: 60,
+          horizonDays: 60,
+          cancelWindowMinutes: 1440,
+          cancellationPolicy: null,
+          approvalRequired: true,
+        })
+      ).status,
+    ).toBe(200);
+    const phone = phoneOf();
+    await book(biz.slug, biz.serviceId, phone);
+    const browser = new Client();
+    browser.env = TWILIO;
+    expect((await browser.post('/api/v1/public/my/phone/start', { phone })).status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect((await privateList(browser)).bookings).toHaveLength(0);
+    expect(
+      await (await browser.post('/api/v1/public/my/phone/verify', { phone, code: CODE })).json(),
+    ).toEqual({ found: 1 });
+    expect((await privateList(browser)).bookings).toMatchObject([{ request: 'pending' }]);
+    const overview = (await (await biz.client.get(`${path}/overview`)).json()) as {
+      requests: { id: string }[];
+    };
+    expect((await biz.client.post(`${path}/requests/${overview.requests[0]?.id}/approve`)).status).toBe(200);
+    expect((await privateList(browser)).bookings).toMatchObject([
+      { code: expect.stringMatching(/^[A-Z0-9]{6}$/) },
+    ]);
+  });
+
   it('is off, and says so, without the Twilio secrets', async () => {
     const browser = new Client();
     browser.env = KEY;

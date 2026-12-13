@@ -173,7 +173,7 @@ export function MyBookingsDialog({ open, onClose }: { open: boolean; onClose: ()
           }}
         />
         <div className="flex flex-wrap gap-x-4">
-          <a href="/my" className={linkButton}>
+          <a href="/my?lookup=code" className={linkButton}>
             {tr.byCode}
           </a>
           <a href="/my" className={linkButton}>

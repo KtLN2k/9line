@@ -39,7 +39,7 @@ import { emailConfigured } from '../lib/email';
 import { ApiError, errorResponse } from '../lib/errors';
 import { body, clientIp, defer, isLocalEnv } from '../lib/http';
 import { bookingIcs } from '../lib/ics';
-import { issueManageToken } from '../lib/manage-link';
+import { issueManageToken, manageLinksDerivable, pendingManageToken } from '../lib/manage-link';
 import { hasMyBookingsViewKey } from '../lib/my-bookings-view';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
@@ -744,12 +744,23 @@ function smsPhone(raw: string): string {
 
 function bookingsByPhone(c: Context<AppEnv>, phone: string, limit: number) {
   return c.env.DB.prepare(
-    `SELECT bk.id, bk.business_id, bk.ends_at FROM bookings bk JOIN customers cu ON cu.id = bk.customer_id
+    `SELECT bk.id, bk.business_id, bk.ends_at, bk.starts_at, NULL AS token_id, NULL AS token_hash
+       FROM bookings bk JOIN customers cu ON cu.id = bk.customer_id
       WHERE cu.phone_e164 = ?1 AND bk.ends_at > ?2
-      ORDER BY bk.starts_at DESC LIMIT ?3`,
+      UNION ALL
+     SELECT 'request:' || r.id, r.business_id, r.ends_at, r.starts_at, r.token_id, r.token_hash
+       FROM booking_requests r JOIN customers cu ON cu.id = r.customer_id
+      WHERE cu.phone_e164 = ?1 AND r.status = 'pending' AND r.expires_at > ?4 AND ?5 = 1
+      ORDER BY starts_at DESC LIMIT ?3`,
   )
-    .bind(phone, Date.now() - SMS_LOOKBACK_MS, limit)
-    .all<{ id: string; business_id: string; ends_at: number }>();
+    .bind(phone, Date.now() - SMS_LOOKBACK_MS, limit, Date.now(), Number(manageLinksDerivable(c.env)))
+    .all<{
+      id: string;
+      business_id: string;
+      ends_at: number;
+      token_id: string | null;
+      token_hash: string | null;
+    }>();
 }
 
 publicApi.post('/my/phone/start', async (c) => {
@@ -782,12 +793,20 @@ publicApi.post('/my/phone/verify', async (c) => {
   const kept = myTokens(c);
   const keptItems = new Set([...(await myRows(c, kept)).values()].map((r) => r.item_id));
   const { results } = await bookingsByPhone(c, phone, MY_MAX);
+  const fresh = results.filter((r) => !keptItems.has(r.id));
   const tokens = await issueManageTokens(
     c,
-    results.filter((r) => !keptItems.has(r.id)),
+    fresh.filter((r) => r.token_id === null),
   );
+  let found = results.length;
+  for (const r of fresh) {
+    if (!r.token_id || !r.token_hash) continue;
+    const token = await pendingManageToken(c.env, r.token_id, r.token_hash);
+    if (token) tokens.push(token);
+    else found--;
+  }
   keepMyTokens(c, [...new Set([...tokens, ...kept])]);
-  return c.json({ found: results.length });
+  return c.json({ found });
 });
 
 publicApi.get('/manage/:token/ics', async (c) => {

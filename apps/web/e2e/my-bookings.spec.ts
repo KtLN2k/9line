@@ -30,3 +30,12 @@ test('every site page offers the phone lookup from its header and footer', async
   await page.locator('header[data-site-header]').getByRole('button', button).click();
   await expect(dialog).toBeVisible();
 });
+
+test('a customer who chose a confirmation number lands directly on the code form', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('header[data-site-header]').getByRole('button', { name: 'התורים שלי' }).click();
+  await page.getByRole('link', { name: 'יש לי מספר אישור של תור' }).click();
+  await expect(page).toHaveURL(/\/my\?lookup=code$/);
+  await expect(page.getByRole('textbox', { name: 'מספר אישור' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'שליחת קוד' })).toHaveCount(0);
+});

@@ -198,8 +198,9 @@ function Lookup({
   phoneLookup: boolean;
   onFound: () => void;
 }) {
-  const [open, setOpen] = useState(initiallyOpen);
-  const [bySms, setBySms] = useState(phoneLookup);
+  const byCode = new URLSearchParams(window.location.search).get('lookup') === 'code';
+  const [open, setOpen] = useState(initiallyOpen || byCode);
+  const [bySms, setBySms] = useState(phoneLookup && !byCode);
   return (
     <section aria-labelledby="lookup-title" className="rounded-[var(--radius-card)] bg-white p-5 shadow-card">
       <h2 id="lookup-title">
