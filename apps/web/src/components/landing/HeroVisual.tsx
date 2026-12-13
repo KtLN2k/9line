@@ -1,13 +1,26 @@
 import { he } from '@9line/shared/i18n';
+import { useState } from 'react';
 import { HERO_PHOTO } from '../../content/hero';
 import { LiveDemo } from './LiveDemo';
 
 export function HeroVisual() {
+  const [fallback, setFallback] = useState<string | null>(null);
   return (
     <div className="landing-hero-visual">
       <img
-        src={HERO_PHOTO.src}
-        srcSet={HERO_PHOTO.srcSet}
+        src={fallback ?? HERO_PHOTO.src}
+        srcSet={fallback ? undefined : HERO_PHOTO.srcSet}
+        onError={(e) => {
+          if (fallback) {
+            e.currentTarget.hidden = true;
+            return;
+          }
+          setFallback(
+            e.currentTarget.currentSrc.endsWith('barber-mobile.webp')
+              ? HERO_PHOTO.src
+              : '/images/hero/barber-mobile.webp',
+          );
+        }}
         sizes="100vw"
         width={HERO_PHOTO.width}
         height={HERO_PHOTO.height}

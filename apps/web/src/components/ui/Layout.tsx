@@ -1,5 +1,5 @@
 import { he } from '@9line/shared/i18n';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 export function Container({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <div className={`mx-auto w-full max-w-[1280px] px-5 sm:px-8 ${className}`}>{children}</div>;
@@ -21,10 +21,18 @@ export function Logo({
   tone?: 'light' | 'dark';
   className?: string;
 }) {
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <span dir="ltr" className={`${className} font-black`}>
+        9line
+      </span>
+    );
   // Always LTR, never mirrored.
   return (
     <img
       src={tone === 'dark' ? '/brand/9line-on-dark.svg' : '/brand/9line-on-light.svg'}
+      onError={() => setFailed(true)}
       alt="9line"
       width={187}
       height={86}

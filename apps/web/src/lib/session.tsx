@@ -26,6 +26,7 @@ interface SessionState {
   businesses: SessionBusiness[];
   emailConfigured: boolean;
   loading: boolean;
+  unavailable?: boolean;
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -44,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     businesses: SessionBusiness[];
     emailConfigured: boolean;
     loading: boolean;
+    unavailable?: boolean;
   }>({
     user: null,
     businesses: [],
@@ -66,7 +68,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         loading: false,
       });
     } catch {
-      setState((s) => ({ ...s, loading: false }));
+      if (token === currentSessionToken()) setState((s) => ({ ...s, loading: false, unavailable: true }));
     }
   }, []);
 

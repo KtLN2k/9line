@@ -14,7 +14,9 @@ import { providerConfigured } from '../lib/oauth';
 import { encryptionConfigured } from '../lib/secretbox';
 import { adminRequired, requireUser } from '../lib/session';
 import { maskEmail, signupSignals } from '../lib/signup-signals';
+import { smsConfigured } from '../lib/sms';
 import type { AppEnv } from '../lib/types';
+import { webPushConfigured } from '../lib/webpush';
 
 /** 9line platform administration. Every route checks is_super_admin server-side. */
 export const admin = new Hono<AppEnv>();
@@ -105,6 +107,8 @@ admin.get('/health', async (c) => {
   return c.json({
     services: {
       email: emailConfigured(env),
+      webPush: webPushConfigured(env),
+      phoneLookup: smsConfigured(env),
       googleLogin: providerConfigured(env, 'google'),
       appleLogin: providerConfigured(env, 'apple'),
       googleCalendar: googleCalendarConfigured(env),

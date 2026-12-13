@@ -146,3 +146,23 @@ test.describe('PWA', () => {
     await iphone.close();
   });
 });
+
+test('a temporary session error keeps the dashboard URL and allows explicit retry', async ({
+  page,
+  consoleErrors,
+}) => {
+  await createOwner(page);
+  await page.route(
+    '**/api/v1/auth/me',
+    (route) => route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'נסה שוב' } } }),
+    { times: 1 },
+  );
+  await page.goto('/app');
+  await expect(page.getByRole('alert')).toContainText('לבדוק את החיבור');
+  await expect(page).toHaveURL(/\/app$/);
+  await page.getByRole('button', { name: 'ניסיון חוזר' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/app$/);
+  const index = consoleErrors.findIndex((error) => error.includes('429'));
+  if (index >= 0) consoleErrors.splice(index, 1);
+});

@@ -945,6 +945,8 @@ export const he = {
       notConfigured: 'לא מוגדר',
       serviceNames: {
         email: 'שליחת אימייל (Resend)',
+        webPush: 'התראות בדפדפן ובמסך הבית',
+        phoneLookup: 'אימות טלפון ב־SMS',
         googleLogin: 'התחברות עם Google',
         appleLogin: 'התחברות עם Apple',
         googleCalendar: 'סנכרון Google Calendar',
