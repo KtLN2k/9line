@@ -48,13 +48,18 @@ function usePushState() {
 }
 
 /** The on/off switch in Settings. Available in supported browsers and installed apps. */
-export function PushToggle() {
+export function PushSection() {
   const [state, setState] = usePushState();
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const [sound, setSound] = useState(chimeEnabled);
   if (state === null || state === 'unavailable') return null;
-  if (state === 'install') return <p className="text-[14px] text-muted">{T.install}</p>;
+  if (state === 'install')
+    return (
+      <Section title={T.title}>
+        <p className="text-[14px] text-muted">{T.install}</p>
+      </Section>
+    );
   async function change(on: boolean) {
     setBusy(true);
     try {
@@ -70,38 +75,29 @@ export function PushToggle() {
     }
   }
   return (
-    <div className="flex flex-col gap-2">
-      <Toggle
-        checked={state === 'on'}
-        onChange={(on) => void change(on)}
-        disabled={busy || state === 'blocked'}
-        label={T.label}
-        hint={T.hint}
-      />
-      {state === 'blocked' && <p className="text-[14px] text-muted">{T.blocked}</p>}
-      {state === 'on' && (
-        <Toggle
-          checked={sound}
-          onChange={(on) => {
-            setChimeEnabled(on);
-            setSound(on);
-            if (on) playChime(true);
-          }}
-          label={T.sound}
-          hint={T.soundHint}
-        />
-      )}
-    </div>
-  );
-}
-
-/** The Settings section for notifications, shown only where this device can get them. */
-export function PushSection() {
-  const [state] = usePushState();
-  if (state === null || state === 'unavailable') return null;
-  return (
     <Section title={T.title}>
-      <PushToggle />
+      <div className="flex flex-col gap-2">
+        <Toggle
+          checked={state === 'on'}
+          onChange={(on) => void change(on)}
+          disabled={busy || state === 'blocked'}
+          label={T.label}
+          hint={T.hint}
+        />
+        {state === 'blocked' && <p className="text-[14px] text-muted">{T.blocked}</p>}
+        {state === 'on' && (
+          <Toggle
+            checked={sound}
+            onChange={(on) => {
+              setChimeEnabled(on);
+              setSound(on);
+              if (on) playChime(true);
+            }}
+            label={T.sound}
+            hint={T.soundHint}
+          />
+        )}
+      </div>
     </Section>
   );
 }
@@ -169,5 +165,3 @@ export function PushPrompt() {
     </section>
   );
 }
-
-export const PUSH_SECTION_TITLE = T.title;

@@ -753,10 +753,8 @@ function Success({ business: b, created }: { business: PublicBusiness; created: 
           {created.sandbox
             ? 'כך ייראה אישור התור אצל הלקוחות שלכם.'
             : pending
-              ? `${he.requests.successBody(b.name)}${created.confirmationEmail ? ` ${he.requests.successEmailNote}` : ''}`
-              : created.confirmationEmail
-                ? tb.successBody
-                : 'התור נשמר. שמרו את הקישור לשינוי או ביטול.'}
+              ? he.requests.successBody(b.name)
+              : tb.successBody}
         </p>
       </div>
       <div className="bk-ticket">

@@ -709,7 +709,7 @@ export function NotificationsPage() {
         </ul>
       )}
       <p className="mt-4 text-[13px] text-muted">
-        התראות באימייל נשלחות רק כשספק אימייל מוגדר בשרת. ניתן לשנות העדפות ב
+        במכשירים נתמכים אפשר להפעיל התראות ב
         <Link to="/app/settings" className="underline">
           הגדרות
         </Link>
