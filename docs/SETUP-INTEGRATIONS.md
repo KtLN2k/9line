@@ -296,7 +296,10 @@ Without the three secrets the page shows only the older lookup by phone and conf
 1. In the Twilio Console, upgrade the account from trial (a trial account texts only numbers you
    verified yourself). Each SMS to Israel is charged by Twilio, plus a Verify fee per code.
 2. **Verify → Services → Create new.** Friendly name `9line` (it appears in the SMS). Channel: SMS.
-   Keep the default code length of 6 digits.
+   Keep the default code length of 6 digits and the Verify default SMS template.
+   The Worker requests Hebrew explicitly with `Locale=he` for each code.
+   [Twilio's supported languages](https://www.twilio.com/docs/verify/supported-languages)
+   vary by template, so verify Hebrew support before switching templates.
 3. **Verify → Settings → Geo permissions:** allow Israel and turn off countries you don't need. Leave
    Fraud Guard on.
 4. Copy the service SID (`VA…`) from the service page, and the Account SID (`AC…`) and Auth Token from

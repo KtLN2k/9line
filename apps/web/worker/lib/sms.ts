@@ -76,7 +76,7 @@ export async function sendSmsCode(env: AppEnv['Bindings'], e164: string): Promis
       method: 'POST',
       redirect: 'manual',
       headers: { authorization: authHeader(env), 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ To: e164, Channel: 'sms' }).toString(),
+      body: new URLSearchParams({ To: e164, Channel: 'sms', Locale: 'he' }).toString(),
     });
   } catch {
     await failure('send');
