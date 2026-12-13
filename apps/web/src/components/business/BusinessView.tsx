@@ -913,17 +913,19 @@ function BusinessProfile({
         <Heading level={1} className="business-name">
           {b.name}
         </Heading>
-        <p className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[15px] text-muted">
-          {kind && <span className="font-semibold text-accent-ink">{kind}</span>}
-          {kind && contact.place && <span aria-hidden>·</span>}
-          {contact.place && (
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="size-4" aria-hidden />
-              {contact.place}
-            </span>
-          )}
-        </p>
-        <OpenBadge business={b} />
+        <div className="biz-meta contents">
+          <p className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[15px] text-muted">
+            {kind && <span className="font-semibold text-accent-ink">{kind}</span>}
+            {kind && contact.place && <span aria-hidden>·</span>}
+            {contact.place && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="size-4" aria-hidden />
+                {contact.place}
+              </span>
+            )}
+          </p>
+          <OpenBadge business={b} />
+        </div>
         <div className="biz-hero-ctas">
           {onBook && (
             <button type="button" className="biz-hero-book" onClick={onBook} data-demo="hero-book">

@@ -27,15 +27,18 @@ test.describe('public business page', () => {
     await expect(page.locator('[data-demo=open-booking-phone]')).toHaveCount(0);
   });
 
-  test('photo heroes fill the desktop width while booking stays centered', async ({ page, isMobile }) => {
+  test('desktop cover fills the hero behind business details while booking stays centered', async ({
+    page,
+    isMobile,
+  }) => {
     const { slug } = await createStudio(page);
     for (const path of [`/b/${slug}`, '/b/demo-mila']) {
       await page.goto(path);
       await expect(page.locator('.business-cover[data-photo]')).toBeVisible();
       const bounds = (selector: string) =>
         page.locator(selector).evaluate((el) => {
-          const { left, right, top, width } = el.getBoundingClientRect();
-          return { left, right, top, width };
+          const { left, right, top, width, height } = el.getBoundingClientRect();
+          return { left, right, top, width, height };
         });
       const cover = await bounds('.business-cover');
       const profile = await bounds('.business-profile');
@@ -46,8 +49,10 @@ test.describe('public business page', () => {
         expect(profile.top).toBeGreaterThan(cover.top);
         expect(cover.width).toBe(width);
       } else {
-        expect(profile.top).toBe(cover.top);
-        expect(cover.right).toBeCloseTo(profile.left);
+        expect(cover.width).toBe(width);
+        expect(cover).toEqual(profile);
+        await expect(page.locator('.business-profile')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(page.locator('.business-name')).toHaveCSS('color', 'rgb(255, 255, 255)');
         const booking = page.locator('#booking');
         await expect(booking).toBeVisible();
         expect(await booking.evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(32);
