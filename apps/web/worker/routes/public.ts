@@ -771,9 +771,17 @@ publicApi.post('/my/phone/start', async (c) => {
   const phone = smsPhone(input.phone);
   await rateLimit(c, 'my-phone-start-phone', { limit: 3, windowSeconds: 3600, key: phone });
   await rateLimit(c, 'my-phone-start-phone-day', { limit: 6, windowSeconds: 86_400, key: phone });
-  // The same answer either way, so the form does not tell strangers whether a number has bookings.
-  const { results } = await bookingsByPhone(c, phone, 1);
-  if (results.length === 0) return c.json({ ok: true });
+  // Eligibility for a paid message is narrower than the history visible after verification.
+  // Do not tell the caller whether the number has appointments.
+  const active = await c.env.DB.prepare(
+    `SELECT 1 FROM customers cu JOIN bookings bk ON bk.customer_id = cu.id
+       JOIN businesses biz ON biz.id = bk.business_id
+      WHERE cu.phone_e164 = ?1 AND cu.deleted_at IS NULL AND biz.is_demo = 0
+        AND bk.status = 'confirmed' AND bk.ends_at > ?2 LIMIT 1`,
+  )
+    .bind(phone, Date.now())
+    .first();
+  if (!active) return c.json({ ok: true });
   await rateLimit(c, 'my-phone-start-all', { limit: 500, windowSeconds: 86_400, key: 'all' });
   const sent = await sendSmsCode(c.env, phone);
   if (!sent.ok) throw new ApiError('BUSINESS_RULE', he.myBookings.smsUnavailable);

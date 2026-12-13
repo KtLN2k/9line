@@ -308,16 +308,24 @@ Without the three secrets the page shows only the older lookup by phone and conf
 | `TWILIO_AUTH_TOKEN` | the account's Auth Token |
 | `TWILIO_VERIFY_SERVICE_SID` | `VA…` |
 
-How it behaves:
-- Codes go only to Israeli mobile numbers (`05…`), and only when the number has bookings from the
-  last 30 days or ahead. The answer is the same either way, so the form does not reveal whether a
-  number booked.
-- Limits: 5 code requests an hour per network, 3 an hour and 6 a day per number, 500 a day in all.
-  Code checks: 20 an hour per network, 10 an hour per number. Twilio also limits tries per code.
-- Twilio keeps the code; the Worker never sees or stores it. A right code adds a fresh manage link
-  for each booking to the device's private list (the same HttpOnly cookie as other saved bookings).
-- Requests still waiting for the owner's approval are not found this way; their link is the one
-  from the request screen.
+Use the connection check under Admin → System health. It fetches the Verify service
+with a GET and checks that it belongs to the configured account. It sends no SMS.
+A successful check confirms access to the service. Receiving a code on a consenting
+test phone is a separate end-to-end test.
+
+- Only an Israeli mobile number with at least one confirmed appointment that has
+  not ended can trigger a paid SMS, across all businesses. Demo bookings, deleted
+  contacts, unapproved requests and canceled, completed or missed appointments
+  do not qualify. The same neutral reply covers missing and ineligible numbers.
+- Existing limits are 5 requests per hour per network, 3 per hour and 6 per day
+  per number, and 500 sends per day in total. Checks are limited to 20 per hour
+  per network and 10 per hour per number. There is no automatic resend.
+- After verification, the private list can still include recent history and pending
+  requests whose link can be recovered with the original TOKEN_ENCRYPTION_KEY.
+  A customer with only a pending request should keep the link from the request screen.
+- Worker logs under `twilio_verify_failed` contain the operation, HTTP status or
+  failure category and numeric provider error code when available. Never log the raw
+  provider message, phone, verification code or credentials.
 
 ## 6. Cloudflare (summary)
 

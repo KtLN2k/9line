@@ -247,6 +247,45 @@ function HealthRows({ title, rows }: { title: string; rows: [string, ReactNode, 
   );
 }
 
+const verifyMessages = {
+  connected: 'החיבור לחשבון ולשירות Verify תקין. מסירת SMS בפועל לא נבדקה.',
+  missing: 'חסרים פרטי חיבור ל־Twilio בסביבה הזו.',
+  auth: 'הגישה נדחתה. בדקו את פרטי החשבון והרשאות הגישה ב־Twilio.',
+  service: 'שירות Verify לא נמצא בחשבון הזה. בדקו את מזהה השירות.',
+  unavailable: 'בדיקת החיבור נכשלה. נסו שוב בעוד רגע.',
+};
+
+function VerifyServiceCheck() {
+  const [result, setResult] = useState<keyof typeof verifyMessages | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function check() {
+    setBusy(true);
+    setResult(null);
+    try {
+      const { status } = await api<{ status: keyof typeof verifyMessages }>('/admin/health/verify-service', {
+        method: 'POST',
+      });
+      setResult(status);
+    } catch {
+      setResult('unavailable');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-3">
+      <Button variant="secondary" size="sm" loading={busy} onClick={() => void check()}>
+        בדיקת חיבור ל־Twilio ללא שליחת SMS
+      </Button>
+      {result && (
+        <p role="status" className="mt-2 text-[14px]">
+          {verifyMessages[result]}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function SystemHealth() {
   const { data, error, reload } = useLoad((signal) => api<Health>('/admin/health', { signal }), []);
   if (error) return <ErrorState message={error.message} onRetry={reload} />;
@@ -276,6 +315,7 @@ function SystemHealth() {
             </li>
           ))}
         </ul>
+        <VerifyServiceCheck />
       </section>
       <HealthRows
         title={th.cron}
