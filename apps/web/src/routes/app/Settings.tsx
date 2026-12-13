@@ -300,31 +300,16 @@ export function PageEditorPage() {
 }
 
 export function SettingsPage() {
-  const { bundle, reload } = useBusiness();
   const session = useSession();
   const navigate = useNavigate();
-  const toast = useToast();
+
   const ts = he.app.settings;
   useTitle(`${ts.title} · 9line`);
-  const [n, setN] = useState(bundle.notificationSettings);
-  const [busy, setBusy] = useState(false);
+
   const [del, setDel] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
   const [delError, setDelError] = useState<string | null>(null);
 
-  async function saveNotifications(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api(bizPath(bundle, '/notification-settings'), { method: 'PATCH', json: n });
-      toast(he.onboarding.saved);
-      reload();
-    } catch (err) {
-      toast(describeFailure(err).form, 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
   async function deleteAccount() {
     setDelError(null);
     try {
@@ -341,7 +326,7 @@ export function SettingsPage() {
       <div className="flex flex-col gap-6">
         <Section
           title="חיבור ליומן"
-          description="שליחת התורים ליומן Google או ליומן של Apple, וסטטוס שליחת האימיילים."
+          description="חיבור חד־פעמי לסנכרון תורים, שינויים וביטולים עם יומן Google או Apple."
           actions={
             <Link to="/app/integrations" className={buttonClass('secondary', 'md')}>
               <Plug className="size-4" aria-hidden />
@@ -349,64 +334,12 @@ export function SettingsPage() {
             </Link>
           }
         >
-          <p className="text-[14px] text-muted">9line נשאר המקור לכל התורים: היומנים רק מציגים אותם.</p>
+          <p className="text-[14px] text-muted">
+            הכניסה עם Google אינה מחברת את היומן. אחרי החיבור מנהלים את התורים ב־9line והשינויים מופיעים
+            ביומן.
+          </p>
         </Section>
         <PushSection />
-        <Section
-          title="התראות"
-          description={
-            session.emailConfigured
-              ? undefined
-              : 'שליחת אימיילים עדיין לא מוגדרת בסביבה הזו — ההתראות יופיעו בתוך המערכת בלבד.'
-          }
-        >
-          <form onSubmit={saveNotifications} className="flex flex-col gap-3">
-            <Toggle
-              checked={n.emailNewBooking}
-              onChange={(x) => setN({ ...n, emailNewBooking: x })}
-              label="אימייל על תור חדש"
-            />
-            <Toggle
-              checked={n.emailCanceled}
-              onChange={(x) => setN({ ...n, emailCanceled: x })}
-              label="אימייל על ביטול"
-            />
-            <Toggle
-              checked={n.emailRescheduled}
-              onChange={(x) => setN({ ...n, emailRescheduled: x })}
-              label="אימייל על שינוי מועד"
-            />
-            <Field label="תזכורת ללקוח באימייל" hint="נשלחת רק ללקוחות שהשאירו אימייל.">
-              {({ id, describedBy }) => (
-                <Select
-                  id={id}
-                  aria-describedby={describedBy}
-                  className="sm:max-w-xs"
-                  value={n.reminderHours}
-                  onChange={(e) => setN({ ...n, reminderHours: Number(e.target.value) })}
-                >
-                  <option value={0}>ללא תזכורת</option>
-                  <option value={2}>שעתיים לפני</option>
-                  <option value={12}>12 שעות לפני</option>
-                  <option value={24}>24 שעות לפני</option>
-                </Select>
-              )}
-            </Field>
-            <div>
-              <Button type="submit" variant="primary" loading={busy}>
-                {he.services.save}
-              </Button>
-            </div>
-          </form>
-        </Section>
-        <Section title={ts.integrations}>
-          <ul className="divide-y divide-line rounded-xl border border-line">
-            <li className="flex flex-wrap items-center justify-between gap-2 p-3">
-              <span className="font-bold">WhatsApp / SMS</span>
-              <span className="text-[14px] text-muted">{ts.notConfigured}</span>
-            </li>
-          </ul>
-        </Section>
         <Section title={he.pwa.installTitle}>
           <InstallApp />
         </Section>

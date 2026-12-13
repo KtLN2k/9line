@@ -1,5 +1,6 @@
 import { formatIsraeliPhone, formatLongDate, formatTime } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
+import { bookingEmailEnabled } from './booking-email';
 import { runResyncPage } from './calendar-sync';
 import { type EmailContent, emailConfigured, type SendResult, sendEmail } from './email';
 import {
@@ -263,6 +264,8 @@ function outcomeOf(r: SendResult): Outcome {
 }
 
 async function deliver(env: AppEnv['Bindings'], row: OutboxRow): Promise<Outcome> {
+  // Also suppress messages queued before the pause.
+  if (row.template !== 'user_welcome' && !(await bookingEmailEnabled(env.DB))) return 'disabled';
   if (!emailConfigured(env)) return 'not_configured';
   const payload = JSON.parse(row.payload_json) as { bookingId?: string; userId?: string };
   const origin = env.PUBLIC_ORIGIN;

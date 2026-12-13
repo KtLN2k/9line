@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:workers';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { processOutbox } from '../worker/lib/notify';
 import { expireRequests } from '../worker/lib/requests';
-import { Client, localDatePlus, setupBusiness, type TestEnv } from './helpers';
+import { Client, enableBookingEmail, localDatePlus, setupBusiness, type TestEnv } from './helpers';
 
 const KEY: TestEnv = { TOKEN_ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=' };
 const phoneOf = () => `052-${String(Math.floor(Math.random() * 9_000_000) + 1_000_000)}`;
@@ -54,6 +54,7 @@ async function free(slug: string, serviceId: string, date: string, startsAt: num
 type Overview = { requests: { id: string; customerName: string; expiresAt: number }[] };
 
 describe('manual approval', () => {
+  beforeEach(enableBookingEmail);
   it('shares the customer limit between confirmed visits and pending requests', async () => {
     const biz = await approvalBusiness('approval-limit');
     const phone = phoneOf();

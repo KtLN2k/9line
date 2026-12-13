@@ -94,7 +94,7 @@ export function BookingFlow({
   const [addOnIds, setAddOnIds] = useState<string[]>(() => [...initialAddOnIds]);
   const [staffId, setStaffId] = useState<string | null>(initialStaffId);
   const [startsAt, setStartsAt] = useState<number | null>(initialStartsAt);
-  const [details, setDetails] = useState({ name: '', phone: '', email: '', note: '', consent: false });
+  const [details, setDetails] = useState({ name: '', phone: '', note: '', consent: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,7 +144,7 @@ export function BookingFlow({
         startsAt,
         name: details.name,
         phone: details.phone,
-        email: details.email || null,
+        email: null,
         note: details.note || null,
         idempotencyKey: idem.current,
       });
@@ -172,7 +172,7 @@ export function BookingFlow({
     const parsed = CustomerContactInput.safeParse({
       name: details.name,
       phone: details.phone,
-      email: details.email || null,
+      email: null,
       note: details.note || null,
     });
     const next: Record<string, string> = {};
@@ -180,7 +180,6 @@ export function BookingFlow({
       const f = fieldErrors(parsed.error);
       if (f.name) next.name = tb.errors.name;
       if (f.phone) next.phone = tb.errors.phone;
-      if (f.email) next.email = tb.errors.email;
     }
     if (!details.consent) next.consent = tb.errors.consent;
     setErrors(next);
@@ -432,21 +431,6 @@ export function BookingFlow({
                   maxLength={20}
                   value={details.phone}
                   onChange={(e) => setDetails({ ...details, phone: e.target.value })}
-                />
-              )}
-            </Field>
-            <Field label={tb.email} optional hint={tb.emailHint} error={errors.email}>
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  aria-describedby={describedBy}
-                  aria-invalid={invalid}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  dir="ltr"
-                  value={details.email}
-                  onChange={(e) => setDetails({ ...details, email: e.target.value })}
                 />
               )}
             </Field>

@@ -16,6 +16,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { externalAdsOn } from '../lib/adsense';
 import { countStmt, deviceOf } from '../lib/analytics';
+import { bookingEmailEnabled } from '../lib/booking-email';
 import {
   BOOKING_ROW_COLUMNS,
   type BookingBusiness,
@@ -165,7 +166,8 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
         replay: true,
         pending: true,
         expiresAt: asked.expires_at,
-        confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+        confirmationEmail:
+          Boolean(input.email) && emailConfigured(c.env) && (await bookingEmailEnabled(c.env.DB)),
       },
       200,
     );
@@ -220,7 +222,8 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
         replay: req.replay,
         pending: true,
         expiresAt: req.expiresAt,
-        confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+        confirmationEmail:
+          Boolean(input.email) && emailConfigured(c.env) && (await bookingEmailEnabled(c.env.DB)),
       },
       req.replay ? 200 : 201,
     );
@@ -275,7 +278,8 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
       manageToken: created.manageToken,
       replay: created.replay,
       // True only when a confirmation email will actually be attempted — the UI must not claim otherwise.
-      confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+      confirmationEmail:
+        Boolean(input.email) && emailConfigured(c.env) && (await bookingEmailEnabled(c.env.DB)),
     },
     created.replay ? 200 : 201,
   );

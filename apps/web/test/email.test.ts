@@ -12,7 +12,14 @@ import {
   welcomeEmail,
 } from '../worker/lib/email-templates';
 import { processOutbox } from '../worker/lib/notify';
-import { Client, localDatePlus, setupBusiness, type TestEnv, uniqueEmail } from './helpers';
+import {
+  Client,
+  enableBookingEmail,
+  localDatePlus,
+  setupBusiness,
+  type TestEnv,
+  uniqueEmail,
+} from './helpers';
 
 const RESEND: TestEnv = { RESEND_API_KEY: 're_test_key', EMAIL_FROM: '9line <no-reply@mail.example.test>' };
 const withResend = () => ({ ...env, ...RESEND }) as typeof env & TestEnv;
@@ -114,7 +121,8 @@ describe('email templates', () => {
 
 describe('email delivery through the outbox', () => {
   let resend: FakeResend;
-  beforeEach(() => {
+  beforeEach(async () => {
+    await enableBookingEmail();
     resend = new FakeResend();
     vi.stubGlobal('fetch', resend.fetch);
   });

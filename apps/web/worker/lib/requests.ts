@@ -1,6 +1,7 @@
 import { occupiedTicks } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { auditStmt } from './audit';
+import { BOOKING_EMAIL_SQL } from './booking-email';
 import {
   type BookingBusiness,
   type BookingService,
@@ -65,7 +66,7 @@ function ownerRequestStmts(
     db
       .prepare(
         `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, created_at, updated_at)
-         VALUES (?1, ?2, ?3, 'owner_booking_requested', ?4, ?5, ?6, ?6, ?6)
+         SELECT ?1, ?2, ?3, 'owner_booking_requested', ?4, ?5, ?6, ?6, ?6 WHERE ?3 = 'push' OR ${BOOKING_EMAIL_SQL}
          ON CONFLICT (dedupe_key) DO NOTHING`,
       )
       .bind(newId(), businessId, channel, JSON.stringify({ requestId, startsAt }), key, now);
@@ -95,7 +96,7 @@ function customerClosedStmt(
     .prepare(
       `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, created_at, updated_at)
        SELECT ?1, ?2, 'email', ?3, ?4, ?5, ?6, ?6, ?6
-        WHERE EXISTS (SELECT 1 FROM booking_requests WHERE id = ?7 AND status = ?8)
+        WHERE ${BOOKING_EMAIL_SQL} AND EXISTS (SELECT 1 FROM booking_requests WHERE id = ?7 AND status = ?8)
        ON CONFLICT (dedupe_key) DO NOTHING`,
     )
     .bind(

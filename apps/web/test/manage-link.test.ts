@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '../worker/lib/crypto';
 import { manageTokenFor } from '../worker/lib/manage-link';
 import { processOutbox } from '../worker/lib/notify';
-import { Client, localDatePlus, setupBusiness, type TestEnv } from './helpers';
+import { Client, enableBookingEmail, localDatePlus, setupBusiness, type TestEnv } from './helpers';
 
 const KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 const RESEND: TestEnv = { RESEND_API_KEY: 're_test_key', EMAIL_FROM: '9line <no-reply@mail.example.test>' };
@@ -89,7 +89,8 @@ async function sendDue(bookingId: string, extra: TestEnv = {}) {
 
 describe('manage links in customer emails', () => {
   let resend: FakeResend;
-  beforeEach(() => {
+  beforeEach(async () => {
+    await enableBookingEmail();
     resend = new FakeResend();
     vi.stubGlobal('fetch', resend.fetch);
   });

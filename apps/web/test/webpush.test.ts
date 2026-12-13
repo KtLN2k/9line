@@ -216,6 +216,11 @@ describe('browser notifications (web push)', () => {
         .bind(biz.businessId)
         .first<{ status: string }>();
       expect(row?.status).toBe('sent');
+      expect(
+        await env.DB.prepare("SELECT 1 FROM notification_outbox WHERE business_id = ?1 AND channel = 'email'")
+          .bind(biz.businessId)
+          .first(),
+      ).toBeNull();
     });
 
     it('forgets a browser that unsubscribed, and one that was turned off', async () => {
