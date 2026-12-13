@@ -182,6 +182,8 @@ export function themeCssVars(
   if (theme.gradientEnd) {
     const start = theme.accent ?? BRAND_ACCENT;
     vars['--biz-theme-gradient'] = `linear-gradient(125deg, ${start}, ${theme.gradientEnd})`;
+    vars['--biz-hero-tint'] =
+      `linear-gradient(115deg, transparent 30%, color-mix(in srgb, ${start} 10%, transparent), color-mix(in srgb, ${theme.gradientEnd} 10%, transparent))`;
     vars['--biz-profile-surface'] =
       `linear-gradient(125deg, color-mix(in srgb, ${start} 16%, white), color-mix(in srgb, ${theme.gradientEnd} 16%, white) 55%, white)`;
   }
