@@ -1,5 +1,5 @@
 /*
- * 9line service worker: app-like install and a clear offline screen, nothing more.
+ * 9line service worker: app-like install offline fallback and owner notifications.
  *
  * What it stores: only the offline screen and the build's content-hashed files under
  * /assets/ (JS, CSS, fonts, images): the same bytes for everyone, never personal.
@@ -79,4 +79,70 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(caches.match(req).then((hit) => hit ?? fetch(req)));
   }
   // Everything else (API, pages, photos, public business pages): untouched, network only.
+});
+
+// ───────────── Booking notifications for owners (web push) ─────────────
+
+/** Only paths the app itself opens from a tapped notification (the same rules as in the app). */
+function safePath(path) {
+  if (typeof path !== 'string' || path.length > 200) return '/app';
+  if (/^\/app(?:\/[a-z-]+)*$/.test(path)) return path;
+  if (/^\/app\?business=[A-Za-z0-9_-]{1,64}$/.test(path)) return path;
+  return /^\/app\/bookings\?booking=[A-Za-z0-9_-]{1,64}(?:&business=[A-Za-z0-9_-]{1,64})?$/.test(path)
+    ? path
+    : '/app';
+}
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? (event.data.json() ?? {}) : {};
+  } catch {
+    data = {};
+  }
+  const path = safePath(data.path);
+  const tag = typeof data.tag === 'string' ? data.tag.slice(0, 64) : undefined;
+  event.waitUntil(
+    (async () => {
+      await self.registration.showNotification(typeof data.title === 'string' ? data.title : '9line', {
+        body: typeof data.body === 'string' ? data.body : '',
+        tag,
+        renotify: Boolean(tag),
+        lang: 'he',
+        dir: 'rtl',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        data: { path },
+      });
+      for (const w of await self.clients.matchAll({ type: 'window' })) {
+        if (ownerWindow(w)) w.postMessage({ type: '9line-push', path });
+      }
+    })(),
+  );
+});
+
+function ownerWindow(w) {
+  const url = new URL(w.url);
+  return url.origin === self.location.origin && /^\/app(?:\/|$)/.test(url.pathname);
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const path = safePath(event.notification.data?.path);
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = windows.find(ownerWindow);
+      if (open) {
+        try {
+          await open.focus();
+          open.postMessage({ type: '9line-push-open', path });
+          return;
+        } catch {
+          // The selected window closed before it could receive the message.
+        }
+      }
+      await self.clients.openWindow(path);
+    })(),
+  );
 });
