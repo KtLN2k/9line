@@ -326,9 +326,10 @@ export function BusinessView({
       }}
     />
   );
+  const photo = b.cover ?? b.gallery[0];
   const hero = (
     <>
-      <BusinessCover business={b} />
+      <BusinessCover photo={photo} />
       <BusinessProfile business={b} contact={contact} onBook={bookNow} infoId={ids.info} />
     </>
   );
@@ -377,7 +378,7 @@ export function BusinessView({
           <div className="relative">
             <BusinessTopBar business={b} />
             <MainTag id={ids.main}>
-              {showcase ? <div className="mila-hero">{hero}</div> : hero}
+              {photo ? <div className="business-hero">{hero}</div> : hero}
               {!showcase && details}
               <Wrap className={showcase ? 'mila-booking pb-12' : 'pb-12'}>
                 <div className="mt-8 grid grid-cols-1 gap-10 @5xl:mt-10 @5xl:grid-cols-[minmax(0,1fr)_minmax(380px,440px)] @5xl:items-start @5xl:gap-12">
@@ -787,8 +788,7 @@ function ShareButton({ business: b, variant }: { business: PublicBusiness; varia
 }
 
 /** The cover photo, or a soft wash of the page colour when the business has no photo yet. */
-function BusinessCover({ business: b }: { business: PublicBusiness }) {
-  const photo = b.cover ?? b.gallery[0];
+function BusinessCover({ photo }: { photo: PublicBusiness['cover'] | undefined }) {
   return (
     <div
       className="business-cover"

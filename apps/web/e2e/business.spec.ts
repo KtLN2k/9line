@@ -27,6 +27,34 @@ test.describe('public business page', () => {
     await expect(page.locator('[data-demo=open-booking-phone]')).toHaveCount(0);
   });
 
+  test('photo heroes fill the desktop width while booking stays centered', async ({ page, isMobile }) => {
+    const { slug } = await createStudio(page);
+    for (const path of [`/b/${slug}`, '/b/demo-mila']) {
+      await page.goto(path);
+      await expect(page.locator('.business-cover[data-photo]')).toBeVisible();
+      const bounds = (selector: string) =>
+        page.locator(selector).evaluate((el) => {
+          const { left, right, top, width } = el.getBoundingClientRect();
+          return { left, right, top, width };
+        });
+      const cover = await bounds('.business-cover');
+      const profile = await bounds('.business-profile');
+      const width = await page.evaluate(() => document.documentElement.clientWidth);
+      expect(cover.left).toBe(0);
+      expect(profile.right).toBe(width);
+      if (isMobile) {
+        expect(profile.top).toBeGreaterThan(cover.top);
+        expect(cover.width).toBe(width);
+      } else {
+        expect(profile.top).toBe(cover.top);
+        expect(cover.right).toBeCloseTo(profile.left);
+        const booking = page.locator('#booking');
+        await expect(booking).toBeVisible();
+        expect(await booking.evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(32);
+      }
+    }
+  });
+
   test('photos, services with images, and the reference layout', async ({ page, isMobile }) => {
     const { slug } = await createStudio(page);
     await page.context().clearCookies();
