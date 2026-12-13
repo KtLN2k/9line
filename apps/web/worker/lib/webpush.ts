@@ -191,7 +191,7 @@ export async function sendWebPush(env: Env, sub: WebPushSubscription, msg: PushM
   }
   const res = await fetch(sub.endpoint, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(10000),
     headers: {
       authorization: await vapidAuthorization(env, sub.endpoint),

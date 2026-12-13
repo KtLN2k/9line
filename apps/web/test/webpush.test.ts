@@ -144,6 +144,8 @@ describe('browser notifications (web push)', () => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
         if (!url.startsWith('https://fcm.googleapis.com/fcm/send/'))
           throw new Error(`unexpected request ${url}`);
+        // Construct a real workerd request before mocking the provider response.
+        expect(new Request(url, init).redirect).toBe('manual');
         seen.push({
           url,
           headers: new Headers(init?.headers),
