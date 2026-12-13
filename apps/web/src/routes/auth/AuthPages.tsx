@@ -1,7 +1,15 @@
 import { LoginInput, RegisterFormInput } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { CheckCircle2, Eye, EyeOff, Info } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { siApple } from 'simple-icons';
 import { Button, Field, FormError, Input, LinkButton, Skeleton } from '../../components/ui';
@@ -109,14 +117,30 @@ function AppleMark() {
   );
 }
 
+type OAuthProps = {
+  next: string;
+  /** Shown under the buttons, above the "or" line (the sign-up tab's terms line). */
+  note?: ReactNode;
+  /** Told whether any button is on screen, so the page can place what goes with them. */
+  onShown?: (shown: boolean) => void;
+};
+
 /**
- * Google and Apple, always in the same place. A provider is a working link only when the server has
- * its credentials; otherwise its button stays visibly off and a line under them says so plainly.
+ * Google and Apple, at the top of the form, above an "or" line: on a phone they are seen before the
+ * fields, not after typing everything in. Only providers the server has credentials for are offered.
  */
-function OAuthButtons({ next }: { next: string }) {
+function OAuthButtons(props: OAuthProps) {
   // Inside the app, Google and Apple use the phone's own sign-in screens, not the web redirects.
-  if (isNativeApp()) return <NativeOAuthButtons next={next} />;
-  return <WebOAuthButtons next={next} />;
+  if (isNativeApp()) return <NativeOAuthButtons {...props} />;
+  return <WebOAuthButtons {...props} />;
+}
+
+function OrDivider() {
+  return (
+    <p className="flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+      {a.or}
+    </p>
+  );
 }
 
 /**
@@ -124,7 +148,7 @@ function OAuthButtons({ next }: { next: string }) {
  * greyed out, see nativeSignInProviders). The phone's sign-in returns a one-time code; the server
  * redeems it and answers with the app's session.
  */
-function NativeOAuthButtons({ next }: { next: string }) {
+function NativeOAuthButtons({ next, note, onShown }: OAuthProps) {
   const { refresh } = useSession();
   const navigate = useNavigate();
   const [info, setInfo] = useState<NativeProviderInfo | null>(null);
@@ -133,9 +157,10 @@ function NativeOAuthButtons({ next }: { next: string }) {
   useEffect(() => {
     api<NativeProviderInfo>('/auth/providers').then(setInfo, () => setInfo({}));
   }, []);
-  if (!info) return null;
-  const shown = nativeSignInProviders(nativePlatform(), info, GOOGLE_IOS_CLIENT_ID);
-  if (shown.length === 0) return null;
+  const shown = info ? nativeSignInProviders(nativePlatform(), info, GOOGLE_IOS_CLIENT_ID) : [];
+  const anyShown = shown.length > 0;
+  useEffect(() => onShown?.(anyShown), [anyShown, onShown]);
+  if (!anyShown) return null;
 
   async function signIn(provider: NativeProvider) {
     setError(null);
@@ -168,9 +193,6 @@ function NativeOAuthButtons({ next }: { next: string }) {
   } as const;
   return (
     <div className="mt-5 flex flex-col gap-2.5">
-      <p className="flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-        {a.or}
-      </p>
       <FormError message={error} />
       {shown.map((p) => (
         <button
@@ -185,11 +207,15 @@ function NativeOAuthButtons({ next }: { next: string }) {
           {buttons[p].label}
         </button>
       ))}
+      {note}
+      <div className="mt-1.5">
+        <OrDivider />
+      </div>
     </div>
   );
 }
 
-function WebOAuthButtons({ next }: { next: string }) {
+function WebOAuthButtons({ next, note, onShown }: OAuthProps) {
   const [providers, setProviders] = useState<{ google: boolean; apple: boolean } | null>(null);
   useEffect(() => {
     api<{ google: boolean; apple: boolean }>('/auth/providers').then(setProviders, () =>
@@ -215,12 +241,11 @@ function WebOAuthButtons({ next }: { next: string }) {
   ];
   // A provider that is not set up is not offered at all; until the answer comes, both wait as placeholders.
   const shown = providers ? list.filter((p) => providers[p.key]) : list;
-  if (shown.length === 0) return null;
+  const anyShown = shown.length > 0;
+  useEffect(() => onShown?.(anyShown), [anyShown, onShown]);
+  if (!anyShown) return null;
   return (
     <div className="mt-5 flex flex-col gap-2.5" aria-busy={!providers || undefined}>
-      <p className="flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-        {a.or}
-      </p>
       <div className={`grid gap-2.5 ${shown.length > 1 ? 'sm:grid-cols-2' : ''}`}>
         {shown.map((p) =>
           providers ? (
@@ -244,6 +269,10 @@ function WebOAuthButtons({ next }: { next: string }) {
             </button>
           ),
         )}
+      </div>
+      {note}
+      <div className="mt-1.5">
+        <OrDivider />
       </div>
     </div>
   );
@@ -449,6 +478,7 @@ function LoginForm({
       </h1>
       <p className="mt-1.5 text-[16px] leading-relaxed text-muted">{a.loginSubtitle}</p>
       <OAuthNotice />
+      <OAuthButtons next={next} />
       <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-4">
         <FormError message={error} />
         <EmailField value={email} onChange={setEmail} error={fields.email} autoComplete="username" />
@@ -476,7 +506,6 @@ function LoginForm({
           {a.loginCta}
         </Button>
       </form>
-      <OAuthButtons next={next} />
     </>
   );
 }
@@ -493,6 +522,26 @@ function RegisterForm({ email, setEmail }: { email: string; setEmail: (v: string
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The terms line sits with the Google/Apple buttons (a click there creates the account), or at the
+  // bottom when none is offered.
+  const [oauthShown, setOauthShown] = useState(false);
+  const legalNote = (
+    <p
+      id={legalLinksId}
+      className={`text-center text-[13px] leading-relaxed text-muted ${oauthShown ? '' : 'mt-4'}`}
+    >
+      {a.terms}{' '}
+      <span className="inline-block whitespace-nowrap">
+        <Link to="/terms" className="underline underline-offset-2 hover:text-ink">
+          {he.legal.termsTitle}
+        </Link>
+        {' · '}
+        <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">
+          {he.legal.privacyTitle}
+        </Link>
+      </span>
+    </p>
+  );
 
   const messages: Record<string, string> = {
     name: a.errors.name,
@@ -541,6 +590,7 @@ function RegisterForm({ email, setEmail }: { email: string; setEmail: (v: string
         {a.registerHeadline}
       </h1>
       <p className="mt-1.5 text-[16px] leading-relaxed text-muted">{a.registerSubtitle}</p>
+      <OAuthButtons next="/onboarding" note={oauthShown ? legalNote : null} onShown={setOauthShown} />
       <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-4">
         <FormError message={error} />
         <Field label={a.name} error={fields.name || null}>
@@ -606,19 +656,7 @@ function RegisterForm({ email, setEmail }: { email: string; setEmail: (v: string
           {a.registerCta}
         </Button>
       </form>
-      <OAuthButtons next="/onboarding" />
-      <p id={legalLinksId} className="mt-4 text-center text-[13px] leading-relaxed text-muted">
-        {a.terms}{' '}
-        <span className="inline-block whitespace-nowrap">
-          <Link to="/terms" className="underline underline-offset-2 hover:text-ink">
-            {he.legal.termsTitle}
-          </Link>
-          {' · '}
-          <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">
-            {he.legal.privacyTitle}
-          </Link>
-        </span>
-      </p>
+      {!oauthShown && legalNote}
     </>
   );
 }
