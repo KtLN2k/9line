@@ -10,7 +10,7 @@ test.describe('integrations screen', () => {
     const google = page.getByRole('region', { name: 'יומן Google' });
     await expect(google.getByText('דורש הגדרה')).toBeVisible();
     await expect(google.getByRole('button', { name: 'חיבור ליומן Google' })).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'אימייל' }).getByText('דורש הגדרה')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'אימייל' })).toHaveCount(0);
 
     const apple = page.getByRole('region', { name: 'יומן Apple' });
     await expect(apple.getByText('לא מחובר')).toBeVisible();

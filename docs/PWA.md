@@ -42,3 +42,23 @@ The worker activates as soon as it is installed. Offline-screen files live in a 
   - Android Chrome: the install prompt and standalone launch.
   - iPhone Safari: Add to Home Screen, the standalone status bar and notch, and the safe area under the bottom bar.
   - Real airplane-mode behaviour on both.
+
+## Owner notifications and calendar sync
+
+- Web Push uses the existing D1 table from migration 0012. Configure the Worker secrets
+  `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` per environment. Reuse the
+  environment's original pair if available. For a new installation run
+  `node scripts/vapid-keys.mjs preview` locally, then follow its prompts. Use an actual monitored
+  mailto address or HTTPS contact for the subject. Never paste the output into tickets or CI.
+- Check the two independent Web Push and SMS configuration indicators in admin health.
+  On iPhone add 9line to the Home Screen and open it there. Enable notifications from
+  Settings on each device. Login with Google and calendar authorization are separate.
+- Preview smoke test with a test business and second browser: create, move and cancel a
+  booking. Verify a single calendar entry is updated then removed, the owner receives
+  each notification with the dashboard closed, and tapping opens the right business.
+  Repeat with a pending request. Check foreground refresh, denied permission, opt-out and logout.
+  A calendar subscription may refresh later than the push.
+- Booking mail is paused by default. The legacy delivery path requires an explicit
+  `booking_email` opt-in in feature_flags, used in isolated delivery tests. Authentication
+  email is independent. Phone recovery of pending requests needs the original
+  TOKEN_ENCRYPTION_KEY. A previously issued random link cannot be reconstructed.

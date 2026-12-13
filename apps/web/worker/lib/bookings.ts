@@ -13,6 +13,7 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { auditStmt } from './audit';
+import { BOOKING_EMAIL_SQL } from './booking-email';
 import { calendarSyncStmt } from './calendar-sync';
 import { newId, sha256 } from './crypto';
 import { ApiError } from './errors';
@@ -637,7 +638,7 @@ export function notificationStmts(
     db
       .prepare(
         `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, booking_id, created_at, updated_at)
-         VALUES (?1, ?2, 'email', ?3, ?4, ?5, ?6, ?7, ?8, ?8)
+         SELECT ?1, ?2, 'email', ?3, ?4, ?5, ?6, ?7, ?8, ?8 WHERE ${BOOKING_EMAIL_SQL}
          ON CONFLICT (dedupe_key) DO NOTHING`,
       )
       .bind(newId(), businessId, template, JSON.stringify({ bookingId }), key, runAt, bookingId, now);
@@ -662,6 +663,8 @@ export function notificationStmts(
          SELECT ?1, ?2, 'push', ?3, ?4, ?5, ?6, ?7, ?6, ?6
           WHERE EXISTS (SELECT 1 FROM push_devices pd JOIN memberships m ON m.user_id = pd.user_id
                          WHERE m.business_id = ?2 AND m.role = 'business_owner' AND pd.user_id IS NOT ?8)
+             OR EXISTS (SELECT 1 FROM web_push_subscriptions ws JOIN memberships m ON m.user_id = ws.user_id
+                         WHERE m.business_id = ?2 AND m.role = 'business_owner' AND ws.user_id IS NOT ?8)
          ON CONFLICT (dedupe_key) DO NOTHING`,
       )
       .bind(
@@ -691,7 +694,7 @@ export function notificationStmts(
           `INSERT INTO notification_outbox (id, business_id, channel, template, payload_json, dedupe_key, run_at, booking_id, created_at, updated_at)
            SELECT ?1, ?2, 'email', 'customer_reminder', ?3, ?4, ?5 - ns.reminder_hours * 3600000, ?6, ?7, ?7
              FROM notification_settings ns
-            WHERE ns.business_id = ?2 AND ns.reminder_hours > 0 AND ?5 - ns.reminder_hours * 3600000 > ?7
+            WHERE ${BOOKING_EMAIL_SQL} AND ns.business_id = ?2 AND ns.reminder_hours > 0 AND ?5 - ns.reminder_hours * 3600000 > ?7
            ON CONFLICT (dedupe_key) DO NOTHING`,
         )
         .bind(

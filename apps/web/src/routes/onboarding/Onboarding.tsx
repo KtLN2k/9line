@@ -319,16 +319,16 @@ function CreateBusiness({ onCreated }: { onCreated: (id: string) => void }) {
 }
 
 function VerifyBanner() {
-  const { user } = useSession();
+  const { user, emailConfigured } = useSession();
   const [sent, setSent] = useState(false);
-  if (!user || user.emailVerified) return null;
+  if (!user || user.emailVerified || !emailConfigured) return null;
   return (
     <div
       role="note"
       className="mb-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1.5 rounded-xl border border-line bg-white p-3 text-[14px] sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center"
     >
       <MailWarning className="mt-0.5 size-5 text-accent-hover sm:mt-0" aria-hidden />
-      <span>כדאי לאמת את כתובת האימייל כדי שנוכל לשלוח לך התראות על תורים.</span>
+      <span>אמתו את כתובת האימייל של החשבון.</span>
       <Button
         variant="ghost"
         size="sm"

@@ -116,3 +116,10 @@ export function localDatePlus(days: number): string {
     day: '2-digit',
   }).format(d);
 }
+
+/** Only the legacy opt-in delivery tests enable booking mail in their isolated database. */
+export async function enableBookingEmail() {
+  await env.DB.prepare(
+    "INSERT OR REPLACE INTO feature_flags (key,enabled,updated_at) VALUES ('booking_email',1,0)",
+  ).run();
+}

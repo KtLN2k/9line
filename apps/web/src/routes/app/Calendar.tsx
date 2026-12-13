@@ -175,8 +175,10 @@ export function CalendarPage() {
   ];
   const hours = data?.hours ?? [];
   // The grid shows the whole day in a scroll box that opens at now, or else at the opening hour.
-  const open = hours.length ? Math.max(6 * 60, Math.min(...hours.map((h) => h.startMinute))) : 8 * 60;
-  const minStart = Math.min(open, ...events.map((e) => e.start));
+  const visibleHours = hours.filter((h) => days.some((d) => weekdayOf(d) === h.weekday));
+  const open = visibleHours.length ? Math.min(...visibleHours.map((h) => h.startMinute)) : 8 * 60;
+  const minStart = Math.min(open, ...events.filter((e) => e.kind === 'booking').map((e) => e.start));
+  const close = Math.max(open + 60, ...visibleHours.map((h) => h.endMinute), ...events.map((e) => e.end));
   const closedDay = (d: LocalDate) => !hours.some((h) => h.weekday === weekdayOf(d));
 
   const title =
@@ -352,6 +354,7 @@ export function CalendarPage() {
                   hourHeight={view === 'day' ? 64 : 52}
                   maxHeight="max(26rem, calc(100dvh - 15rem))"
                   scrollToMinute={minStart}
+                  closingMinute={close}
                   onEventClick={(e) => {
                     if (e.kind === 'block')
                       setOpenBlock(data.blocks.find((b) => `block:${b.id}` === e.id) ?? null);

@@ -57,10 +57,8 @@ app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 export async function runScheduled(env: Env): Promise<void> {
   const now = Date.now();
   const results = await Promise.allSettled([
-    // Requests nobody answered close first, so the customer's email goes out in the same run.
-    expireRequests(env, now)
-      .catch(() => 0)
-      .then(() => processOutbox(env, 50)),
+    expireRequests(env, now),
+    processOutbox(env, 50),
     queueUpcomingAlerts(env.DB, now),
     processAppleRevocations(env, now),
   ]);

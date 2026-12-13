@@ -79,6 +79,45 @@
     min-height: 100dvh;
     line-height: 1.5;
   }
+  /* Shared by the public site, booking pages, owner dashboard and admin. */
+  :where(
+    a[href],
+    button,
+    summary,
+    select,
+    label[for],
+    label:has(input, select),
+    input:is(
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="image"],
+      [type="checkbox"],
+      [type="radio"],
+      [type="color"],
+      [type="file"],
+      [type="range"]
+    ),
+    [role="button"],
+    [role="link"],
+    [role="switch"],
+    [role="tab"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="menuitem"],
+    [role="option"]
+  ):not(:disabled, [aria-disabled="true"]),
+  input[type="file"]:enabled::file-selector-button {
+    cursor: pointer;
+  }
+  input:enabled::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
+  :is(button, input, select):disabled,
+  [aria-disabled="true"],
+  label:has(input:disabled, select:disabled) {
+    cursor: not-allowed;
+  }
   /* Orange focus ring with an ink inner ring: ≥3:1 against both light and dark surfaces. */
   :focus-visible {
     outline: 3px solid var(--color-accent);

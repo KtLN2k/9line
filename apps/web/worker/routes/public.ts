@@ -16,6 +16,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { externalAdsOn } from '../lib/adsense';
 import { countStmt, deviceOf } from '../lib/analytics';
+import { bookingEmailEnabled } from '../lib/booking-email';
 import {
   BOOKING_ROW_COLUMNS,
   type BookingBusiness,
@@ -38,7 +39,7 @@ import { emailConfigured } from '../lib/email';
 import { ApiError, errorResponse } from '../lib/errors';
 import { body, clientIp, defer, isLocalEnv } from '../lib/http';
 import { bookingIcs } from '../lib/ics';
-import { issueManageToken } from '../lib/manage-link';
+import { issueManageToken, manageLinksDerivable, pendingManageToken } from '../lib/manage-link';
 import { hasMyBookingsViewKey } from '../lib/my-bookings-view';
 import { processOutbox } from '../lib/notify';
 import { rateLimit } from '../lib/ratelimit';
@@ -165,7 +166,8 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
         replay: true,
         pending: true,
         expiresAt: asked.expires_at,
-        confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+        confirmationEmail:
+          Boolean(input.email) && emailConfigured(c.env) && (await bookingEmailEnabled(c.env.DB)),
       },
       200,
     );
@@ -220,7 +222,8 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
         replay: req.replay,
         pending: true,
         expiresAt: req.expiresAt,
-        confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+        confirmationEmail:
+          Boolean(input.email) && emailConfigured(c.env) && (await bookingEmailEnabled(c.env.DB)),
       },
       req.replay ? 200 : 201,
     );
@@ -275,7 +278,8 @@ publicApi.post('/businesses/:slug/bookings', async (c) => {
       manageToken: created.manageToken,
       replay: created.replay,
       // True only when a confirmation email will actually be attempted — the UI must not claim otherwise.
-      confirmationEmail: Boolean(input.email) && emailConfigured(c.env),
+      confirmationEmail:
+        Boolean(input.email) && emailConfigured(c.env) && (await bookingEmailEnabled(c.env.DB)),
     },
     created.replay ? 200 : 201,
   );
@@ -740,12 +744,23 @@ function smsPhone(raw: string): string {
 
 function bookingsByPhone(c: Context<AppEnv>, phone: string, limit: number) {
   return c.env.DB.prepare(
-    `SELECT bk.id, bk.business_id, bk.ends_at FROM bookings bk JOIN customers cu ON cu.id = bk.customer_id
+    `SELECT bk.id, bk.business_id, bk.ends_at, bk.starts_at, NULL AS token_id, NULL AS token_hash
+       FROM bookings bk JOIN customers cu ON cu.id = bk.customer_id
       WHERE cu.phone_e164 = ?1 AND bk.ends_at > ?2
-      ORDER BY bk.starts_at DESC LIMIT ?3`,
+      UNION ALL
+     SELECT 'request:' || r.id, r.business_id, r.ends_at, r.starts_at, r.token_id, r.token_hash
+       FROM booking_requests r JOIN customers cu ON cu.id = r.customer_id
+      WHERE cu.phone_e164 = ?1 AND r.status = 'pending' AND r.expires_at > ?4 AND ?5 = 1
+      ORDER BY starts_at DESC LIMIT ?3`,
   )
-    .bind(phone, Date.now() - SMS_LOOKBACK_MS, limit)
-    .all<{ id: string; business_id: string; ends_at: number }>();
+    .bind(phone, Date.now() - SMS_LOOKBACK_MS, limit, Date.now(), Number(manageLinksDerivable(c.env)))
+    .all<{
+      id: string;
+      business_id: string;
+      ends_at: number;
+      token_id: string | null;
+      token_hash: string | null;
+    }>();
 }
 
 publicApi.post('/my/phone/start', async (c) => {
@@ -756,9 +771,17 @@ publicApi.post('/my/phone/start', async (c) => {
   const phone = smsPhone(input.phone);
   await rateLimit(c, 'my-phone-start-phone', { limit: 3, windowSeconds: 3600, key: phone });
   await rateLimit(c, 'my-phone-start-phone-day', { limit: 6, windowSeconds: 86_400, key: phone });
-  // The same answer either way, so the form does not tell strangers whether a number has bookings.
-  const { results } = await bookingsByPhone(c, phone, 1);
-  if (results.length === 0) return c.json({ ok: true });
+  // Eligibility for a paid message is narrower than the history visible after verification.
+  // Do not tell the caller whether the number has appointments.
+  const active = await c.env.DB.prepare(
+    `SELECT 1 FROM customers cu JOIN bookings bk ON bk.customer_id = cu.id
+       JOIN businesses biz ON biz.id = bk.business_id
+      WHERE cu.phone_e164 = ?1 AND cu.deleted_at IS NULL AND biz.is_demo = 0
+        AND bk.status = 'confirmed' AND bk.ends_at > ?2 LIMIT 1`,
+  )
+    .bind(phone, Date.now())
+    .first();
+  if (!active) return c.json({ ok: true });
   await rateLimit(c, 'my-phone-start-all', { limit: 500, windowSeconds: 86_400, key: 'all' });
   const sent = await sendSmsCode(c.env, phone);
   if (!sent.ok) throw new ApiError('BUSINESS_RULE', he.myBookings.smsUnavailable);
@@ -778,12 +801,20 @@ publicApi.post('/my/phone/verify', async (c) => {
   const kept = myTokens(c);
   const keptItems = new Set([...(await myRows(c, kept)).values()].map((r) => r.item_id));
   const { results } = await bookingsByPhone(c, phone, MY_MAX);
+  const fresh = results.filter((r) => !keptItems.has(r.id));
   const tokens = await issueManageTokens(
     c,
-    results.filter((r) => !keptItems.has(r.id)),
+    fresh.filter((r) => r.token_id === null),
   );
+  let found = results.length;
+  for (const r of fresh) {
+    if (!r.token_id || !r.token_hash) continue;
+    const token = await pendingManageToken(c.env, r.token_id, r.token_hash);
+    if (token) tokens.push(token);
+    else found--;
+  }
   keepMyTokens(c, [...new Set([...tokens, ...kept])]);
-  return c.json({ found: results.length });
+  return c.json({ found });
 });
 
 publicApi.get('/manage/:token/ics', async (c) => {

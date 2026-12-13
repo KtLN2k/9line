@@ -778,8 +778,6 @@ export function OverviewPage() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-6">
           {/* Main column: who is here now, who is next, the rest of today. */}
           <div className="flex min-w-0 flex-col gap-5">
-            <CalendarPrompt bundle={bundle} />
-            <PushPrompt />
             <NowNext
               current={current}
               next={next}
@@ -852,6 +850,8 @@ export function OverviewPage() {
               )}
             </Panel>
             <QuickActions items={actions} />
+            <PushPrompt />
+            <CalendarPrompt bundle={bundle} />
           </div>
 
           {/* Side column: the numbers, then what is coming. */}

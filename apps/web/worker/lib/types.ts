@@ -25,6 +25,13 @@ export interface OptionalConfig {
   /** Phone notifications on Android: a Firebase service account's JSON key, used only to send. */
   FCM_SERVICE_ACCOUNT?: string;
   /**
+   * Notifications in the browser (web push). The VAPID key pair made by `scripts/vapid-keys.mjs`:
+   * the public point and the private scalar, both base64url, and a mailto: or https: contact.
+   */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  /**
    * Google AdSense on the website's public business pages only: the publisher id ("ca-pub-…") and the
    * ad unit id of the business-page slot. Public ids, set as vars. Ads still need the admin switch.
    */

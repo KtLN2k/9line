@@ -41,6 +41,7 @@ interface WeekGridProps {
   maxHeight?: string;
   /** Minute of the day to open at when today is not in range (e.g. the opening hour). */
   scrollToMinute?: number;
+  closingMinute?: number;
 }
 
 const hhmm = (m: number) =>
@@ -63,17 +64,26 @@ export function WeekGrid({
   now,
   maxHeight,
   scrollToMinute,
+  closingMinute,
 }: WeekGridProps) {
   const showNow = !!now && now.minute >= startHour * 60 && now.minute <= endHour * 60;
   const scroller = useRef<HTMLDivElement>(null);
-  const focusMinute = showNow && days.some((d) => d.key === now?.dayKey) ? now?.minute : scrollToMinute;
+  const active =
+    now &&
+    showNow &&
+    days.some((d) => d.key === now.dayKey) &&
+    now.minute >= (scrollToMinute ?? 0) &&
+    now.minute < (closingMinute ?? 1440);
+  const focusMinute = active ? now.minute : scrollToMinute;
   const rangeKey = days.map((d) => d.key).join();
   // Inside a scroll box, open at the current time (or the opening hour) instead of midnight.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when another range is shown
   useEffect(() => {
     const el = scroller.current;
     if (!el || maxHeight == null || focusMinute == null) return;
-    el.scrollTop = Math.max(0, ((focusMinute - startHour * 60) / 60) * hourHeight - el.clientHeight / 3);
+    // Keep up to half an hour of context before opening, even on tall displays.
+    const first = Math.max((scrollToMinute ?? 0) - 30, focusMinute - (el.clientHeight / hourHeight) * 20);
+    el.scrollTop = Math.max(0, ((first - startHour * 60) / 60) * hourHeight);
   }, [rangeKey, maxHeight != null]);
   const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i);
   const height = hours.length * hourHeight;

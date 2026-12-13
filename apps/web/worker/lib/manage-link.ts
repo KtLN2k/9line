@@ -87,6 +87,15 @@ export async function manageTokenFor(env: AppEnv['Bindings'], bookingId: string)
   return null;
 }
 
+// Recover the original request link only after SMS verification. Approval
+// transfers this exact link to the booking, so existing devices keep working.
+export async function pendingManageToken(env: AppEnv['Bindings'], id: string, hash: string) {
+  const key = env.TOKEN_ENCRYPTION_KEY && hmacKey(env.TOKEN_ENCRYPTION_KEY);
+  if (!key) return null;
+  const token = await derive(await key, id);
+  return timingSafeEqual(await sha256(token), hash) ? token : null;
+}
+
 /** Paths a customer email links to. The token travels in the path, never with other ids. */
 export function manageUrls(origin: string, token: string) {
   return {

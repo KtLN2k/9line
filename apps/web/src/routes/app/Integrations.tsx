@@ -1,8 +1,8 @@
 import type { GoogleCalendarOption, IntegrationsStatus } from '@9line/shared';
 import { AlertTriangle, Check, Copy, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { type SimpleIcon, siApple, siGooglecalendar, siResend } from 'simple-icons';
+import { useSearchParams } from 'react-router';
+import { type SimpleIcon, siApple, siGooglecalendar } from 'simple-icons';
 import { Button, Dialog, ErrorState, Skeleton } from '../../components/ui';
 import { api } from '../../lib/api';
 import { QUICK_GOOGLE_CONNECT } from '../../lib/calendarOffer';
@@ -159,14 +159,13 @@ export function IntegrationsPage() {
 
   return (
     <>
-      <PageHeader title="חיבורים" eyebrow="יומנים ושליחת אימיילים. 9line נשאר המקור לכל התורים." />
+      <PageHeader title="חיבורים" eyebrow="השינויים ב־9line מתעדכנים ביומן המחובר." />
       {error ? (
         <ErrorState message={error.message} onRetry={reload} offline={error.code === 'OFFLINE'} />
       ) : !data ? (
         <div className="flex flex-col gap-4" aria-busy="true">
           <Skeleton className="h-48" />
           <Skeleton className="h-48" />
-          <Skeleton className="h-32" />
         </div>
       ) : (
         <div className="flex flex-col gap-5">
@@ -177,7 +176,6 @@ export function IntegrationsPage() {
             creating={auto === 'running' || (auto === 'done' && data.google.state === 'needs_calendar')}
           />
           <AppleCard status={data.feed} reload={reload} />
-          <EmailCard configured={data.email.configured} />
         </div>
       )}
     </>
@@ -679,35 +677,6 @@ function AppleCard({ status: f, reload }: { status: IntegrationsStatus['feed']; 
             : 'הקישור יפסיק לעבוד מיד, והתורים לא יתעדכנו יותר ביומנים שמשתמשים בו.'}
         </p>
       </Dialog>
-    </Card>
-  );
-}
-
-// ───────────── Email ─────────────
-
-function EmailCard({ configured }: { configured: boolean }) {
-  return (
-    <Card
-      icon={<BrandLogo icon={siResend} label="Resend" />}
-      name="אימייל"
-      badge={
-        configured ? (
-          <StateBadge tone="ok">פעיל</StateBadge>
-        ) : (
-          <StateBadge tone="setup">דורש הגדרה</StateBadge>
-        )
-      }
-    >
-      <p className="text-muted">
-        {configured
-          ? 'אישורי תור, תזכורות, שינויים וביטולים נשלחים ללקוחות באימייל, והתראה על תור חדש נשלחת אליכם.'
-          : 'שליחת אימיילים עדיין לא הוגדרה בשרת של 9line. בינתיים ההתראות מופיעות בתוך המערכת בלבד, ולא נשלח דבר.'}
-      </p>
-      <p className="text-[14px]">
-        <Link to="/app/settings" className="font-bold underline underline-offset-4">
-          הגדרת התראות ותזכורות
-        </Link>
-      </p>
     </Card>
   );
 }

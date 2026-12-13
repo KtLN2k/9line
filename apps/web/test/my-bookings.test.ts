@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client, localDatePlus, setupBusiness, type TestEnv } from './helpers';
 
@@ -129,20 +130,31 @@ describe('my bookings: every booking by phone, with a code by SMS', () => {
 
   /** Stand-in for Twilio Verify: records each request and approves only CODE. */
   const CODE = '482913';
-  let calls: { url: string; form: URLSearchParams; auth: string | null }[] = [];
+  let calls: { method: string; url: string; form: URLSearchParams; auth: string | null }[] = [];
   const realFetch = globalThis.fetch;
+  let reply: Response | undefined;
   beforeEach(() => {
     calls = [];
+    reply = undefined;
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (!url.startsWith('https://verify.twilio.com/')) return realFetch(input, init);
-      const form = new URLSearchParams(String(init?.body));
-      calls.push({ url, form, auth: new Headers(init?.headers).get('authorization') });
+      const form = new URLSearchParams(String(init?.body ?? ''));
+      calls.push({
+        method: init?.method ?? 'GET',
+        url,
+        form,
+        auth: new Headers(init?.headers).get('authorization'),
+      });
+      if (reply) return reply;
       if (url.endsWith('/Verifications')) return Response.json({ status: 'pending' }, { status: 201 });
       return Response.json({ status: form.get('Code') === CODE ? 'approved' : 'pending' });
     });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   async function privateList(browser: Client) {
     const document = await browser.req('GET', '/my', undefined, navigation);
@@ -152,6 +164,48 @@ describe('my bookings: every booking by phone, with a code by SMS', () => {
     expect(res.status).toBe(200);
     return (await res.json()) as { bookings: { code: string }[]; phoneLookup: boolean };
   }
+
+  it('recovers a pending request on another device and keeps it after approval without email', async () => {
+    const biz = await setupBusiness('sms-pending');
+    biz.client.env = KEY;
+    const path = `/api/v1/biz/${biz.businessId}`;
+    expect(
+      (
+        await biz.client.patch(`${path}/policy`, {
+          slotIntervalMinutes: 15,
+          minLeadMinutes: 60,
+          horizonDays: 60,
+          cancelWindowMinutes: 1440,
+          cancellationPolicy: null,
+          approvalRequired: true,
+        })
+      ).status,
+    ).toBe(200);
+    const phone = phoneOf();
+    await book(biz.slug, biz.serviceId, phone);
+    const browser = new Client();
+    browser.env = TWILIO;
+    expect((await browser.post('/api/v1/public/my/phone/start', { phone })).status).toBe(200);
+    expect(calls).toHaveLength(0);
+    const other = await setupBusiness('sms-eligible');
+    await book(other.slug, other.serviceId, phone, 4);
+    expect((await browser.post('/api/v1/public/my/phone/start', { phone })).status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect((await privateList(browser)).bookings).toHaveLength(0);
+    expect(
+      await (await browser.post('/api/v1/public/my/phone/verify', { phone, code: CODE })).json(),
+    ).toEqual({ found: 2 });
+    expect((await privateList(browser)).bookings).toContainEqual(
+      expect.objectContaining({ request: 'pending' }),
+    );
+    const overview = (await (await biz.client.get(`${path}/overview`)).json()) as {
+      requests: { id: string }[];
+    };
+    expect((await biz.client.post(`${path}/requests/${overview.requests[0]?.id}/approve`)).status).toBe(200);
+    const after = (await privateList(browser)).bookings;
+    expect(after).toHaveLength(2);
+    for (const item of after) expect(item.code).toMatch(/^[A-Z0-9]{6}$/);
+  });
 
   it('is off, and says so, without the Twilio secrets', async () => {
     const browser = new Client();
@@ -207,6 +261,83 @@ describe('my bookings: every booking by phone, with a code by SMS', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     expect(calls).toHaveLength(0);
+  });
+
+  it('does not spend SMS on canceled, finished, missed or past appointments, or demos', async () => {
+    const biz = await setupBusiness('sms-inactive');
+    const phone = phoneOf();
+    const { booking } = await book(biz.slug, biz.serviceId, phone);
+    async function noSend() {
+      const browser = new Client();
+      browser.env = TWILIO;
+      const start = await browser.post('/api/v1/public/my/phone/start', { phone });
+      expect(start.status).toBe(200);
+      expect(await start.json()).toEqual({ ok: true });
+      expect(calls).toHaveLength(0);
+    }
+    for (const status of ['canceled', 'completed', 'no_show']) {
+      await env.DB.prepare('UPDATE bookings SET status = ?1 WHERE id = ?2').bind(status, booking.id).run();
+      await noSend();
+    }
+    const secondPhone = phoneOf();
+    const other = await book(biz.slug, biz.serviceId, secondPhone, 4);
+    const browser = new Client();
+    browser.env = TWILIO;
+    await env.DB.prepare('UPDATE bookings SET starts_at=?1, ends_at=?2 WHERE id=?3')
+      .bind(Date.now() - 3600000, Date.now() - 1000, other.booking.id)
+      .run();
+    expect((await browser.post('/api/v1/public/my/phone/start', { phone: secondPhone })).status).toBe(200);
+    await env.DB.prepare('UPDATE businesses SET is_demo=1 WHERE id=?1').bind(biz.businessId).run();
+    await env.DB.prepare('UPDATE bookings SET starts_at=?1, ends_at=?2 WHERE id=?3')
+      .bind(Date.now() + 3600000, Date.now() + 7200000, other.booking.id)
+      .run();
+    expect((await browser.post('/api/v1/public/my/phone/start', { phone: secondPhone })).status).toBe(200);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('records only numeric Twilio diagnostics and never retries a rejected send', async () => {
+    const biz = await setupBusiness('sms-reject');
+    const phone = phoneOf();
+    await book(biz.slug, biz.serviceId, phone);
+    const browser = new Client();
+    browser.env = TWILIO;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    reply = Response.json({ code: 20003, message: `sensitive ${phone}` }, { status: 401 });
+    const response = await browser.post('/api/v1/public/my/phone/start', { phone });
+    expect(response.status).toBe(422);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.form.has('Locale')).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"providerCode":20003'));
+    const output = JSON.stringify(warn.mock.calls) + (await response.text());
+    expect(output).not.toContain(phone);
+    expect(output).not.toContain('sensitive');
+    expect(output).not.toContain('test-token');
+  });
+
+  it('only an admin can check the Verify service and the check never sends a code', async () => {
+    const { client, email } = await setupBusiness('sms-check');
+    const path = '/api/v1/admin/health/verify-service';
+    client.env = TWILIO;
+    expect((await client.post(path)).status).toBe(403);
+    expect(calls).toHaveLength(0);
+    await env.DB.prepare('UPDATE users SET is_super_admin = 1 WHERE email = ?1').bind(email).run();
+    client.env = { ...TWILIO, TWILIO_VERIFY_SERVICE_SID: ` ${TWILIO.TWILIO_VERIFY_SERVICE_SID}\n` };
+    reply = Response.json({ sid: TWILIO.TWILIO_VERIFY_SERVICE_SID, account_sid: TWILIO.TWILIO_ACCOUNT_SID });
+    expect(await (await client.post(path)).json()).toEqual({ status: 'connected' });
+    expect(calls[0]?.url).toBe(`https://verify.twilio.com/v2/Services/${TWILIO.TWILIO_VERIFY_SERVICE_SID}`);
+    expect(calls[0]?.form.size).toBe(0);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const [status, expected] of [
+      [401, 'auth'],
+      [404, 'service'],
+      [503, 'unavailable'],
+    ] as const) {
+      reply = Response.json({ message: 'private' }, { status });
+      expect(await (await client.post(path)).json()).toEqual({ status: expected });
+    }
+    expect(
+      calls.every((c) => c.method === 'GET' && c.form.size === 0 && !c.url.endsWith('/Verifications')),
+    ).toBe(true);
   });
 
   it('takes only Israeli mobile numbers, and limits codes per number', async () => {

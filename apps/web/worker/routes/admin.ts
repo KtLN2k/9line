@@ -11,10 +11,13 @@ import { googleCalendarConfigured } from '../lib/google-calendar';
 import { body } from '../lib/http';
 import { manageLinksDerivable } from '../lib/manage-link';
 import { providerConfigured } from '../lib/oauth';
+import { rateLimit } from '../lib/ratelimit';
 import { encryptionConfigured } from '../lib/secretbox';
 import { adminRequired, requireUser } from '../lib/session';
 import { maskEmail, signupSignals } from '../lib/signup-signals';
+import { smsConfigured, verifyServiceStatus } from '../lib/sms';
 import type { AppEnv } from '../lib/types';
+import { webPushConfigured } from '../lib/webpush';
 
 /** 9line platform administration. Every route checks is_super_admin server-side. */
 export const admin = new Hono<AppEnv>();
@@ -66,6 +69,12 @@ admin.get('/stats', async (c) => {
   return c.json({ stats, cancelRate, analytics: await summarize(c.env.DB, null, 30, now) });
 });
 
+admin.post('/health/verify-service', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  await rateLimit(c, 'admin-verify-service', { limit: 10, windowSeconds: 600, key: requireUser(c).id });
+  return c.json({ status: await verifyServiceStatus(c.env) });
+});
+
 /** System health: configuration flags and queue counters only — no tokens, secrets or personal data. */
 admin.get('/health', async (c) => {
   const now = Date.now();
@@ -105,6 +114,8 @@ admin.get('/health', async (c) => {
   return c.json({
     services: {
       email: emailConfigured(env),
+      webPush: webPushConfigured(env),
+      phoneLookup: smsConfigured(env),
       googleLogin: providerConfigured(env, 'google'),
       appleLogin: providerConfigured(env, 'apple'),
       googleCalendar: googleCalendarConfigured(env),

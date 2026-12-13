@@ -118,7 +118,7 @@ function Zoom({
       type="button"
       onClick={() => onOpen(index)}
       aria-label={`הגדלת תמונה ${index + 1} מתוך ${total}`}
-      className="photo-zoom group relative block size-full cursor-zoom-in"
+      className="photo-zoom group relative block size-full"
     >
       {children}
       <span aria-hidden className="photo-zoom-hint">
