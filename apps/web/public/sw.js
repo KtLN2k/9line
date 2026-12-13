@@ -1,5 +1,5 @@
 /*
- * 9line service worker: app-like install offline fallback and owner notifications.
+ * 9line service worker: app-like install, offline fallback and owner notifications.
  *
  * What it stores: only the offline screen and the build's content-hashed files under
  * /assets/ (JS, CSS, fonts, images): the same bytes for everyone, never personal.

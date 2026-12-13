@@ -79,7 +79,7 @@ async function register(sub: PushSubscription): Promise<void> {
 }
 
 export async function webPushState(): Promise<PushState> {
-  if (webPushNeedsInstall()) return 'install';
+  if (webPushNeedsInstall()) return (await serverKey()) ? 'install' : 'unavailable';
   if (!webPushSupported() || !(await serverKey()) || !(await registration())) return 'unavailable';
   if (Notification.permission === 'denied') return 'blocked';
   const sub = await subscription();
