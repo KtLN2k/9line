@@ -164,3 +164,34 @@ test('team sample shows six products and changes providers in the schedule witho
   await expect(dialog.locator('[data-demo=time-next]')).toBeDisabled();
   expect(calls).toEqual([]);
 });
+
+test('the hero switches its phone and link together and keeps a manual selection', async ({
+  page,
+  isMobile,
+}) => {
+  const calls = watchApi(page);
+  await page.goto('/');
+  const hero = page.locator('.landing-hero');
+  const choice = hero.getByRole('group', { name: 'בחירת עמוד לדוגמה' });
+  const link = hero.getByRole('link', { name: /לצפייה בעמוד לדוגמה/ });
+  await expect(link).toHaveAttribute('href', '/b/demo-mila');
+  await expect(link).toHaveAttribute('href', '/b/demo-idan-tal', { timeout: 12000 });
+  await expect(hero.getByRole('figure')).toHaveAccessibleName(/עידן טל/);
+  await choice.getByRole('button', { name: 'MILA' }).click();
+  await expect(link).toHaveAttribute('href', '/b/demo-mila');
+  await choice.getByRole('button', { name: 'עידן טל' }).click();
+  await expect(link).toHaveAttribute('href', '/b/demo-idan-tal');
+  await link.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('עידן טל ברברשופ');
+  await expect(page.getByRole('note').first()).toContainText('להמחשה');
+  await expect(page.getByRole('radio')).toHaveCount(6);
+  await page.locator('label').filter({ hasText: 'תספורת גברים' }).first().click();
+  if (isMobile) await page.locator('[data-demo=open-booking-phone]').click();
+  const schedule = isMobile ? page.getByRole('dialog') : page.locator('#booking');
+  const staff = schedule.getByRole('group', { name: 'אצל מי?' });
+  await staff.getByRole('button', { name: 'עידן טל' }).click();
+  await expect(staff.getByRole('button', { name: 'עידן טל' })).toHaveAttribute('aria-pressed', 'true');
+  await schedule.locator('[data-demo=day]:enabled').nth(1).click();
+  await schedule.locator('[data-demo=slot]').first().click();
+  expect(calls).toEqual([]);
+});

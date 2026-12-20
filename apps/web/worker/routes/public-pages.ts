@@ -1,4 +1,4 @@
-import { type MediaRef, SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
+import { type MediaRef, sampleForSlug } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { type Context, Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
@@ -22,7 +22,7 @@ export const publicPages = new Hono<AppEnv>();
  */
 publicPages.get('/b/:slug/manifest.webmanifest', async (c) => {
   const slug = c.req.param('slug');
-  const business = slug === SAMPLE_SLUG ? SAMPLE_BUSINESS : await getPublishedBusiness(c.env.DB, slug);
+  const business = sampleForSlug(slug) ?? (await getPublishedBusiness(c.env.DB, slug));
   if (!business) return c.json({ error: 'NOT_FOUND' }, 404, { 'Cache-Control': 'no-store' });
   const page = `/b/${encodeURIComponent(business.slug)}`;
   const manifest = {
@@ -143,7 +143,7 @@ async function renderBusinessShell(slug: string, c: Context<AppEnv>) {
   const [shell, business] = await Promise.all([
     c.env.ASSETS.fetch(new URL('/', c.req.url)),
     // The sample page ships with the app; it never touches the database.
-    slug === SAMPLE_SLUG ? SAMPLE_BUSINESS : getPublishedBusiness(c.env.DB, slug),
+    sampleForSlug(slug) ?? getPublishedBusiness(c.env.DB, slug),
   ]);
   const origin = c.env.PUBLIC_ORIGIN;
 

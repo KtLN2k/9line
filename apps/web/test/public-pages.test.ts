@@ -15,6 +15,23 @@ describe('GET /b/:slug (metadata injection)', () => {
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
   });
 
+  it('serves both built-in samples with their own metadata, manifest and no indexing', async () => {
+    for (const [slug, name] of [
+      ['demo-idan-tal', 'עידן טל ברברשופ'],
+      ['demo-mila', 'MILA סטודיו לציפורניים'],
+    ] as const) {
+      const path = `/b/${slug}`;
+      const res = await call(path);
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      expect(html).toContain(`<title>${name} · קביעת תור אונליין</title>`);
+      expect(html).toContain('noindex, nofollow');
+      expect(html).not.toContain('name="9line-ads"');
+      const manifest = await call(`${path}/manifest.webmanifest`);
+      expect(await manifest.json()).toMatchObject({ name, start_url: path });
+    }
+  });
+
   it('draft business: 404 + noindex, no business data in the HTML', async () => {
     const res = await call('/b/demo-draft');
     expect(res.status).toBe(404);

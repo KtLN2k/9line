@@ -34,3 +34,8 @@ served to real users. Real businesses show only photos their owners upload.
   `packages/shared/src/demo.ts`.
 - MILA is a fictional business. Its phone number is not callable, and the page is marked as a sample
   (`noindex`, "עמוד לדוגמה"). Its booking flow runs entirely in the browser and never creates a booking.
+
+## Idan Tal sample page (`/b/demo-idan-tal`)
+
+- `apps/web/public/demo/idan-tal/` contains the salon's logo (`images/logo.webp`), studio photo (`build/assets/about-bg-D9TI1i9W.webp`), portfolio (`images/gallery/{1,2,3,5,12}.webp` and 6 for the junior service), and beard, black-mask and personal-guide photos (`images/services/`). Source [Idan Tal Barbershop](https://idan-tal.co.il/). Rights remain with their owners.
+- The salon's address, public contacts, hours and service descriptions are based on its site. Pricing, durations, staffing selection and availability illustrate the booking flow. No appointments, messages or calls are sent from the sample.

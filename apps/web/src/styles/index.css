@@ -361,12 +361,58 @@
   object-fit: cover;
   object-position: 38% center;
 }
+.landing-hero-studio {
+  transition: opacity 720ms ease-in-out;
+}
+.hero-examples {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: -0.5rem;
+  padding-inline: 0.5rem;
+}
+.hero-examples button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 0.5rem;
+  color: white;
+  font-size: 1rem;
+  font-weight: 700;
+  text-shadow: 0 1px 5px #0f1228;
+}
+.hero-indicator {
+  position: relative;
+  width: 22px;
+  height: 6px;
+  border-radius: 8px;
+  background: currentColor;
+  transform: scaleX(0.3);
+  transition: transform 380ms ease;
+}
+.hero-examples button[aria-pressed="true"] .hero-indicator {
+  transform: scaleX(1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .landing-hero-phone .iphone-screen {
+    animation: demo-arrive 480ms ease-out;
+  }
+}
+@keyframes demo-arrive {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
 .landing-hero-grid::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, #0f1228 3%, rgb(15 18 40 / 86%) 32%, transparent 70%);
+  background: linear-gradient(180deg, #0f1228 3%, rgb(15 18 40 / 86%) 42%, transparent 76%);
 }
 .landing-hero-phone {
   position: relative;
