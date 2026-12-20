@@ -117,6 +117,7 @@ const router = createBrowserRouter([
               { path: 'bookings', lazy: ownerRoute('BookingsPage') },
               { path: 'customers', lazy: ownerRoute('CustomersPage') },
               { path: 'services', lazy: ownerRoute('ServicesPage') },
+              { path: 'products', lazy: ownerRoute('ProductsPage') },
               { path: 'availability', lazy: ownerRoute('AvailabilityPage') },
               { path: 'team', lazy: ownerRoute('TeamPage') },
               { path: 'page', lazy: ownerRoute('PageEditorPage') },

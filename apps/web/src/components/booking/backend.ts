@@ -164,3 +164,9 @@ export function pickServices(b: PublicBusiness, ids: readonly string[]): PublicS
 export function bookingBackend(b: PublicBusiness): BookingBackend {
   return b.sandbox ? sandboxBackend : apiBackend;
 }
+
+/** Match the server rule: an unrestricted team member can perform every service.
+ * An explicit empty list means all their assigned services are currently hidden. */
+export function staffForVisit(b: PublicBusiness, ids: readonly string[]) {
+  return b.staff.filter(({ serviceIds }) => !serviceIds || ids.every((id) => serviceIds.includes(id)));
+}

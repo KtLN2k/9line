@@ -1,5 +1,12 @@
 import { X } from 'lucide-react';
-import { type ReactNode, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { IconButton } from './Button';
 
 interface DialogProps {
@@ -37,6 +44,7 @@ export function Dialog({
   variant = 'sheet',
   size = 'md',
 }: DialogProps) {
+  const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const [shown, setShown] = useState(open);
   // What was on screen while open, kept while the closing animation plays.
@@ -122,9 +130,13 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      aria-labelledby="dialog-title"
-      onClose={onClose}
+      aria-labelledby={titleId}
+      // A nested crop dialog must not dismiss the editor that opened it.
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}
@@ -141,7 +153,7 @@ export function Dialog({
           >
             <div className="sheet-handle" aria-hidden />
             <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
-              <h2 id="dialog-title" className="text-lg font-extrabold">
+              <h2 id={titleId} className="text-lg font-extrabold">
                 {view.title}
               </h2>
               <IconButton label="סגירה" onClick={onClose}>

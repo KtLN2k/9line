@@ -3664,3 +3664,19 @@ select.time-select {
     max-width: 26rem;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .catalog-panel:not([hidden]) {
+    animation: catalog-enter 220ms ease-out;
+  }
+  @keyframes catalog-enter {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

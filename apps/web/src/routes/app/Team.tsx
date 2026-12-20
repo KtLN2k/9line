@@ -60,8 +60,17 @@ function Avatar({ name, photo, size = 'md' }: { name: string; photo: string | nu
 
 export function TeamPage() {
   const { bundle, reload } = useBusiness();
-  const toast = useToast();
   useTitle(`${he.app.nav.team} · 9line`);
+  return (
+    <>
+      <PageHeader title={he.app.nav.team} />
+      <TeamEditor bundle={bundle} reload={reload} />
+    </>
+  );
+}
+
+export function TeamEditor({ bundle, reload }: { bundle: BusinessBundle; reload: () => void }) {
+  const toast = useToast();
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -86,7 +95,6 @@ export function TeamPage() {
   }
   return (
     <>
-      <PageHeader title={he.app.nav.team} />
       <Section title={tt.title} description={tt.intro}>
         <ul className="mb-4 divide-y divide-line overflow-hidden rounded-xl border border-line">
           {bundle.staff.map((s) => (

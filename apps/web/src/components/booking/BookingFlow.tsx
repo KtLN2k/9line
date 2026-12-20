@@ -27,7 +27,7 @@ import { Button, buttonClass, Field, FormError, Input, Ltr, Skeleton, Textarea }
 import { ChevronBack } from '../ui/DirIcons';
 import { AddOnPicker } from './AddOnPicker';
 import { AddToCalendar } from './AddToCalendar';
-import { bookingBackend, type CreatedBooking, type DaySlots, pickServices } from './backend';
+import { bookingBackend, type CreatedBooking, type DaySlots, pickServices, staffForVisit } from './backend';
 import {
   BookingSummary,
   BookingTrail,
@@ -81,19 +81,24 @@ export function BookingFlow({
   onStepChange?: (s: Step) => void;
 }) {
   const multiStaff = b.staff.length > 1;
+  const validStaff =
+    !initialStaffId ||
+    staffForVisit(b, initialServiceId ? [initialServiceId, ...initialAddOnIds] : []).some(
+      (s) => s.id === initialStaffId,
+    );
   const [step, setStepState] = useState<Step>(
-    initialServiceId && initialStartsAt
+    initialServiceId && initialStartsAt && validStaff
       ? 'details'
       : initialServiceId
-        ? multiStaff && !initialStaffId
+        ? multiStaff && (!initialStaffId || !validStaff)
           ? 'staff'
           : 'time'
         : 'service',
   );
   const [serviceId, setServiceId] = useState<string | null>(initialServiceId ?? null);
   const [addOnIds, setAddOnIds] = useState<string[]>(() => [...initialAddOnIds]);
-  const [staffId, setStaffId] = useState<string | null>(initialStaffId);
-  const [startsAt, setStartsAt] = useState<number | null>(initialStartsAt);
+  const [staffId, setStaffId] = useState<string | null>(validStaff ? initialStaffId : null);
+  const [startsAt, setStartsAt] = useState<number | null>(validStaff ? initialStartsAt : null);
   const [details, setDetails] = useState({ name: '', phone: '', note: '', consent: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -105,6 +110,7 @@ export function BookingFlow({
   // The visit as one service: the main one plus any add-ons (names joined, time and price added).
   const service = pickServices(b, serviceIds);
   const candidates = addOnCandidates(b.services, serviceId);
+  const staff = staffForVisit(b, serviceIds);
   const staffName = staffId ? b.staff.find((s) => s.id === staffId)?.name : null;
 
   const summaryStaff = multiStaff ? (staffName ?? tb.nearestAnyStaff) : (b.staff[0]?.name ?? null);
@@ -278,6 +284,7 @@ export function BookingFlow({
                   type="button"
                   aria-pressed={s.id === serviceId}
                   onClick={() => {
+                    setStaffId(null);
                     setServiceId(s.id);
                     setAddOnIds([]);
                     setStartsAt(null);
@@ -316,6 +323,7 @@ export function BookingFlow({
                   candidates={candidates}
                   value={addOnIds}
                   onChange={(ids) => {
+                    setStaffId(null);
                     setAddOnIds(ids);
                     setStartsAt(null);
                   }}
@@ -329,7 +337,13 @@ export function BookingFlow({
           </div>
         )}
 
-        {step === 'staff' && (
+        {(step === 'staff' || step === 'time') && !staff.length && (
+          <div className="flex flex-col gap-4">
+            <p>אין איש צוות שמציע את כל השירותים שבחרת. אפשר לשנות את הבחירה או לקבוע תורים נפרדים.</p>
+            <Button onClick={() => setStep('service')}>בחירת שירותים</Button>
+          </div>
+        )}
+        {step === 'staff' && staff.length > 0 && (
           <div className="flex flex-col gap-4">
             <NearestSlot
               business={b}
@@ -352,7 +366,7 @@ export function BookingFlow({
                   photo: null as string | null | undefined,
                   title: null as string | null | undefined,
                 },
-                ...b.staff,
+                ...staff,
               ].map((s) => (
                 <button
                   key={s.id ?? 'any'}
@@ -364,7 +378,7 @@ export function BookingFlow({
                     setStartsAt(null);
                     setStep('time');
                   }}
-                  className="bk-option press flex min-h-32 flex-col items-center justify-center gap-2 p-3 text-center"
+                  className="bk-option press flex min-h-32 min-w-0 wrap-anywhere flex-col items-center justify-center gap-2 p-3 text-center"
                 >
                   <StaffAvatar name={s.name} photo={s.photo} any={!s.id} size="lg" />
                   <span className="block text-[15px] font-bold leading-tight">{s.name}</span>
@@ -378,7 +392,7 @@ export function BookingFlow({
           </div>
         )}
 
-        {step === 'time' && service && (
+        {step === 'time' && staff.length > 0 && service && (
           <TimeStep
             business={b}
             serviceIds={serviceIds}

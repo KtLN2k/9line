@@ -8,9 +8,11 @@ import {
   Eye,
   Hand,
   MailWarning,
+  Package,
   Scissors,
   Sparkles,
   Store,
+  UsersRound,
   Wind,
 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -25,7 +27,9 @@ import { bizPath, useBusinessLoader } from '../app/BusinessContext';
 import { CalendarPrompt } from '../app/CalendarPrompt';
 import { DetailsForm, ExceptionsEditor, HoursEditor, ServicesEditor, WHATSAPP_HINT } from '../app/editors';
 import { describeFailure, fieldMessage } from '../app/kit';
+import { ProductsEditor } from '../app/Products';
 import { PublishPanel, ShareLink } from '../app/publish';
+import { TeamEditor } from '../app/Team';
 import { FullPageSpinner } from '../RequireAuth';
 import { DesignStep } from './DesignStep';
 import { Fold, NextButton, StepMenu, WizardBar, WizardBarSlot, WizardProgress } from './WizardKit';
@@ -487,7 +491,12 @@ export function OnboardingPage() {
                   </div>
                 )}
                 {bundle && active === 3 && (
-                  <ServicesStep bundle={bundle} onBack={toPrevious} onNext={() => void complete(3)} />
+                  <ServicesStep
+                    reload={reload}
+                    bundle={bundle}
+                    onBack={toPrevious}
+                    onNext={() => void complete(3)}
+                  />
                 )}
                 {bundle && active === 4 && (
                   <DesignStep
@@ -574,17 +583,46 @@ function ExceptionsFold({ bundle }: { bundle: NonNullable<ReturnType<typeof useB
 
 function ServicesStep({
   bundle,
+  reload,
   onBack,
   onNext,
 }: {
   bundle: NonNullable<ReturnType<typeof useBusinessLoader>['data']>;
+  reload: () => void;
   onBack: () => void;
   onNext: () => void;
 }) {
   const [active, setActive] = useState(0);
+  const [team, setTeam] = useState(false);
+  const [products, setProducts] = useState(false);
   return (
     <div className="flex flex-col gap-5">
       <ServicesEditor bundle={bundle} onChanged={setActive} />
+      <Fold
+        open={team}
+        onToggle={() => setTeam(!team)}
+        icon={<UsersRound className="size-5" />}
+        title="מי מקבל תורים בעסק?"
+        summary={bundle.staff
+          .filter((s) => s.isActive)
+          .map((s) => s.displayName)
+          .join(' · ')}
+      >
+        <p className="mb-3 text-sm text-muted">
+          הפרופיל שלך כבר ברשימה. אפשר להוסיף אנשי צוות, להעלות תמונה ולבחור לכל אחד שירותים ושעות. הלקוחות
+          יוכלו לבחור עם מי לקבוע או לבחור ״לא משנה לי״.
+        </p>
+        <TeamEditor bundle={bundle} reload={reload} />
+      </Fold>
+      <Fold
+        open={products}
+        onToggle={() => setProducts(!products)}
+        icon={<Package className="size-5" />}
+        title="מוצרים בעסק"
+        summary="לא חובה · תמונות ומחירים לתצוגה בלבד"
+      >
+        {products && <ProductsEditor bundle={bundle} />}
+      </Fold>
       {active === 0 && (
         <p id="services-need" className="text-center text-[13px] text-muted">
           צריך לפחות שירות פעיל אחד כדי להמשיך.

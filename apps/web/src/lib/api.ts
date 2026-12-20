@@ -113,3 +113,9 @@ export function mediaUrl(id: string): string {
 export function imageSrc(ref: { id: string; src?: string }): string {
   return ref.src ?? mediaUrl(ref.id);
 }
+
+export function productPhotoUrl(product: { id: string; photoVersion: number | null }) {
+  return product.photoVersion
+    ? `${apiBase()}/api/v1/product-photo/${encodeURIComponent(product.id)}?v=${product.photoVersion}`
+    : null;
+}
