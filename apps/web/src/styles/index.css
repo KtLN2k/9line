@@ -361,6 +361,18 @@
   object-fit: cover;
   object-position: 38% center;
 }
+/* The 393px screen scales down to 132px. Keep tap targets at least 24px after scaling. */
+.landing-hero-phone [data-demo="open-booking"] {
+  min-height: 74px;
+}
+.landing-hero-phone [data-demo-control]:not([data-demo-replay]) {
+  bottom: 100px;
+  left: 0;
+  width: 74px;
+  height: 74px;
+  border: 14px solid transparent;
+  background-clip: padding-box;
+}
 .landing-hero-studio {
   transition: opacity 720ms ease-in-out;
 }
