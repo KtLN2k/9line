@@ -1,4 +1,19 @@
+import { addDays } from '@9line/shared';
 import { ChevronBack, ChevronForward } from '../ui/DirIcons';
+
+export function monthCaption(start: { year: number; month: number; day: number }) {
+  const end = addDays(start, 6);
+  const fmt = (d: { year: number; month: number }, withYear: boolean) =>
+    new Intl.DateTimeFormat('he-IL', {
+      month: 'long',
+      ...(withYear ? { year: 'numeric' } : {}),
+      timeZone: 'UTC',
+    }).format(Date.UTC(d.year, d.month - 1, 1));
+  if (end.month === start.month) return fmt(start, true);
+  return start.year === end.year
+    ? `${fmt(start, false)}–${fmt(end, true)}`
+    : `${fmt(start, true)} – ${fmt(end, true)}`;
+}
 
 export interface DayOption {
   key: string;
@@ -60,7 +75,7 @@ export function DayStrip({
             <ChevronForward className="size-5" aria-hidden />
           </button>
         </div>
-        <fieldset className="grid grid-cols-7 gap-1.5">
+        <fieldset className="grid min-w-0 grid-cols-7 gap-0.5">
           <legend className="sr-only">{label}</legend>
           {days.map((d) => (
             <DayChip key={d.key} d={d} selected={d.key === selected} onSelect={onSelect} />
@@ -125,6 +140,7 @@ function DayChip({
       type="button"
       aria-pressed={selected}
       disabled={!d.available}
+      aria-label={d.ariaLabel}
       data-demo="day"
       onClick={() => onSelect(d.key)}
       className={`press flex min-h-14 flex-col items-center justify-center rounded-[var(--radius-control)] border text-[13px] leading-tight transition-colors duration-[var(--duration-fast)] ${
@@ -161,9 +177,7 @@ export function TimeSlots({
   columns?: 3 | 4;
 }) {
   return (
-    <fieldset
-      className={`grid gap-2 ${columns === 4 ? 'grid-cols-3 @min-[40rem]:grid-cols-4' : 'grid-cols-3'}`}
-    >
+    <fieldset className={`grid gap-2 ${columns === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
       <legend className="sr-only">{label}</legend>
       {slots.map((s) => {
         const isSel = s.key === selected;

@@ -18,15 +18,6 @@ export function Catalog({
   children: ReactNode;
 }) {
   if (!products.length) return children;
-  const single = products.length === 1;
-  const width = products.length < 3 ? 'mx-auto max-w-2xl' : products.length === 3 ? 'mx-auto max-w-5xl' : '';
-  const columns = single
-    ? 'grid-cols-1'
-    : products.length === 2
-      ? 'grid-cols-2'
-      : products.length === 3
-        ? 'grid-cols-2 @2xl:grid-cols-3'
-        : 'grid-cols-2 @2xl:grid-cols-3 @5xl:grid-cols-4';
   return (
     <div id={id} className="mt-8 scroll-mt-5">
       <div
@@ -85,7 +76,7 @@ export function Catalog({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the read-only tab panel has no focusable descendants
         tabIndex={0}
         hidden={!showingProducts}
-        className={`catalog-panel mt-8 ${width}`}
+        className="catalog-panel mt-6"
       >
         <Heading level={2} className="text-[1.625rem] font-black tracking-tight @5xl:text-[2rem]">
           המוצרים שלנו
@@ -94,41 +85,40 @@ export function Catalog({
           <Store className="size-4 shrink-0 text-accent-ink" aria-hidden />
           לתצוגה בלבד. אפשר לרכוש את המוצרים בעסק.
         </p>
-        <ul className={`mt-5 grid gap-3 @2xl:gap-5 ${columns}`}>
+        <ul className="mt-4 grid gap-x-8 @2xl:grid-cols-2 @5xl:grid-cols-3">
           {products.map((p) => {
             const photo = productPhotoUrl(p);
             return (
-              <li
-                key={p.id}
-                className={`min-w-0 overflow-hidden rounded-2xl border border-line bg-white ${single ? 'grid grid-cols-[38%_1fr] items-center' : 'flex flex-col'}`}
-              >
+              <li key={p.id} className="flex min-w-0 items-center gap-3 border-t border-line py-3">
                 {photo ? (
                   <img
                     loading="lazy"
                     decoding="async"
                     alt=""
                     src={photo}
-                    className="aspect-square w-full object-cover"
+                    className="size-[4.25rem] shrink-0 rounded-xl object-cover @2xl:size-20"
                   />
                 ) : (
                   <div
                     aria-hidden
-                    className="grid aspect-square place-items-center bg-accent-soft text-accent-ink"
+                    className="grid size-[4.25rem] shrink-0 place-items-center rounded-xl @2xl:size-20 bg-accent-soft text-accent-ink"
                   >
-                    <Package className="size-12" strokeWidth={1.3} />
+                    <Package className="size-7" strokeWidth={1.3} />
                   </div>
                 )}
-                <div
-                  className={`flex min-w-0 flex-1 flex-col gap-1 p-3 wrap-anywhere ${single ? '@2xl:gap-2 @2xl:p-7' : '@2xl:p-4'}`}
-                >
-                  <Heading level={3} className="text-base leading-tight font-extrabold @2xl:text-lg">
+                <div className="min-w-0 flex-1 wrap-anywhere">
+                  <Heading level={3} className="text-base leading-snug font-extrabold">
                     {p.name}
                   </Heading>
-                  {p.description && <p className="whitespace-pre-line text-sm text-muted">{p.description}</p>}
-                  <p className="mt-auto pt-2 text-lg font-black text-accent-ink">
-                    {formatPrice(p.priceAgorot)}
-                  </p>
+                  {p.description && (
+                    <p className="mt-1 whitespace-pre-line text-sm leading-snug text-muted">
+                      {p.description}
+                    </p>
+                  )}
                 </div>
+                <p className="shrink-0 text-base font-extrabold text-accent-ink">
+                  {formatPrice(p.priceAgorot)}
+                </p>
               </li>
             );
           })}

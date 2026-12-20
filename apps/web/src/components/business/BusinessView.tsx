@@ -30,7 +30,6 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
-  Users,
   X,
 } from 'lucide-react';
 import {
@@ -55,7 +54,7 @@ import { BottomNav, BottomNavSpacer } from '../../routes/app/BottomNav';
 import { AdSlot } from '../AdSlot';
 import { AddOnPicker } from '../booking/AddOnPicker';
 import { BookingFlow } from '../booking/BookingFlow';
-import { pickServices, staffForVisit } from '../booking/backend';
+import { pickServices } from '../booking/backend';
 import { MyBookingsButton } from '../MyBookingsLookup';
 import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
 import { ArrowForward } from '../ui/DirIcons';
@@ -350,11 +349,6 @@ export function BusinessView({
       <Wrap>
         <InfoStrip business={b} contact={contact} id={ids.info} />
         <AboutSection business={b} canBook={canBook} embedded={embedded} />
-        <TeamSection
-          business={b}
-          serviceIds={serviceIds}
-          onBook={canBook ? (staffId) => openBooking({ startsAt: null, staffId }) : null}
-        />
       </Wrap>
     </div>
   );
@@ -1009,7 +1003,7 @@ function Price({ service: s, className = '' }: { service: PublicService; classNa
 
 function ServiceThumb({ service: s }: { service: PublicService }) {
   return (
-    <span className="size-12 shrink-0 overflow-hidden rounded-xl bg-paper @min-[24rem]:size-14 @5xl:h-[72px] @5xl:w-24">
+    <span className="size-12 shrink-0 overflow-hidden rounded-xl bg-paper @min-[24rem]:size-14 @5xl:size-16">
       {s.image ? (
         <img
           src={imageSrc(s.image)}
@@ -1089,8 +1083,7 @@ function ServicesSection({
       </section>
     );
   }
-  const row =
-    'flex items-center gap-3 rounded-[18px] border border-line bg-white p-3 pe-3.5 shadow-[0_1px_2px_rgb(21_25_54/4%)] @5xl:gap-5 @5xl:pe-5';
+  const row = 'flex items-center gap-3 border-b border-line py-3 px-1 @5xl:gap-4 @5xl:px-2';
   if (!selectable) {
     return (
       <section
@@ -1099,7 +1092,7 @@ function ServicesSection({
         data-reveal=""
       >
         {heading}
-        <ul className="mt-4 flex flex-col gap-2.5 @5xl:mt-6 @5xl:gap-3">
+        <ul className="mt-3 flex flex-col">
           {b.services.map((s) => (
             <li key={s.id} className={row}>
               {showThumbs && <ServiceThumb service={s} />}
@@ -1119,12 +1112,12 @@ function ServicesSection({
       data-reveal=""
     >
       {heading}
-      <fieldset className="mt-4 flex flex-col gap-2.5 @5xl:mt-6 @5xl:gap-3">
+      <fieldset className="mt-3 flex flex-col">
         <legend className="sr-only">{tb.chooseService}</legend>
         {b.services.map((s) => (
           <label
             key={s.id}
-            className={`group ${row} cursor-pointer transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent hover:border-ink/30 has-checked:border-accent has-checked:bg-accent-soft has-checked:hover:border-accent`}
+            className={`group ${row} cursor-pointer transition-colors duration-[var(--duration-fast)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent hover:bg-paper has-checked:bg-accent-soft/60 has-checked:border-accent`}
           >
             <input
               type="radio"
@@ -1134,30 +1127,13 @@ function ServicesSection({
               onChange={() => onSelect(s.id)}
               className="sr-only"
             />
-            {/* Mobile: a check marks the chosen service. */}
-            <span
-              aria-hidden
-              className="flex size-7 shrink-0 scale-75 items-center justify-center rounded-full bg-accent opacity-0 transition-[opacity,transform] duration-[var(--duration-fast)] group-has-checked:scale-100 group-has-checked:opacity-100 @5xl:hidden"
-            >
-              <Check className="size-4 text-white" strokeWidth={3.5} />
-            </span>
             {showThumbs && <ServiceThumb service={s} />}
             <ServiceBody service={s} />
             <span aria-hidden className="hidden h-8 w-px bg-line @min-[24rem]:block @5xl:h-8" />
-            <Price service={s} className="text-[17px] font-black @5xl:min-w-20 @5xl:text-[22px]" />
-            {/* Desktop: a radio dot. */}
-            <span
-              aria-hidden
-              className="hidden size-6 shrink-0 items-center justify-center rounded-full border-2 border-ink/25 transition-colors duration-[var(--duration-fast)] group-has-checked:border-accent @5xl:flex"
-            >
-              <span className="size-3 scale-0 rounded-full bg-accent transition-transform duration-[var(--duration-fast)] group-has-checked:scale-100" />
-            </span>
-            {/* Mobile: the add affordance; the whole row is the control. */}
-            <span
-              aria-hidden
-              className="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-line text-accent-ink transition-colors group-has-checked:border-accent group-has-checked:bg-accent-soft @5xl:hidden"
-            >
-              <Plus className="size-5" strokeWidth={2.25} />
+            <Price service={s} className="text-[16px] font-black @5xl:text-[18px]" />
+            <span className="flex size-5 shrink-0 items-center justify-center text-accent-ink" aria-hidden>
+              <Check className="hidden size-5 group-has-checked:block" strokeWidth={3} />
+              <Plus className="size-4 group-has-checked:hidden" />
             </span>
           </label>
         ))}
@@ -1197,8 +1173,6 @@ function AboutSection({
   if (canBook) perks.push({ icon: <ShieldCheck className={ic} aria-hidden />, ...t.perks.noPrepay });
   if (b.services.length > 1)
     perks.push({ icon: <Sparkles className={ic} aria-hidden />, ...t.perks.services(b.services.length) });
-  if (b.staff.length > 1)
-    perks.push({ icon: <Users className={ic} aria-hidden />, ...t.perks.team(b.staff.length) });
   if (canBook && b.services.filter((x) => x.combinable).length > 1)
     perks.push({ icon: <Plus className={ic} aria-hidden />, ...t.perks.combine });
   const description = (b.description ?? '').trim();
@@ -1359,64 +1333,6 @@ function SocialLinks({ business: b }: { business: PublicBusiness }) {
         })}
       </ul>
     </div>
-  );
-}
-
-function TeamSection({
-  business: b,
-  serviceIds,
-  onBook,
-}: {
-  business: PublicBusiness;
-  serviceIds: string[];
-  onBook: ((staffId: string) => void) | null;
-}) {
-  if (b.staff.length < 2 && !b.staff[0]?.photo && !b.staff[0]?.title) return null;
-  const available = staffForVisit(b, serviceIds);
-  return (
-    <section aria-label={t.team} className="biz-team" data-reveal="">
-      <Heading level={2} className="text-2xl font-bold">
-        {t.team}
-      </Heading>
-      <ul className="mt-4 flex gap-3 overflow-x-auto pb-2 no-scrollbar">
-        {b.staff.map((m) => {
-          const face = m.photo ? (
-            <img src={m.photo} alt="" loading="lazy" decoding="async" className="biz-team-photo" />
-          ) : (
-            <span aria-hidden className="biz-team-photo biz-team-initial">
-              {m.name.slice(0, 1)}
-            </span>
-          );
-          const text = (
-            <>
-              <span className="mt-2 block truncate text-[15px] font-bold">{m.name}</span>
-              {m.title && <span className="block truncate text-[13px] text-muted">{m.title}</span>}
-            </>
-          );
-          return (
-            <li key={m.id} className="biz-team-card">
-              {onBook && available.includes(m) ? (
-                <button type="button" className="biz-team-button" onClick={() => onBook(m.id)}>
-                  {face}
-                  <span className="sr-only">{t.teamBookPrefix} </span>
-                  {text}
-                  <span className="biz-team-book" aria-hidden>
-                    <CalendarPlus className="size-3.5" />
-                    {t.teamBookShort}
-                  </span>
-                </button>
-              ) : (
-                <>
-                  {face}
-                  {text}
-                  {onBook && <span className="text-xs text-muted">לא בשירות שנבחר</span>}
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }
 

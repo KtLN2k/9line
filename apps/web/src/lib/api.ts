@@ -115,7 +115,8 @@ export function imageSrc(ref: { id: string; src?: string }): string {
 }
 
 export function productPhotoUrl(product: { id: string; photoVersion: number | null }) {
-  if (product.id === 'sample-polish') return '/demo/mila/polish.webp';
+  const sample = /^sample-(product-[0-5])$/.exec(product.id);
+  if (sample) return `/demo/mila/${sample[1]}.webp`;
   return product.photoVersion
     ? `${apiBase()}/api/v1/product-photo/${encodeURIComponent(product.id)}?v=${product.photoVersion}`
     : null;

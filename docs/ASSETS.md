@@ -24,6 +24,7 @@ for automated tests and `docs/screenshots/business-studio-*`. They are not part 
 served to real users. Real businesses show only photos their owners upload.
 
 ## MILA sample page (`/b/demo-mila`) and the landing demo
+- `apps/web/public/demo/mila/product-{0..5}.webp`: original AI-generated product illustrations for the optional team demo, exported as individual WebP thumbnails.
 - `apps/web/public/demo/mila/logo.webp`: original "MILA" wordmark, set in Heebo 500 and rendered for 9line. Own work.
 - `apps/web/public/demo/mila/{studio,hands,polish,svc-gel,svc-manicure,svc-builder}.webp`: crops of the
   **owner-provided approved design reference** (the same source as the e2e assets below). They are served publicly

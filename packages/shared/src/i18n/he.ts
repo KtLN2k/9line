@@ -176,8 +176,6 @@ export const he = {
     opensOn: (weekday: string) => `ביום ${weekday}`,
     heroBook: 'קביעת תור',
     heroInfo: 'מיקום ושעות',
-    teamBookPrefix: 'קביעת תור אצל',
-    teamBookShort: 'לקביעה',
     contact: 'פרטי קשר',
     call: 'התקשרות',
     whatsapp: 'וואטסאפ',
@@ -188,7 +186,6 @@ export const he = {
     tiktok: 'טיקטוק',
     followUs: 'עוקבים אחרינו',
     followNote: 'עוד מהעסק, ישירות ברשתות שלו',
-    team: 'הצוות שלנו',
     // "About the business": highlights built from the page's real setup (never typed in by the
     // business), each a title and a line or two under it.
     perksTitle: 'טוב לדעת',
@@ -204,10 +201,6 @@ export const he = {
       services: (n: number) => ({
         title: `${n} שירותים לבחירה`,
         note: 'ליד כל שירות מופיעים המחיר והמשך, אז יודעים מראש למה לצפות.',
-      }),
-      team: (n: number) => ({
-        title: `צוות של ${n}`,
-        note: 'בוחרים אצל מי לקבוע, או קובעים אצל מי שפנוי בשעה שבחרתם.',
       }),
       combine: {
         title: 'כמה שירותים בתור אחד',
@@ -238,7 +231,7 @@ export const he = {
   },
   booking: {
     title: 'קביעת תור',
-    steps: ['שירות', 'איש צוות', 'תאריך ושעה', 'פרטים', 'אישור'],
+    steps: ['שירות', 'תאריך ושעה', 'פרטים', 'אישור'],
     stepOf: (n: number, total: number) => `שלב ${n} מתוך ${total}`,
     back: 'חזרה',
     next: 'המשך',
@@ -277,12 +270,9 @@ export const he = {
     payAtBusiness: 'בלי תשלום מראש ובלי כרטיס אשראי. משלמים ישירות בעסק.',
     noPrepay: 'בלי תשלום מראש · משלמים בעסק',
     trailService: 'שירות',
-    trailStaff: 'אצל',
     trailTime: 'מועד',
     trailEditPrefix: 'שינוי',
     nearestTitle: 'התור הפנוי הקרוב',
-    nearestPick: 'לקבוע אותו',
-    nearestLoading: 'מחפשים את התור הפנוי הקרוב…',
     nearestAnyStaff: 'אצל מי שפנוי',
     tomorrow: 'מחר',
     dayParts: { morning: 'בוקר', noon: 'צהריים', evening: 'ערב' },

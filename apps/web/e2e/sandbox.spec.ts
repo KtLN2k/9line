@@ -116,3 +116,51 @@ test.describe('sandbox: sample page and landing phone demo', () => {
     await expect(phone.getByRole('dialog')).toHaveCount(0);
   });
 });
+
+test('team sample shows six products and changes providers in the schedule without a separate step', async ({
+  page,
+  isMobile,
+}) => {
+  const calls = watchApi(page);
+  await page.goto('/b/demo-mila?team=1');
+  await expect(page.getByRole('radio')).toHaveCount(6);
+  await expect(page.getByText('הצוות שלנו')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'מוצרים' }).click();
+  const catalog = page.getByRole('tabpanel', { name: 'מוצרים' });
+  await expect(catalog.getByRole('listitem')).toHaveCount(6);
+  await expect(catalog.getByRole('button')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      catalog
+        .locator('img')
+        .evaluateAll(
+          (images) =>
+            images.filter((i) => (i as HTMLImageElement).naturalWidth && i.clientWidth <= 80).length,
+        ),
+    )
+    .toBe(6);
+  await page.getByRole('tab', { name: 'שירותים' }).click();
+  await page.locator('label').filter({ hasText: 'טיפול ספא לידיים' }).click();
+  const dialog = page.getByRole('dialog');
+  if (isMobile) await page.locator('[data-demo=open-booking-phone]').click();
+  const schedule = isMobile ? dialog : page.locator('#booking');
+  const staff = schedule.getByRole('group', { name: 'אצל מי?' });
+  await expect(staff.getByRole('button')).toHaveCount(6);
+  await expect(staff.getByRole('button', { name: 'לא משנה לי' })).toHaveAttribute('aria-pressed', 'true');
+  await schedule.locator('[data-demo=slot]').first().click();
+  const next = schedule.locator(isMobile ? '[data-demo=time-next]' : '[data-demo=inline-next]');
+  await expect(next).toBeEnabled();
+  await staff.getByRole('button', { name: 'עדן' }).click();
+  await expect(next).toBeDisabled();
+  await schedule.locator('[data-demo=day]:enabled').nth(1).click();
+  await schedule.locator('[data-demo=slot]').first().click();
+  await next.click();
+  await expect(dialog).toContainText('עדן');
+  await expect(dialog).toContainText('טיפול ספא לידיים');
+  await dialog.getByRole('button', { name: 'חזרה', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'עדן' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('[data-demo=slot][aria-pressed=true]')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'לא משנה לי' }).click();
+  await expect(dialog.locator('[data-demo=time-next]')).toBeDisabled();
+  expect(calls).toEqual([]);
+});

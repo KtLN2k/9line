@@ -46,6 +46,10 @@ test('business page with a team of three stays inside a phone screen', async ({ 
     });
   await page.context().clearCookies();
   await page.goto(`/b/${slug}`);
-  await expect(page.getByRole('region', { name: /צוות/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: /צוות/ })).toHaveCount(0);
+  await page.locator('[data-demo=open-booking-phone]').click();
+  const picker = page.getByRole('dialog').getByRole('group', { name: 'אצל מי?' });
+  await expect(picker.getByRole('button', { name: 'שירה' })).toBeVisible();
+  await expect(page.getByRole('dialog').locator('[data-demo=slot]').first()).toBeVisible();
   await expectNoHorizontalScroll(page);
 });
