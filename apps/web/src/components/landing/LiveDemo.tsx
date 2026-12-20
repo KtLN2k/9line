@@ -107,6 +107,7 @@ export function LiveDemo({
   const cursor = useRef<HTMLSpanElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const [run, setRun] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
   const [inView, setInView] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
   /** Autoplay is allowed once per visit, never with reduced motion. */
@@ -120,6 +121,17 @@ export function LiveDemo({
     const io = new IntersectionObserver(([e]) => setInView(!!e?.isIntersecting), { threshold: 0.45 });
     io.observe(el);
     return () => io.disconnect();
+  }, []);
+
+  // The page already has a booking CTA in its header. Reveal the fixed action
+  // after scrolling past it, so it cannot cover the phone's first screen.
+  useEffect(() => {
+    const page = scroller.current;
+    if (!page) return;
+    const update = () => setScrolled(page.scrollTop > 200);
+    update();
+    page.addEventListener('scroll', update, { passive: true });
+    return () => page.removeEventListener('scroll', update);
   }, []);
 
   // Start on first sight; a run cut short by scrolling away starts over the next time it is seen.
@@ -238,7 +250,7 @@ export function LiveDemo({
       const services = await waitFor(() => qa<HTMLInputElement>('input[type=radio]'), signal);
       const pick = (business.staff.length > 1 ? services[0] : (services[1] ?? services[0]))?.closest('label');
       if (!pick) throw new Stopped();
-      await glide(page, pick.offsetTop - 300, signal, 1500);
+      await glide(page, Math.max(240, pick.offsetTop - 300), signal, 1500);
       await sleep(450, signal);
       await tap(pick, 650);
 
@@ -338,7 +350,7 @@ export function LiveDemo({
   const control =
     'press pointer-events-auto flex items-center justify-center rounded-full text-white transition-[opacity,transform,background-color] duration-[var(--duration-button)] ease-[var(--ease-swift)]';
   return (
-    <div ref={host} style={{ width }}>
+    <div ref={host} style={{ width }} data-demo-top={scrolled ? undefined : ''}>
       <div
         className="relative"
         onPointerDownCapture={takeOverIf}

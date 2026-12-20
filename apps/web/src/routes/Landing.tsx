@@ -51,37 +51,39 @@ export function Landing() {
                 >
                   <SwapLabel label={he.nav.startFree} next={he.nav.startFreeHover} />
                 </LinkButton>
-                <Link
-                  to={`/b/${active.business.slug}`}
-                  onFocus={() => setManual(true)}
-                  onPointerEnter={() => setManual(true)}
-                  aria-label={`${t.heroSecondary} · ${active.business.name}`}
-                  className="group inline-flex min-h-11 items-center justify-center gap-1.5 px-2 text-[17px] font-bold"
-                >
-                  <span className="underline decoration-2 underline-offset-[6px] group-hover:decoration-accent">
-                    {t.heroSecondary}
-                  </span>
-                  <ArrowForward
-                    className="size-5 transition-transform group-hover:-translate-x-0.5"
-                    aria-hidden
-                  />
-                </Link>
-                <fieldset aria-label="בחירת עמוד לדוגמה" className="hero-examples">
-                  {examples.map((example, i) => (
-                    <button
-                      key={example.business.slug}
-                      type="button"
-                      aria-pressed={active === example}
-                      onClick={() => {
-                        setManual(true);
-                        setSlide(i);
-                      }}
-                    >
-                      <span className="hero-indicator" aria-hidden />
-                      {example.label}
-                    </button>
-                  ))}
-                </fieldset>
+                <div className="flex w-full max-w-[26rem] flex-wrap items-center justify-between gap-x-2">
+                  <Link
+                    to={`/b/${active.business.slug}`}
+                    onFocus={() => setManual(true)}
+                    onPointerEnter={() => setManual(true)}
+                    aria-label={`${t.heroSecondary} · ${active.business.name}`}
+                    className="group inline-flex min-h-11 items-center justify-center gap-1.5 px-2 text-[17px] font-bold"
+                  >
+                    <span className="underline decoration-2 underline-offset-[6px] group-hover:decoration-accent">
+                      {t.heroSecondary}
+                    </span>
+                    <ArrowForward
+                      className="size-5 transition-transform group-hover:-translate-x-0.5"
+                      aria-hidden
+                    />
+                  </Link>
+                  <fieldset aria-label="בחירת עמוד לדוגמה" className="hero-examples">
+                    {examples.map((example, i) => (
+                      <button
+                        key={example.business.slug}
+                        type="button"
+                        aria-pressed={active === example}
+                        onClick={() => {
+                          setManual(true);
+                          setSlide(i);
+                        }}
+                      >
+                        <span className="hero-indicator" aria-hidden />
+                        {example.label}
+                      </button>
+                    ))}
+                  </fieldset>
+                </div>
               </div>
             </div>
             <HeroVisual
