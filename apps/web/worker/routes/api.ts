@@ -6,6 +6,7 @@ import { errorResponse } from '../lib/errors';
 import { body } from '../lib/http';
 import { log } from '../lib/log';
 import { nativeClient } from '../lib/native';
+import { ensureProductSchema } from '../lib/product-schema';
 import { rateLimit } from '../lib/ratelimit';
 import { csrfGuard, loadSession } from '../lib/session';
 import type { AppEnv } from '../lib/types';
@@ -83,6 +84,26 @@ api.get('/media/:id', async (c) => {
       'content-type': row.mime_type,
       'cache-control': 'public, max-age=31536000, immutable',
       vary: 'Origin',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'",
+    },
+  });
+});
+
+// A hidden product (or a draft page) is visible only to its owner, even via a saved photo URL.
+api.get('/product-photo/:id', async (c) => {
+  await ensureProductSchema(c.env.DB);
+  const row =
+    await c.env.DB.prepare(`SELECT p.mime_type, p.photo FROM products p JOIN businesses b ON b.id=p.business_id
+    WHERE p.id=?1 AND p.photo IS NOT NULL AND ((b.status='published' AND p.shown=1)
+    OR EXISTS (SELECT 1 FROM memberships m WHERE m.business_id=p.business_id AND m.user_id=?2 AND m.role='business_owner'))`)
+      .bind(c.req.param('id'), c.get('user')?.id ?? null)
+      .first<{ mime_type: string; photo: ArrayBuffer | number[] }>();
+  if (!row) return errorResponse(c, 'NOT_FOUND');
+  return new Response(new Uint8Array(row.photo), {
+    headers: {
+      'content-type': row.mime_type,
+      'cache-control': 'private, no-store',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'",
     },

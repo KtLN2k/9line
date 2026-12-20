@@ -564,3 +564,27 @@ describe('limits on one person filling a calendar', () => {
     expect(statuses[10]).toBe(429);
   });
 });
+
+it('reserves a named worker, then uses another free worker for the same time without a preference', async () => {
+  const b = await setupBusiness('team-choice');
+  const base = `/api/v1/biz/${b.businessId}/staff`;
+  const { id } = (await (await b.client.post(base, { displayName: 'רוני' })).json()) as { id: string };
+  await b.client.put(`${base}/${id}/services`, { serviceIds: [b.serviceId] });
+  const url = `/api/v1/public/businesses/${b.slug}`;
+  const { business } = (await (await new Client().get(url)).json()) as {
+    business: { staff: { id: string; serviceIds?: string[] }[] };
+  };
+  expect(business.staff.find((s) => s.id === id)?.serviceIds).toEqual([b.serviceId]);
+  const date = localDatePlus(4);
+  const first = (await slotsFor(b.slug, b.serviceId, date))[0];
+  if (!first) throw new Error('no slot');
+  expect(first.staffIds).toHaveLength(2);
+  const reserve = (staffId: string | null) =>
+    new Client().post(`${url}/bookings`, booking(b.serviceId, first.startsAt, { staffId }));
+  expect((await reserve(id)).status).toBe(201);
+  const remaining = (await slotsFor(b.slug, b.serviceId, date)).find((s) => s.startsAt === first.startsAt);
+  expect(remaining?.staffIds).toEqual(first.staffIds.filter((s) => s !== id));
+  expect((await reserve(id)).status).toBe(409);
+  expect((await reserve(null)).status).toBe(201);
+  expect((await reserve(null)).status).toBe(409);
+});

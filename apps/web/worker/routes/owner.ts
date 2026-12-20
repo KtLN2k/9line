@@ -29,6 +29,7 @@ import {
   wallTimeToUtc,
 } from '@9line/shared';
 import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { summarize } from '../lib/analytics';
 import { auditStmt } from '../lib/audit';
@@ -51,10 +52,11 @@ import {
   withBookingTiming,
 } from '../lib/bookings';
 import { newId } from '../lib/crypto';
-import { ApiError } from '../lib/errors';
+import { ApiError, errorResponse } from '../lib/errors';
 import { body, defer } from '../lib/http';
 import { issueManageToken, manageLinksDerivable } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
+import { ensureProductSchema } from '../lib/product-schema';
 import { rateLimit } from '../lib/ratelimit';
 import { approveRequest, closeRequest } from '../lib/requests';
 import { authRequired, businessMember, requireOwner, requireUser } from '../lib/session';
@@ -825,6 +827,92 @@ owner.delete('/:businessId/staff/:staffId/time-off/:exceptionId', async (c) => {
     .bind(c.req.param('exceptionId'), bid(c), c.req.param('staffId'))
     .run();
   if (!r.meta.changes) throw new ApiError('NOT_FOUND');
+  return c.json({ ok: true });
+});
+
+// A product is saved with its optional cropped photo in one write, including on first publish.
+const ProductInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(500).nullish(),
+  priceAgorot: z.number().int().min(0).max(99_999_999),
+  shown: z.boolean().default(true),
+  // Omitted keeps the current image, null removes it.
+  photo: z
+    .string()
+    .min(1)
+    .max((MAX_MEDIA_BYTES * 4) / 3)
+    .base64()
+    .nullish(),
+});
+
+owner.get('/:businessId/products', async (c) => {
+  requireOwner(c);
+  await ensureProductSchema(c.env.DB);
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, name, description, price_agorot AS priceAgorot, shown, photo_version AS photoVersion FROM products WHERE business_id = ?1 ORDER BY created_at DESC, id',
+  )
+    .bind(bid(c))
+    .all();
+  return c.json({ products: results.map((p) => ({ ...p, shown: p.shown === 1 })) });
+});
+
+async function saveProduct(c: Context<AppEnv>, productId?: string) {
+  requireOwner(c);
+  await ensureProductSchema(c.env.DB);
+  const p = await body(c, ProductInput);
+  let photo: Uint8Array | null = null;
+  let mime: string | null = null;
+  if (p.photo) {
+    await rateLimit(c, 'media-upload', { limit: 60, windowSeconds: 3600, key: requireUser(c).id });
+    photo = Uint8Array.from(atob(p.photo), (ch) => ch.charCodeAt(0));
+    mime = sniff(photo);
+    if (!mime || photo.length > MAX_MEDIA_BYTES)
+      throw new ApiError('VALIDATION_FAILED', undefined, { photo: 'invalid' });
+  }
+  const id = productId ?? newId();
+  const now = Date.now();
+  const values = [
+    id,
+    bid(c),
+    p.name,
+    p.description || null,
+    p.priceAgorot,
+    Number(p.shown),
+    photo,
+    mime,
+    photo ? now : null,
+  ];
+  if (productId) {
+    const result =
+      await c.env.DB.prepare(`UPDATE products SET name=?3, description=?4, price_agorot=?5, shown=?6,
+      photo=CASE WHEN ?10 THEN photo ELSE ?7 END, mime_type=CASE WHEN ?10 THEN mime_type ELSE ?8 END,
+      photo_version=CASE WHEN ?10 THEN photo_version ELSE ?9 END WHERE id=?1 AND business_id=?2`)
+        .bind(...values, Number(p.photo === undefined))
+        .run();
+    if (!result.meta.changes) throw new ApiError('NOT_FOUND');
+    return c.json({ id });
+  }
+  const result =
+    await c.env.DB.prepare(`INSERT INTO products (id,business_id,name,description,price_agorot,shown,photo,mime_type,photo_version,created_at)
+    SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10 WHERE (SELECT COUNT(*) FROM products WHERE business_id=?2) < 100`)
+      .bind(...values, now)
+      .run();
+  if (!result.meta.changes) throw new ApiError('BUSINESS_RULE', undefined, { products: 'limit' });
+  return c.json({ id }, 201);
+}
+
+const productLimit = bodyLimit({ maxSize: 850_000, onError: (c) => errorResponse(c, 'VALIDATION_FAILED') });
+owner.post('/:businessId/products', productLimit, (c) => saveProduct(c));
+owner.patch('/:businessId/products/:productId', productLimit, (c) =>
+  saveProduct(c, c.req.param('productId')),
+);
+owner.delete('/:businessId/products/:productId', async (c) => {
+  requireOwner(c);
+  await ensureProductSchema(c.env.DB);
+  const result = await c.env.DB.prepare('DELETE FROM products WHERE id=?1 AND business_id=?2')
+    .bind(c.req.param('productId'), bid(c))
+    .run();
+  if (!result.meta.changes) throw new ApiError('NOT_FOUND');
   return c.json({ ok: true });
 });
 

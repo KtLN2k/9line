@@ -4,6 +4,7 @@ import { CalendarDays, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { fmtTime } from '../../lib/format';
 import { SlotsNotice, useWeekSlots } from '../booking/BookingFlow';
+import { staffForVisit } from '../booking/backend';
 import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
 import { Button, Skeleton } from '../ui';
 import { ArrowForward } from '../ui/DirIcons';
@@ -47,7 +48,9 @@ export function InlineSchedule({
   onContinue: (pick: { startsAt: number; staffId: string | null }) => void;
 }) {
   const multiStaff = b.staff.length > 1;
+  const staff = staffForVisit(b, serviceIds);
   const [staffId, setStaffId] = useState<string | null>(null);
+  if (staffId && !staff.some((s) => s.id === staffId)) setStaffId(null);
   const [value, setValue] = useState<number | null>(null);
   const w = useWeekSlots(b, serviceIds, staffId, refreshKey);
   // A new service, add-on or staff choice invalidates the chosen time.
@@ -58,6 +61,12 @@ export function InlineSchedule({
     setValue(null);
   }
 
+  if (!staff.length)
+    return (
+      <p id={ids.section} className="rounded-2xl bg-paper p-5">
+        אין איש צוות שמציע את כל השירותים שבחרת. אפשר לשנות את הבחירה או לקבוע תורים נפרדים.
+      </p>
+    );
   return (
     <section
       id={ids.section}
@@ -71,17 +80,17 @@ export function InlineSchedule({
 
       {multiStaff && (
         <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">{tb.chooseStaff}</legend>
+          <legend className="mb-2 text-[15px] font-bold">{tb.chooseStaff}</legend>
           {[
             { id: null as string | null, name: tb.anyStaff, photo: null as string | null | undefined },
-            ...b.staff,
+            ...staff,
           ].map((s) => (
             <button
               key={s.id ?? 'any'}
               type="button"
               aria-pressed={s.id === staffId}
               onClick={() => setStaffId(s.id)}
-              className={`press min-h-10 rounded-full border px-4 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${
+              className={`press min-h-10 max-w-full wrap-anywhere rounded-full border px-4 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${
                 s.id === staffId ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink/40'
               }`}
             >

@@ -9,6 +9,7 @@ export { IntegrationsPage } from './app/Integrations';
 export { BookingsPage, CustomersPage, NotificationsPage } from './app/Lists';
 export { MyBusinessPage } from './app/MyBusiness';
 export { OverviewPage } from './app/Overview';
+export { ProductsPage } from './app/Products';
 export { AvailabilityPage, PageEditorPage, ServicesPage, SettingsPage } from './app/Settings';
 export { TeamPage } from './app/Team';
 export { OnboardingPage } from './onboarding/Onboarding';

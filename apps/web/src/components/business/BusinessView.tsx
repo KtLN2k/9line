@@ -55,10 +55,11 @@ import { BottomNav, BottomNavSpacer } from '../../routes/app/BottomNav';
 import { AdSlot } from '../AdSlot';
 import { AddOnPicker } from '../booking/AddOnPicker';
 import { BookingFlow } from '../booking/BookingFlow';
-import { pickServices } from '../booking/backend';
+import { pickServices, staffForVisit } from '../booking/backend';
 import { MyBookingsButton } from '../MyBookingsLookup';
 import { Button, Dialog, Logo, Ltr, Slashed } from '../ui';
 import { ArrowForward } from '../ui/DirIcons';
+import { Catalog } from './Catalog';
 import { Heading, HeadingOffset } from './heading';
 import { groupHours, type OpenStatus, openStatus } from './hours';
 import { InlineSchedule } from './InlineSchedule';
@@ -252,6 +253,12 @@ export function BusinessView({
       ? { key: 0, startsAt: initialBooking.startsAt, staffId: initialBooking.staffId }
       : null,
   );
+  const [productsOpen, setProductsOpen] = useState(false);
+  const showingProducts = productsOpen && !!b.products?.length;
+  const showServices = () => {
+    setProductsOpen(false);
+    requestAnimationFrame(() => glideTo(ids.services, true));
+  };
   const [bookingDone, setBookingDone] = useState(false);
   const [slotsStale, setSlotsStale] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -260,7 +267,7 @@ export function BusinessView({
   useScrollReveal(rootRef, !embedded);
 
   // The fixed booking bar must never hide focused or scrolled-to content (WCAG 2.2 focus not obscured).
-  const hasBar = canBook && !!service;
+  const hasBar = canBook && !!service && !showingProducts;
   useEffect(() => {
     if (!hasBar || embedded) return;
     const root = document.documentElement;
@@ -288,6 +295,7 @@ export function BusinessView({
     // A third-party script cannot be unloaded from a document. Start the form in a fresh page.
     if (!embedded && adsPolicyOpen()) {
       const params = new URLSearchParams({ book: '1', services: serviceIds.join(',') });
+      if (b.slug === SAMPLE_SLUG && b.staff.length > 1) params.set('team', '1');
       if (pick?.startsAt) params.set('startsAt', String(pick.startsAt));
       if (pick?.staffId) params.set('staff', pick.staffId);
       window.location.assign(`/b/${encodeURIComponent(b.slug)}?${params}`);
@@ -303,6 +311,10 @@ export function BusinessView({
   // The page's main booking action: the inline card where it shows (wide screens), else the sheet.
   const bookNow = canBook
     ? () => {
+        if (showingProducts) {
+          showServices();
+          return;
+        }
         const inline = document.getElementById(ids.booking);
         if (inline && inline.offsetParent !== null) inline.scrollIntoView({ block: 'start' });
         else openBooking();
@@ -340,6 +352,7 @@ export function BusinessView({
         <AboutSection business={b} canBook={canBook} embedded={embedded} />
         <TeamSection
           business={b}
+          serviceIds={serviceIds}
           onBook={canBook ? (staffId) => openBooking({ startsAt: null, staffId }) : null}
         />
       </Wrap>
@@ -381,59 +394,66 @@ export function BusinessView({
               {photo ? <div className="business-hero">{hero}</div> : hero}
               {!showcase && details}
               <Wrap className={showcase ? 'mila-booking pb-12' : 'pb-12'}>
-                <div className="mt-8 grid grid-cols-1 gap-10 @5xl:mt-10 @5xl:grid-cols-[minmax(0,1fr)_minmax(380px,440px)] @5xl:items-start @5xl:gap-12">
-                  <div className="flex min-w-0 flex-col gap-8">
-                    <ServicesSection
-                      business={b}
-                      selectable={canBook}
-                      selected={mainService?.id ?? null}
-                      onSelect={(id) => {
-                        setServiceId(id);
-                        setAddOnPick([]);
-                      }}
-                    />
-                    {canBook && mainService && service && candidates.length > 0 && (
-                      <AddOnPicker
-                        main={mainService.name}
-                        candidates={candidates}
-                        value={addOnIds}
-                        onChange={setAddOnPick}
-                        total={service}
-                        className="-mt-3"
-                      />
-                    )}
-                    {!b.isDemo && !b.sandbox && !embedded && (
-                      <AdSlot placement="business_after_services" category={b.category} />
-                    )}
-                    {!canBook && (
-                      <div className="@5xl:hidden">
-                        <BookingNotice preview={b.isPreview} />
-                      </div>
-                    )}
-                  </div>
-                  <aside className="hidden @5xl:sticky @5xl:top-6 @5xl:block">
-                    {canBook && service ? (
-                      <InlineSchedule
+                <Catalog
+                  id={ids.services}
+                  products={b.products ?? []}
+                  showingProducts={showingProducts}
+                  select={setProductsOpen}
+                >
+                  <div className="mt-8 grid grid-cols-1 gap-10 @5xl:mt-10 @5xl:grid-cols-[minmax(0,1fr)_minmax(380px,440px)] @5xl:items-start @5xl:gap-12">
+                    <div className="flex min-w-0 flex-col gap-8">
+                      <ServicesSection
                         business={b}
-                        service={service}
-                        serviceIds={serviceIds}
-                        refreshKey={refreshKey}
-                        ids={{ section: ids.booking, title: ids.scheduleTitle }}
-                        onContinue={(pick) => openBooking(pick)}
+                        selectable={canBook}
+                        selected={mainService?.id ?? null}
+                        onSelect={(id) => {
+                          setServiceId(id);
+                          setAddOnPick([]);
+                        }}
                       />
-                    ) : (
-                      <BookingNotice preview={b.isPreview} />
-                    )}
-                  </aside>
-                </div>
+                      {canBook && mainService && service && candidates.length > 0 && (
+                        <AddOnPicker
+                          main={mainService.name}
+                          candidates={candidates}
+                          value={addOnIds}
+                          onChange={setAddOnPick}
+                          total={service}
+                          className="-mt-3"
+                        />
+                      )}
+                      {!b.isDemo && !b.sandbox && !embedded && (
+                        <AdSlot placement="business_after_services" category={b.category} />
+                      )}
+                      {!canBook && (
+                        <div className="@5xl:hidden">
+                          <BookingNotice preview={b.isPreview} />
+                        </div>
+                      )}
+                    </div>
+                    <aside className="hidden @5xl:sticky @5xl:top-6 @5xl:block">
+                      {canBook && service ? (
+                        <InlineSchedule
+                          business={b}
+                          service={service}
+                          serviceIds={serviceIds}
+                          refreshKey={refreshKey}
+                          ids={{ section: ids.booking, title: ids.scheduleTitle }}
+                          onContinue={(pick) => openBooking(pick)}
+                        />
+                      ) : (
+                        <BookingNotice preview={b.isPreview} />
+                      )}
+                    </aside>
+                  </div>
+                </Catalog>
               </Wrap>
               {showcase && details}
             </MainTag>
           </div>
 
-          <BusinessFooter business={b} onBook={bookNow} />
+          <BusinessFooter business={b} onBook={bookNow} showServices={showServices} />
           {/* Room under the footer for the fixed booking bar, so the page's last line can scroll clear of it. */}
-          {canBook && service && (
+          {hasBar && service && (
             <div
               aria-hidden
               className={`h-[calc(7.5rem+env(safe-area-inset-bottom))] bg-paper @5xl:hidden ${embedded ? '' : 'max-md:hidden'}`}
@@ -443,7 +463,7 @@ export function BusinessView({
           {!embedded && <BottomNavSpacer className="bg-paper" />}
 
           {/* Outside .fade-in: an animated transform would become the containing block of position:fixed. */}
-          {canBook && service && (
+          {hasBar && service && (
             <div
               id={ids.bar}
               data-booking-bar=""
@@ -484,7 +504,7 @@ export function BusinessView({
                   },
                 },
                 { label: 'פרטים', Icon: Info, onClick: () => glideTo(ids.info, true) },
-                { label: 'שירותים', Icon: ListChecks, onClick: () => glideTo(ids.services, true) },
+                { label: 'שירותים', Icon: ListChecks, onClick: showServices },
                 {
                   label: he.pwa.savePage.tab,
                   Icon: Bookmark,
@@ -501,7 +521,7 @@ export function BusinessView({
                       Icon: CalendarPlus,
                       caption: true,
                       popup: true,
-                      onClick: () => openBooking(),
+                      onClick: showingProducts ? showServices : () => openBooking(),
                       data: { 'data-demo': 'open-booking-phone' },
                     }
                   : undefined
@@ -1059,7 +1079,11 @@ function ServicesSection({
   );
   if (b.services.length === 0) {
     return (
-      <section id={ids.services} aria-labelledby={ids.servicesTitle} data-reveal="">
+      <section
+        id={b.products?.length ? undefined : ids.services}
+        aria-labelledby={ids.servicesTitle}
+        data-reveal=""
+      >
         {heading}
         <p className="mt-3 text-muted">{t.noServices}</p>
       </section>
@@ -1069,7 +1093,11 @@ function ServicesSection({
     'flex items-center gap-3 rounded-[18px] border border-line bg-white p-3 pe-3.5 shadow-[0_1px_2px_rgb(21_25_54/4%)] @5xl:gap-5 @5xl:pe-5';
   if (!selectable) {
     return (
-      <section id={ids.services} aria-labelledby={ids.servicesTitle} data-reveal="">
+      <section
+        id={b.products?.length ? undefined : ids.services}
+        aria-labelledby={ids.servicesTitle}
+        data-reveal=""
+      >
         {heading}
         <ul className="mt-4 flex flex-col gap-2.5 @5xl:mt-6 @5xl:gap-3">
           {b.services.map((s) => (
@@ -1085,7 +1113,11 @@ function ServicesSection({
     );
   }
   return (
-    <section id={ids.services} aria-labelledby={ids.servicesTitle} data-reveal="">
+    <section
+      id={b.products?.length ? undefined : ids.services}
+      aria-labelledby={ids.servicesTitle}
+      data-reveal=""
+    >
       {heading}
       <fieldset className="mt-4 flex flex-col gap-2.5 @5xl:mt-6 @5xl:gap-3">
         <legend className="sr-only">{tb.chooseService}</legend>
@@ -1332,12 +1364,15 @@ function SocialLinks({ business: b }: { business: PublicBusiness }) {
 
 function TeamSection({
   business: b,
+  serviceIds,
   onBook,
 }: {
   business: PublicBusiness;
+  serviceIds: string[];
   onBook: ((staffId: string) => void) | null;
 }) {
-  if (b.staff.length < 2) return null;
+  if (b.staff.length < 2 && !b.staff[0]?.photo && !b.staff[0]?.title) return null;
+  const available = staffForVisit(b, serviceIds);
   return (
     <section aria-label={t.team} className="biz-team" data-reveal="">
       <Heading level={2} className="text-2xl font-bold">
@@ -1360,7 +1395,7 @@ function TeamSection({
           );
           return (
             <li key={m.id} className="biz-team-card">
-              {onBook ? (
+              {onBook && available.includes(m) ? (
                 <button type="button" className="biz-team-button" onClick={() => onBook(m.id)}>
                   {face}
                   <span className="sr-only">{t.teamBookPrefix} </span>
@@ -1374,6 +1409,7 @@ function TeamSection({
                 <>
                   {face}
                   {text}
+                  {onBook && <span className="text-xs text-muted">לא בשירות שנבחר</span>}
                 </>
               )}
             </li>
@@ -1553,7 +1589,15 @@ function glideTo(id: string, moveFocus = false) {
   }
 }
 
-function BusinessFooter({ business: b, onBook }: { business: PublicBusiness; onBook: (() => void) | null }) {
+function BusinessFooter({
+  business: b,
+  onBook,
+  showServices,
+}: {
+  showServices: () => void;
+  business: PublicBusiness;
+  onBook: (() => void) | null;
+}) {
   const { ids } = usePage();
   const nav = 'rounded-sm font-medium transition-colors hover:text-accent-ink';
   return (
@@ -1569,7 +1613,7 @@ function BusinessFooter({ business: b, onBook }: { business: PublicBusiness; onB
             className={nav}
             onClick={(e) => {
               e.preventDefault();
-              glideTo(ids.services, true);
+              showServices();
             }}
           >
             שירותים

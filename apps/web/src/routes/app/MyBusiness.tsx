@@ -4,6 +4,7 @@ import {
   ExternalLink,
   FileText,
   type LucideIcon,
+  Package,
   Plug,
   Scissors,
   Settings,
@@ -24,6 +25,7 @@ const tm = he.app.myBusiness;
 const ROWS: { to: string; key: keyof typeof tm.rows; Icon: LucideIcon }[] = [
   { to: '/app/page', key: 'page', Icon: FileText },
   { to: '/app/services', key: 'services', Icon: Scissors },
+  { to: '/app/products', key: 'products', Icon: Package },
   { to: '/app/availability', key: 'availability', Icon: Clock },
   { to: '/app/team', key: 'team', Icon: UsersRound },
   { to: '/app/settings', key: 'settings', Icon: Settings },

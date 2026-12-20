@@ -112,6 +112,7 @@ export function sandboxDays(
   from: LocalDate,
   days: number,
   now: number,
+  staffId: string | null = null,
 ) {
   const service = pickServices(b, serviceIds);
   if (!service) return [];
@@ -127,15 +128,28 @@ export function sandboxDays(
       busyTicks: new Set(),
       service: { durationMinutes: service.durationMinutes, bufferBeforeMinutes: 0, bufferAfterMinutes: 0 },
       policy: { slotIntervalMinutes: SANDBOX_SLOT_MINUTES, minLeadMinutes: 60, horizonDays: 180 },
-    }).filter((ms) => hash(`${b.slug}:${ms}`) % 4 !== 0);
-    return { date: iso, slots: starts.map((startsAt) => ({ startsAt, staffIds: b.staff.map((s) => s.id) })) };
+    });
+    const eligible = staffForVisit(b, serviceIds).filter((s) => !staffId || s.id === staffId);
+    const slots = starts
+      .map((startsAt) => {
+        const staffIds = eligible
+          .filter(
+            (s) =>
+              hash(b.staff.length === 1 ? `${b.slug}:${startsAt}` : `${b.slug}:${s.id}:${startsAt}`) % 4 !==
+              0,
+          )
+          .map((s) => s.id);
+        return { startsAt, staffIds };
+      })
+      .filter((slot) => slot.staffIds.length > 0);
+    return { date: iso, slots };
   });
 }
 
 const sandboxBackend: BookingBackend = {
   async weekSlots(b, q, signal) {
     await wait(250, signal);
-    return sandboxDays(b, q.serviceIds, q.from, q.days, Date.now());
+    return sandboxDays(b, q.serviceIds, q.from, q.days, Date.now(), q.staffId);
   },
   async create(b, req) {
     await wait(900);
@@ -163,4 +177,10 @@ export function pickServices(b: PublicBusiness, ids: readonly string[]): PublicS
 
 export function bookingBackend(b: PublicBusiness): BookingBackend {
   return b.sandbox ? sandboxBackend : apiBackend;
+}
+
+/** Match the server rule: an unrestricted team member can perform every service.
+ * An explicit empty list means all their assigned services are currently hidden. */
+export function staffForVisit(b: PublicBusiness, ids: readonly string[]) {
+  return b.staff.filter(({ serviceIds }) => !serviceIds || ids.every((id) => serviceIds.includes(id)));
 }

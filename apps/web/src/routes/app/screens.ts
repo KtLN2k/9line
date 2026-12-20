@@ -13,6 +13,7 @@ export const TABS = ['/app', '/app/calendar', '/app/customers', '/app/business']
 const MY_BUSINESS_CHILDREN = [
   '/app/page',
   '/app/services',
+  '/app/products',
   '/app/availability',
   '/app/team',
   '/app/settings',

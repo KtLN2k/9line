@@ -55,6 +55,15 @@ export const WeeklyHoursEntry = z.object({
 });
 export type WeeklyHoursEntry = z.infer<typeof WeeklyHoursEntry>;
 
+export const PublicProduct = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  priceAgorot: z.number().int().min(0),
+  photoVersion: z.number().nullable(),
+});
+export type PublicProduct = z.infer<typeof PublicProduct>;
+
 export const PublicBusiness = z.object({
   slug: z.string(),
   name: z.string(),
@@ -86,8 +95,15 @@ export const PublicBusiness = z.object({
     }),
   ),
   staff: z.array(
-    z.object({ id: z.string(), name: z.string(), photo: z.string().nullish(), title: z.string().nullish() }),
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      photo: z.string().nullish(),
+      title: z.string().nullish(),
+      serviceIds: z.array(z.string()).optional(),
+    }),
   ),
+  products: z.array(PublicProduct).optional(),
   services: z.array(PublicService),
   hours: z.array(WeeklyHoursEntry),
   /** Online booking accepted (owner can pause it; demo businesses never accept bookings). */

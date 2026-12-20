@@ -2,9 +2,11 @@ import {
   type BusinessCategory,
   GALLERY_LIMIT,
   type PublicBusiness,
+  type PublicProduct,
   parseTheme,
   validateSlug,
 } from '@9line/shared';
+import { ensureProductSchema } from './product-schema';
 
 interface BusinessRow {
   id: string;
@@ -73,7 +75,10 @@ export async function getPublishedBusiness(
     .first<BusinessRow>();
   if (!b) return null;
 
-  const [services, hours, media, staff] = await db.batch<Record<string, string | number | null>>([
+  await ensureProductSchema(db);
+  const [services, hours, media, staff, products, assignments] = await db.batch<
+    Record<string, string | number | null>
+  >([
     db
       .prepare(
         `SELECT id, name, description, duration_minutes, price_agorot, price_is_from, image_media_id, combinable
@@ -102,7 +107,21 @@ export async function getPublishedBusiness(
           WHERE s.business_id = ?1 AND s.is_active = 1 AND s.archived_at IS NULL ORDER BY s.sort_order, s.created_at`,
       )
       .bind(b.id),
+    db
+      .prepare(`SELECT id, name, description, price_agorot AS priceAgorot, photo_version AS photoVersion
+        FROM products WHERE business_id=?1 AND shown=1 ORDER BY created_at DESC, id`)
+      .bind(b.id),
+    db.prepare('SELECT staff_id, service_id FROM staff_services WHERE business_id=?1').bind(b.id),
   ]);
+  const allowed = new Map<string, string[]>();
+  const visible = new Set(services?.results.map((s) => s.id));
+  for (const row of assignments?.results ?? []) {
+    const id = row.staff_id as string;
+    const ids = allowed.get(id) ?? [];
+    // A restricted member whose services are all inactive must remain restricted.
+    if (visible.has(row.service_id)) ids.push(row.service_id as string);
+    allowed.set(id, ids);
+  }
   const mediaRows = (media?.results ?? []) as {
     id: string;
     kind: string;
@@ -149,6 +168,7 @@ export async function getPublishedBusiness(
       .map((m) => ({ id: m.id, alt: m.alt_he, width: m.width, height: m.height })),
     sandbox: false,
     theme: parseTheme(b.theme_json),
+    products: (products?.results ?? []) as PublicProduct[],
     staff: (
       (staff?.results ?? []) as {
         id: string;
@@ -159,6 +179,7 @@ export async function getPublishedBusiness(
     ).map((s) => ({
       id: s.id,
       name: s.display_name,
+      serviceIds: allowed.get(s.id),
       title: s.title || null,
       photo: s.photo_version ? `/api/v1/staff-photo/${s.id}?v=${s.photo_version}` : null,
     })),
