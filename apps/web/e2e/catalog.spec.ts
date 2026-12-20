@@ -19,7 +19,10 @@ test('add a team member and a product during setup, then switch tabs without los
   await staff.locator('input[type=file]').setInputFiles('e2e/assets/studio.webp');
   await page.getByRole('button', { name: 'שמירת התמונה' }).click();
   await expect(staff.getByText('החלפת תמונה')).toBeVisible();
-  await page.keyboard.press('Escape');
+  // The native crop dialog stays open during its exit animation and would consume Escape.
+  await expect(page.getByRole('button', { name: 'שמירת התמונה' })).toBeHidden();
+  await staff.getByRole('button', { name: 'סגירה', exact: true }).click();
+  await expect(staff).toBeHidden();
   await page.getByRole('button', { name: /מוצרים בעסק/ }).click();
   await page.getByRole('button', { name: 'הוספת מוצר' }).click();
   const dialog = page.getByRole('dialog', { name: 'הוספת מוצר' });
@@ -28,6 +31,7 @@ test('add a team member and a product during setup, then switch tabs without los
   await dialog.getByLabel(/תיאור המוצר/).fill('שמן טיפוח בניחוח הדרים');
   await dialog.locator('input[type=file]').setInputFiles('e2e/assets/studio.webp');
   await page.getByRole('button', { name: 'שמירת התמונה' }).click();
+  await expect(page.getByRole('button', { name: 'שמירת התמונה' })).toBeHidden();
   await dialog.getByRole('button', { name: 'שמירת מוצר' }).click();
   await expect(page.getByRole('button', { name: /שמן לזקן/ })).toBeVisible();
   await expectNoHorizontalScroll(page);
