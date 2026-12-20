@@ -1,7 +1,7 @@
-import { SAMPLE_SLUG } from '@9line/shared';
+import { BARBER_SAMPLE, SAMPLE_BUSINESS } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { AppWindow, Infinity as InfinityIcon, Tag } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { AdSlot } from '../components/AdSlot';
 import { HeroVisual } from '../components/landing/HeroVisual';
@@ -16,7 +16,16 @@ import { useTitle } from '../lib/useTitle';
 const t = he.landing;
 const valueIcons = [Tag, InfinityIcon, AppWindow];
 
+const examples = [
+  { business: SAMPLE_BUSINESS, label: 'MILA' },
+  { business: BARBER_SAMPLE, label: 'עידן טל' },
+] as const;
+
 export function Landing() {
+  const [slide, setSlide] = useState(0);
+  const [manual, setManual] = useState(false);
+  const advance = useCallback(() => setSlide((n) => n + 1), []);
+  const active = examples[slide % examples.length] ?? examples[0];
   useTitle(he.meta.siteTitle);
   return (
     <div className="public-brand landing">
@@ -42,21 +51,46 @@ export function Landing() {
                 >
                   <SwapLabel label={he.nav.startFree} next={he.nav.startFreeHover} />
                 </LinkButton>
-                <Link
-                  to={`/b/${SAMPLE_SLUG}`}
-                  className="group inline-flex min-h-11 items-center justify-center gap-1.5 px-2 text-[17px] font-bold"
-                >
-                  <span className="underline decoration-2 underline-offset-[6px] group-hover:decoration-accent">
-                    {t.heroSecondary}
-                  </span>
-                  <ArrowForward
-                    className="size-5 transition-transform group-hover:-translate-x-0.5"
-                    aria-hidden
-                  />
-                </Link>
+                <div className="flex w-full max-w-[26rem] flex-wrap items-center justify-between gap-x-2">
+                  <Link
+                    to={`/b/${active.business.slug}`}
+                    onFocus={() => setManual(true)}
+                    onPointerEnter={() => setManual(true)}
+                    aria-label={`${t.heroSecondary} · ${active.business.name}`}
+                    className="group inline-flex min-h-11 items-center justify-center gap-1.5 px-2 text-[17px] font-bold"
+                  >
+                    <span className="underline decoration-2 underline-offset-[6px] group-hover:decoration-accent">
+                      {t.heroSecondary}
+                    </span>
+                    <ArrowForward
+                      className="size-5 transition-transform group-hover:-translate-x-0.5"
+                      aria-hidden
+                    />
+                  </Link>
+                  <fieldset aria-label="בחירת עמוד לדוגמה" className="hero-examples">
+                    {examples.map((example, i) => (
+                      <button
+                        key={example.business.slug}
+                        type="button"
+                        aria-pressed={active === example}
+                        onClick={() => {
+                          setManual(true);
+                          setSlide(i);
+                        }}
+                      >
+                        <span className="hero-indicator" aria-hidden />
+                        {example.label}
+                      </button>
+                    ))}
+                  </fieldset>
+                </div>
               </div>
             </div>
-            <HeroVisual />
+            <HeroVisual
+              business={active.business}
+              intro={!manual && slide === 0}
+              onAdvance={manual ? undefined : advance}
+            />
           </div>
         </section>
 

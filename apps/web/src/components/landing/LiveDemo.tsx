@@ -1,4 +1,4 @@
-import { SAMPLE_BUSINESS } from '@9line/shared';
+import { type PublicBusiness, SAMPLE_BUSINESS } from '@9line/shared';
 import { Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from '../../lib/scroll';
@@ -6,12 +6,12 @@ import { BusinessView } from '../business/BusinessView';
 import { PhoneMockup } from './PhoneMockup';
 
 /**
- * The landing-page phone: the real MILA sample page (the same components as every business page)
+ * The landing-page phone: a real sample page (the same components as every business page)
  * in sandbox mode, used the way a person would: the page opens, scrolls, a service is chosen, a day
  * and a time, the details are typed in, the booking is confirmed and the success screen stays until
  * Replay. An arrow cursor glides to each control and clicks exactly where the click lands.
  *
- * It plays once, when it comes into view. Reduced motion: it waits for the visitor to press play.
+ * It plays when it comes into view. The hero can advance after a full run. Reduced motion: it waits for the visitor to press play.
  * The visitor's own touch, click, wheel or key takes over the phone. Sandbox mode means no request
  * is made, no time is held and nothing is stored or sent.
  */
@@ -89,12 +89,25 @@ const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 
 
 type Phase = 'idle' | 'playing' | 'done' | 'stopped';
 
-export function LiveDemo({ width, label }: { width: string; label: string }) {
+export function LiveDemo({
+  width,
+  label,
+  business = SAMPLE_BUSINESS,
+  intro = false,
+  onAdvance,
+}: {
+  width: string;
+  label: string;
+  business?: PublicBusiness;
+  intro?: boolean;
+  onAdvance?: () => void;
+}) {
   const screen = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLSpanElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const [run, setRun] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
   const [inView, setInView] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
   /** Autoplay is allowed once per visit, never with reduced motion. */
@@ -110,11 +123,32 @@ export function LiveDemo({ width, label }: { width: string; label: string }) {
     return () => io.disconnect();
   }, []);
 
+  // The page already has a booking CTA in its header. Reveal the fixed action
+  // after scrolling past it, so it cannot cover the phone's first screen.
+  useEffect(() => {
+    const page = scroller.current;
+    if (!page) return;
+    const update = () => setScrolled(page.scrollTop > 200);
+    update();
+    page.addEventListener('scroll', update, { passive: true });
+    return () => page.removeEventListener('scroll', update);
+  }, []);
+
   // Start on first sight; a run cut short by scrolling away starts over the next time it is seen.
   useEffect(() => {
     if (inView && autoplay && phase === 'idle') setPhase('playing');
     if (!inView && phase === 'playing') setPhase('idle');
   }, [inView, autoplay, phase]);
+
+  // A short first look introduces both pages promptly. Then let each booking finish
+  // before changing businesses. A pause, replay or interaction keeps the visitor in control.
+  const preview = intro && run === 0 && autoplay;
+  useEffect(() => {
+    if (!onAdvance || !inView || !autoplay || run || prefersReducedMotion()) return;
+    if (!(preview && phase === 'playing') && phase !== 'done') return;
+    const timer = window.setTimeout(onAdvance, preview ? 6000 : 4500);
+    return () => window.clearTimeout(timer);
+  }, [onAdvance, inView, autoplay, run, preview, phase]);
 
   const setCursor = (x: number, y: number, opacity?: number) => {
     const c = cursor.current;
@@ -129,7 +163,7 @@ export function LiveDemo({ width, label }: { width: string; label: string }) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one script per run
   useEffect(() => {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' || preview) return;
     const ctrl = new AbortController();
     const signal = ctrl.signal;
     const root = () => screen.current;
@@ -214,14 +248,16 @@ export function LiveDemo({ width, label }: { width: string; label: string }) {
 
       // The page: a slow look down to the services, then a service.
       const services = await waitFor(() => qa<HTMLInputElement>('input[type=radio]'), signal);
-      const pick = services[1]?.closest('label') ?? services[0]?.closest('label');
+      const pick = (business.staff.length > 1 ? services[0] : (services[1] ?? services[0]))?.closest('label');
       if (!pick) throw new Stopped();
-      await glide(page, pick.offsetTop - 300, signal, 1500);
+      await glide(page, Math.max(240, pick.offsetTop - 300), signal, 1500);
       await sleep(450, signal);
       await tap(pick, 650);
 
       // Date and time.
       await tap(await waitFor(() => q<HTMLButtonElement>('[data-demo=open-booking]'), signal), 900);
+      const provider = q<HTMLButtonElement>('[data-sheet-body] [data-demo=provider]');
+      if (provider) await tap(provider, 600);
       const days = await waitFor(() => {
         const d = qa<HTMLButtonElement>('[data-sheet-body] [data-demo=day]:not([disabled])');
         return d.length > 1 ? d : null;
@@ -262,10 +298,12 @@ export function LiveDemo({ width, label }: { width: string; label: string }) {
       await sleep(900, signal);
       setPhase('done');
     })().catch(() => {
+      if (signal.aborted) return;
       hideCursor();
+      setPhase('stopped');
     });
     return () => ctrl.abort();
-  }, [phase, run]);
+  }, [phase, run, preview]);
 
   /** Fade the screen, load a fresh page, fade back in and play. */
   const pauseButton = useRef<HTMLButtonElement>(null);
@@ -299,7 +337,7 @@ export function LiveDemo({ width, label }: { width: string; label: string }) {
     return () => document.removeEventListener('keydown', onKey, true);
   }, []);
   const takeOver = () => {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' && phase !== 'done') return;
     hideCursor();
     setAutoplay(false);
     setPhase('stopped');
@@ -312,7 +350,7 @@ export function LiveDemo({ width, label }: { width: string; label: string }) {
   const control =
     'press pointer-events-auto flex items-center justify-center rounded-full text-white transition-[opacity,transform,background-color] duration-[var(--duration-button)] ease-[var(--ease-swift)]';
   return (
-    <div ref={host} style={{ width }}>
+    <div ref={host} style={{ width }} data-demo-top={scrolled ? undefined : ''}>
       <div
         className="relative"
         onPointerDownCapture={takeOverIf}
@@ -394,7 +432,7 @@ export function LiveDemo({ width, label }: { width: string; label: string }) {
             </>
           }
         >
-          <BusinessView key={run} business={SAMPLE_BUSINESS} embedded headingOffset={2} />
+          <BusinessView key={run} business={business} embedded headingOffset={2} />
         </PhoneMockup>
       </div>
     </div>

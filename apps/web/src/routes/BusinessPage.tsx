@@ -1,4 +1,4 @@
-import { type PublicBusiness, SAMPLE_BUSINESS, SAMPLE_SLUG } from '@9line/shared';
+import { type PublicBusiness, SAMPLE_BUSINESS, SAMPLE_SLUG, sampleForSlug } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -76,8 +76,9 @@ export function BusinessPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-triggers the fetch on retry
   useEffect(() => {
     // The sample page is bundled with the app: no request, nothing stored.
-    if (slug === SAMPLE_SLUG) {
-      setResult({ state: 'ok', data: SAMPLE_BUSINESS });
+    const sample = sampleForSlug(slug);
+    if (sample) {
+      setResult({ state: 'ok', data: sample });
       return;
     }
     const ctrl = new AbortController();
@@ -86,7 +87,7 @@ export function BusinessPage() {
     return () => ctrl.abort();
   }, [slug, attempt]);
 
-  const shown = result.state === 'ok' && slug !== SAMPLE_SLUG;
+  const shown = result.state === 'ok' && !result.data.sandbox && result.data.slug === slug;
   useEffect(() => {
     if (shown) countPageEvent(slug, 'page_view');
   }, [shown, slug]);

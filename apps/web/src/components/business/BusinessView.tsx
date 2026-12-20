@@ -290,7 +290,7 @@ export function BusinessView({
     setBookingDone(false);
     setSlotsStale(false);
     // Counted on the real page only, not in the editor preview or the landing demo.
-    if (!embedded && b.slug && b.slug !== SAMPLE_SLUG) countPageEvent(b.slug, 'booking_started');
+    if (!embedded && b.slug && !b.sandbox) countPageEvent(b.slug, 'booking_started');
     // A third-party script cannot be unloaded from a document. Start the form in a fresh page.
     if (!embedded && adsPolicyOpen()) {
       const params = new URLSearchParams({ book: '1', services: serviceIds.join(',') });
@@ -376,7 +376,7 @@ export function BusinessView({
               <Wrap className="flex items-center gap-2 py-2.5 text-[14px] font-medium">
                 <Info className={`size-4 shrink-0 ${showcase ? '' : 'text-accent'}`} aria-hidden />
                 {b.sandbox
-                  ? 'עמוד לדוגמה: אפשר לנסות את כל תהליך ההזמנה. שום תור לא נקבע ושום פרט לא נשמר.'
+                  ? 'עמוד לדוגמה בלבד. המחירים, משכי השירות והתורים הפנויים להמחשה. שום תור לא נקבע ושום פרט לא נשמר.'
                   : t.demoBanner}
               </Wrap>
             </div>

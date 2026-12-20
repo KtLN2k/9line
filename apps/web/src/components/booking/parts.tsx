@@ -108,6 +108,7 @@ export function StaffPicker({
         {[{ id: null, name: tb.anyStaff, photo: null, title: tb.anyStaffHint }, ...staff].map((person) => (
           <button
             key={person.id ?? 'any'}
+            data-demo={person.id ? 'provider' : undefined}
             type="button"
             aria-pressed={person.id === value}
             title={person.title ?? undefined}

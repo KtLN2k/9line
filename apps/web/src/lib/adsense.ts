@@ -1,4 +1,4 @@
-import { SAMPLE_SLUG } from '@9line/shared';
+import { sampleForSlug } from '@9line/shared';
 import { isNativeApp } from './native';
 
 /**
@@ -12,7 +12,7 @@ export function adsPath(pathname: string, search = ''): boolean {
   if (new URLSearchParams(search).has('book')) return false;
   if (pathname === '/') return true;
   const slug = /^\/b\/([^/]+)\/?$/.exec(pathname)?.[1];
-  return Boolean(slug && slug !== SAMPLE_SLUG);
+  return Boolean(slug && !sampleForSlug(slug));
 }
 
 export function adsPageAllowed(): boolean {

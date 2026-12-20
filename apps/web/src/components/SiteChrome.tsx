@@ -1,4 +1,4 @@
-import { SAMPLE_SLUG } from '@9line/shared';
+import { BARBER_SAMPLE_SLUG, SAMPLE_SLUG } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { CircleHelp, House, LayoutDashboard, Menu, Plus, Sparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -352,7 +352,8 @@ export function SiteFooter() {
     { href: '/#how', label: he.nav.howItWorks },
     { href: '/#benefits', label: he.nav.benefits },
     { href: '/#faq', label: he.nav.faq },
-    { href: `/b/${SAMPLE_SLUG}`, label: 'עמוד לדוגמה' },
+    { href: `/b/${SAMPLE_SLUG}`, label: 'דוגמה · MILA' },
+    { href: `/b/${BARBER_SAMPLE_SLUG}`, label: 'דוגמה · עידן טל' },
   ];
   const account = [
     { href: '/register', label: he.nav.startFree },
