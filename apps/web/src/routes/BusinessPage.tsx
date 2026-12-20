@@ -11,6 +11,25 @@ import { useTitle } from '../lib/useTitle';
 
 const t = he.business;
 
+// A shareable, non-persistent example. The standard one-person sample remains unchanged.
+const teamDemo: PublicBusiness = {
+  ...SAMPLE_BUSINESS,
+  staff: [
+    { id: 'sample-staff', name: 'מילה', title: 'מניקור ולק ג׳ל' },
+    { id: 'sample-noa', name: 'נועה', title: 'עיצוב ציפורניים' },
+    { id: 'sample-shir', name: 'שיר', title: 'מניקור ומבנה אנטומי' },
+  ],
+  products: [
+    {
+      id: 'sample-polish',
+      name: 'מארז לקים בגוונים טבעיים',
+      description: 'שלושה גוונים לבחירה מהקולקציה של הסטודיו',
+      priceAgorot: 8900,
+      photoVersion: null,
+    },
+  ],
+};
+
 export function BusinessPage() {
   const { slug = '' } = useParams();
   const [params] = useSearchParams();
@@ -65,7 +84,11 @@ export function BusinessPage() {
     return (
       <div className="min-h-dvh bg-white">
         <SkipLink />
-        <BusinessView key={result.data.slug} business={result.data} initialBooking={initialBooking} />
+        <BusinessView
+          key={result.data.slug}
+          business={slug === SAMPLE_SLUG && params.get('team') === '1' ? teamDemo : result.data}
+          initialBooking={initialBooking}
+        />
       </div>
     );
   }

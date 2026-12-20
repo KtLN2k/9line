@@ -1,5 +1,5 @@
 -- Display-only catalog. No relation to services, bookings or reservation ticks.
-CREATE TABLE products (
+CREATE TABLE IF NOT EXISTS products (
   id TEXT PRIMARY KEY NOT NULL,
   business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
   name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
@@ -12,4 +12,4 @@ CREATE TABLE products (
   created_at INTEGER NOT NULL,
   CHECK ((photo IS NULL) = (mime_type IS NULL) AND (photo IS NULL) = (photo_version IS NULL))
 );
-CREATE INDEX products_business ON products(business_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS products_business ON products(business_id, created_at DESC);

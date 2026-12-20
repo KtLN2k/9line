@@ -56,6 +56,7 @@ import { ApiError, errorResponse } from '../lib/errors';
 import { body, defer } from '../lib/http';
 import { issueManageToken, manageLinksDerivable } from '../lib/manage-link';
 import { processOutbox } from '../lib/notify';
+import { ensureProductSchema } from '../lib/product-schema';
 import { rateLimit } from '../lib/ratelimit';
 import { approveRequest, closeRequest } from '../lib/requests';
 import { authRequired, businessMember, requireOwner, requireUser } from '../lib/session';
@@ -846,6 +847,7 @@ const ProductInput = z.object({
 
 owner.get('/:businessId/products', async (c) => {
   requireOwner(c);
+  await ensureProductSchema(c.env.DB);
   const { results } = await c.env.DB.prepare(
     'SELECT id, name, description, price_agorot AS priceAgorot, shown, photo_version AS photoVersion FROM products WHERE business_id = ?1 ORDER BY created_at DESC, id',
   )
@@ -856,6 +858,7 @@ owner.get('/:businessId/products', async (c) => {
 
 async function saveProduct(c: Context<AppEnv>, productId?: string) {
   requireOwner(c);
+  await ensureProductSchema(c.env.DB);
   const p = await body(c, ProductInput);
   let photo: Uint8Array | null = null;
   let mime: string | null = null;
@@ -905,6 +908,7 @@ owner.patch('/:businessId/products/:productId', productLimit, (c) =>
 );
 owner.delete('/:businessId/products/:productId', async (c) => {
   requireOwner(c);
+  await ensureProductSchema(c.env.DB);
   const result = await c.env.DB.prepare('DELETE FROM products WHERE id=?1 AND business_id=?2')
     .bind(c.req.param('productId'), bid(c))
     .run();

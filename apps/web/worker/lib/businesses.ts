@@ -6,6 +6,7 @@ import {
   parseTheme,
   validateSlug,
 } from '@9line/shared';
+import { ensureProductSchema } from './product-schema';
 
 interface BusinessRow {
   id: string;
@@ -74,6 +75,7 @@ export async function getPublishedBusiness(
     .first<BusinessRow>();
   if (!b) return null;
 
+  await ensureProductSchema(db);
   const [services, hours, media, staff, products, assignments] = await db.batch<
     Record<string, string | number | null>
   >([

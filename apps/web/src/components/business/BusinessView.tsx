@@ -295,6 +295,7 @@ export function BusinessView({
     // A third-party script cannot be unloaded from a document. Start the form in a fresh page.
     if (!embedded && adsPolicyOpen()) {
       const params = new URLSearchParams({ book: '1', services: serviceIds.join(',') });
+      if (b.slug === SAMPLE_SLUG && b.staff.length > 1) params.set('team', '1');
       if (pick?.startsAt) params.set('startsAt', String(pick.startsAt));
       if (pick?.staffId) params.set('staff', pick.staffId);
       window.location.assign(`/b/${encodeURIComponent(b.slug)}?${params}`);

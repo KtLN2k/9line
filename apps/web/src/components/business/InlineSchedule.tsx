@@ -80,7 +80,7 @@ export function InlineSchedule({
 
       {multiStaff && (
         <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">{tb.chooseStaff}</legend>
+          <legend className="mb-2 text-[15px] font-bold">{tb.chooseStaff}</legend>
           {[
             { id: null as string | null, name: tb.anyStaff, photo: null as string | null | undefined },
             ...staff,
