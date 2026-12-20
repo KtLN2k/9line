@@ -1,109 +1,80 @@
-/*
- * Premium booking (2026-12): cards that lift on choice, a one-tap "soonest free time", a ticket
- * for the confirmation. Plain CSS on the design tokens, so business pages that remap
- * --color-accent / --color-cta get their own colour everywhere here too. Kept apart from
- * index.css so it can grow without touching the shared stylesheet.
- */
-
-/* A choice card: white, soft shadow; the chosen one gets an accent ring and a tick. */
+/* Keep the sheet anchored as the customer changes steps, even while availability loads. */
+:where(dialog.sheet) > div:has(.booking-flow) {
+  height: min(90dvh, 46rem);
+}
+dialog.sheet div:has(> .booking-flow) {
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  scroll-padding-block-end: 5rem;
+  padding-block: 0.5rem 0;
+}
+dialog.sheet:has(.booking-flow) h2[id] {
+  font-size: clamp(0.95rem, 4vw, 1.125rem);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.booking-flow {
+  padding-bottom: 1rem;
+}
+.booking-flow:has(.bk-sticky) {
+  padding-bottom: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .booking-times {
+    animation: reveal-times 160ms ease-out;
+  }
+  @keyframes reveal-times {
+    from {
+      opacity: 0.5;
+    }
+  }
+}
+.booking-flow [data-demo="day"],
+.booking-schedule [data-demo="day"] {
+  min-width: 0;
+  min-height: 3rem;
+  border: 0;
+  border-radius: 0.55rem;
+  animation: none;
+}
+:is(.booking-flow, .booking-schedule) [data-demo="day"][aria-pressed="false"] {
+  background: transparent;
+}
+:is(.booking-flow, .booking-schedule) [data-demo="slot"] {
+  border: 0;
+  border-radius: 0.5rem;
+  box-shadow: none;
+  animation: none;
+}
+:is(.booking-flow, .booking-schedule) [data-demo="slot"][aria-pressed="false"] {
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--color-line);
+}
+@media (hover: hover) {
+  :is(.booking-flow, .booking-schedule)
+    :is([data-demo="slot"], [data-demo="day"])[aria-pressed="false"]:enabled:hover {
+    background: var(--color-accent-soft);
+  }
+}
 .bk-option {
-  position: relative;
-  border: 1px solid var(--color-line);
-  border-radius: 18px;
-  background: var(--color-white);
-  box-shadow: 0 1px 2px rgb(21 25 54 / 0.04);
-  transition:
-    border-color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-normal) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+  border-bottom: 1px solid var(--color-line);
+  transition: color var(--duration-fast);
 }
-.bk-option:hover {
-  border-color: color-mix(in srgb, var(--color-ink) 30%, transparent);
-  box-shadow: var(--shadow-card);
-}
+.bk-option:hover,
 .bk-option[data-selected] {
-  border-color: var(--color-accent);
-  box-shadow:
-    0 0 0 1px var(--color-accent),
-    0 14px 30px -20px color-mix(in srgb, var(--color-accent) 80%, transparent);
-  animation: pick var(--duration-fast) var(--ease-out);
+  color: var(--color-accent-ink);
 }
 .bk-price {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.25rem;
-  border-radius: 999px;
-  padding: 0.3rem 0.75rem;
-  background: var(--color-accent-soft);
-  color: var(--color-accent-ink);
   font-weight: 800;
-  font-size: 15px;
   white-space: nowrap;
 }
-.bk-option[data-selected] .bk-price {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
 .bk-tick {
-  display: flex;
-  width: 1.5rem;
-  height: 1.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  border: 1.5px solid var(--color-line);
   color: transparent;
-  transition:
-    background var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
 }
 .bk-option[data-selected] .bk-tick {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
-
-/* The soonest free time: the one dark card in the sheet, so it reads as the shortcut. */
-.bk-nearest {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.75rem;
-  border-radius: 20px;
-  padding: 0.85rem 1rem;
-  background:
-    radial-gradient(
-      120% 140% at 100% 0%,
-      color-mix(in srgb, var(--color-accent) 55%, transparent) 0%,
-      transparent 60%
-    ),
-    var(--color-ink);
-  color: #fff;
-  box-shadow: var(--shadow-float);
-}
-.bk-nearest.is-loading {
-  background: var(--color-paper);
-  color: var(--color-muted);
-  box-shadow: none;
-}
-.bk-nearest-icon {
-  display: flex;
-  width: 2.5rem;
-  height: 2.5rem;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.14);
-}
-.bk-nearest-cta {
-  flex-shrink: 0;
-  border-radius: 999px;
-  padding: 0.5rem 0.9rem;
-  background: var(--color-cta);
-  color: var(--color-on-cta);
-  font-size: 14px;
-  font-weight: 800;
+  color: var(--color-accent-ink);
 }
 
 /* The visit summary: a pale card with the total set apart under a hairline. */
@@ -126,7 +97,9 @@
 
 /* Sticky step action: fades the content out under it instead of a hard edge. */
 .bk-sticky {
-  background: linear-gradient(to top, var(--color-white) 70%, rgb(255 255 255 / 0));
+  z-index: 1;
+  background: var(--color-white);
+  box-shadow: 0 -6px 12px 2px var(--color-white);
 }
 
 /* Confirmation: a check that pops in, and the booking as a ticket with a torn edge. */
@@ -241,7 +214,7 @@
 [data-mila-showcase] .biz-actions {
   margin-top: 1rem;
 }
-.mila-booking :is(#booking, label:has(> input[type="radio"]:checked)) {
+.mila-booking #booking {
   border: 1px solid var(--mila-border);
   border-radius: 1.25rem;
   background: white;
@@ -511,49 +484,6 @@
 .biz-hero-book:active,
 .biz-hero-info:active {
   transform: scale(0.98);
-}
-
-/* Team cards: tap one to book with that person. */
-.biz-team-card {
-  width: 9.25rem;
-}
-.biz-team-button {
-  /* Positioned, so the hidden "book with" text stays inside the card. Otherwise a card scrolled
-     out of the row places that text beside the page and makes the phone page wider. */
-  position: relative;
-  display: block;
-  width: 100%;
-  border-radius: 24px;
-  padding: 0.5rem 0.5rem 0.75rem;
-  background: var(--color-white);
-  box-shadow: var(--shadow-card);
-  text-align: center;
-  cursor: pointer;
-  transition:
-    box-shadow var(--duration-normal) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-.biz-team-button:hover {
-  box-shadow: var(--shadow-float);
-}
-.biz-team-button:active {
-  transform: scale(0.98);
-}
-.biz-team-book {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-top: 0.5rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 999px;
-  background: var(--color-accent-soft);
-  color: var(--color-accent-ink);
-  font-size: 12.5px;
-  font-weight: 800;
-}
-.biz-team-button:hover .biz-team-book {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
 }
 
 /* ───────────── Owner overview ───────────── */

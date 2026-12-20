@@ -9,10 +9,9 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { CalendarDays, Check, Clock, MapPin, Sparkles, User, Zap } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { fmtMinutes, fmtTime } from '../../lib/format';
 import { Ltr } from '../ui';
-import { bookingBackend } from './backend';
 
 const tb = he.booking;
 
@@ -59,28 +58,22 @@ export function BookingTrail({ items, progress }: { items: TrailItem[]; progress
   return (
     <div className="bk-trail">
       <span className="sr-only">{progress}</span>
-      <ol className="flex gap-1.5" aria-label={tb.title}>
+      <ol className="flex min-h-10 gap-2" aria-label={tb.title}>
         {items.map((it) => {
           const done = !!it.value && !it.current;
           const body = (
             <>
-              <span className="flex items-center gap-1 text-[11px] font-bold tracking-wide text-muted">
+              <span className="flex shrink-0 items-center gap-1 text-xs font-bold tracking-wide text-muted">
                 {done && <Check className="size-3 text-accent-ink" strokeWidth={3} aria-hidden />}
                 {done && it.onEdit && <span className="sr-only">{tb.trailEditPrefix} </span>}
                 {it.label}
               </span>
-              <span className="block truncate text-[13px] font-bold leading-tight">
-                {it.value ?? (it.current ? '…' : '·')}
+              <span className="block min-w-0 truncate text-[13px] font-bold leading-tight">
+                {it.value ?? ''}
               </span>
             </>
           );
-          const cls = `bk-trail-item flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-start ${
-            it.current
-              ? 'border-accent bg-accent-soft'
-              : done
-                ? 'border-line bg-white'
-                : 'border-dashed border-line bg-transparent text-muted'
-          }`;
+          const cls = `flex min-w-0 flex-1 items-center gap-1 border-b-2 py-1 text-start transition-colors ${it.current ? 'border-accent' : 'border-line'}`;
           return (
             <li key={it.key} className="flex min-w-0 flex-1" aria-current={it.current ? 'step' : undefined}>
               {done && it.onEdit ? (
@@ -98,81 +91,61 @@ export function BookingTrail({ items, progress }: { items: TrailItem[]; progress
   );
 }
 
-/** The first free start in the next two weeks for the chosen visit, across every staff member. */
-export function useNearestSlot(b: PublicBusiness, serviceIds: readonly string[], enabled: boolean) {
-  const [state, setState] = useState<{ startsAt: number } | 'none' | 'loading' | 'error'>('loading');
-  const key = serviceIds.join(',');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch per visit only
-  useEffect(() => {
-    if (!enabled || !key) return;
-    const ctrl = new AbortController();
-    setState('loading');
-    const today = getZonedParts(Date.now(), b.timezone);
-    bookingBackend(b)
-      .weekSlots(b, { serviceIds: key.split(','), staffId: null, from: today, days: 14 }, ctrl.signal)
-      .then(
-        (days) => {
-          const first = days.flatMap((d) => d.slots)[0];
-          setState(first ? { startsAt: first.startsAt } : 'none');
-        },
-        (err) => {
-          if ((err as Error).name === 'AbortError') return;
-          setState('error');
-        },
-      );
-    return () => ctrl.abort();
-  }, [enabled, key, b.slug]);
-  return state;
-}
-
-/** A one-tap shortcut to the soonest free time, shown before the customer picks a person or a day. */
-export function NearestSlot({
-  business: b,
-  serviceIds,
-  hint,
-  onPick,
+/** Shared by the mobile sheet and the desktop schedule. Only uploaded photos get an avatar. */
+export function StaffPicker({
+  staff,
+  value,
+  onChange,
 }: {
-  business: PublicBusiness;
-  serviceIds: readonly string[];
-  hint?: string;
-  onPick: (startsAt: number) => void;
+  staff: PublicBusiness['staff'];
+  value: string | null;
+  onChange: (id: string | null) => void;
 }) {
-  const s = useNearestSlot(b, serviceIds, true);
-  if (s === 'none' || s === 'error') return null;
-  if (s === 'loading')
-    return (
-      <div className="bk-nearest is-loading" role="status">
-        <Zap className="size-5 shrink-0 opacity-60" aria-hidden />
-        <span className="text-[14px] font-medium">{tb.nearestLoading}</span>
+  return (
+    <fieldset className="min-w-0">
+      <legend className="text-sm font-bold">{tb.chooseStaff}</legend>
+      <div className="flex flex-wrap gap-x-3 max-[360px]:gap-x-1.5 max-h-24 overflow-y-auto">
+        {[{ id: null, name: tb.anyStaff, photo: null, title: tb.anyStaffHint }, ...staff].map((person) => (
+          <button
+            key={person.id ?? 'any'}
+            type="button"
+            aria-pressed={person.id === value}
+            title={person.title ?? undefined}
+            onClick={() => {
+              if (value !== person.id) onChange(person.id);
+            }}
+            className="flex max-w-full min-h-11 items-center gap-1.5 border-b-2 border-transparent px-0.5 text-[15px] max-[360px]:text-sm font-semibold text-muted transition-colors hover:text-ink aria-pressed:border-accent aria-pressed:text-accent-ink"
+          >
+            {person.photo && <StaffAvatar photo={person.photo} name={person.name} size="sm" />}
+            <span className="min-w-0 wrap-anywhere">{person.name}</span>
+          </button>
+        ))}
       </div>
-    );
-  return <NearestButton business={b} startsAt={s.startsAt} hint={hint} onPick={onPick} />;
+    </fieldset>
+  );
 }
 
 export function NearestButton({
   business: b,
   startsAt,
-  hint,
   onPick,
 }: {
   business: PublicBusiness;
   startsAt: number;
-  hint?: string;
   onPick: (startsAt: number) => void;
 }) {
   return (
-    <button type="button" className="bk-nearest press" data-demo="nearest" onClick={() => onPick(startsAt)}>
-      <span className="bk-nearest-icon" aria-hidden>
-        <Zap className="size-5" />
+    <button
+      type="button"
+      className="flex min-h-11 items-center gap-2 border-y border-line text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-soft"
+      data-demo="nearest"
+      onClick={() => onPick(startsAt)}
+    >
+      <Zap className="size-4 shrink-0" aria-hidden />
+      <span>{tb.nearestTitle}</span>
+      <span className="ms-auto font-bold">
+        {dayLabel(startsAt, b.timezone)} · <Ltr>{fmtTime(startsAt, b.timezone)}</Ltr>
       </span>
-      <span className="min-w-0 flex-1 text-start">
-        <span className="block text-[12px] font-bold opacity-80">{tb.nearestTitle}</span>
-        <span className="block text-[17px] font-extrabold leading-tight">
-          {dayLabel(startsAt, b.timezone)} · <Ltr>{fmtTime(startsAt, b.timezone)}</Ltr>
-        </span>
-        {hint && <span className="block text-[12px] opacity-80">{hint}</span>}
-      </span>
-      <span className="bk-nearest-cta">{tb.nearestPick}</span>
     </button>
   );
 }
@@ -217,9 +190,7 @@ export function StaffAvatar({
 function Row({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-accent-ink shadow-[var(--shadow-card)]">
-        {icon}
-      </span>
+      <span className="flex shrink-0 items-center text-accent-ink">{icon}</span>
       <p className="min-w-0">
         <span className="block text-[12px] font-bold text-muted">{label}</span>
         <span className="block text-[15px] font-bold leading-snug">{children}</span>
@@ -243,9 +214,23 @@ export function BookingSummary({
   compact?: boolean;
 }) {
   const where = [b.address, b.city].filter(Boolean).join(', ');
+  if (compact)
+    return (
+      <div className="border-b border-line pb-3 text-sm wrap-anywhere">
+        <p className="font-bold">
+          {service.name}
+          {staffName && <> · {staffName}</>}
+        </p>
+        <p className="text-muted">
+          {dayLabel(startsAt, b.timezone)} · <Ltr>{fmtTime(startsAt, b.timezone)}</Ltr> ·{' '}
+          {fmtMinutes(service.durationMinutes)} · {service.priceIsFrom && he.business.priceFrom}
+          {formatPrice(service.priceAgorot)}
+        </p>
+      </div>
+    );
   return (
     <div className="bk-summary">
-      <div className={`flex flex-col ${compact ? 'gap-2.5' : 'gap-3.5'}`}>
+      <div className="flex flex-col gap-3.5">
         <Row icon={<Sparkles className="size-4" aria-hidden />} label={tb.summaryService}>
           {service.name}
           <span className="font-medium text-muted"> · {fmtMinutes(service.durationMinutes)}</span>
@@ -263,7 +248,7 @@ export function BookingSummary({
             {fmtMinutes(service.durationMinutes)}
           </span>
         </Row>
-        {!compact && where && (
+        {where && (
           <Row icon={<MapPin className="size-4" aria-hidden />} label={tb.summaryWhere}>
             <span className="font-medium">{where}</span>
           </Row>

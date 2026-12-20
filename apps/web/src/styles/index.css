@@ -270,7 +270,7 @@
 }
 /* Booking steps: a short slide from the side the step comes from (set by --step-from). */
 .step-in {
-  animation: step-in 220ms var(--ease-out) both;
+  animation: step-in 180ms var(--ease-out) both;
 }
 @keyframes step-in {
   from {
@@ -2322,30 +2322,6 @@ button.biz-story:hover .biz-story-face {
     transition: none;
   }
 }
-.biz-team {
-  margin-top: 2.5rem;
-}
-.biz-team-card {
-  flex: none;
-  width: 8.5rem;
-  text-align: center;
-}
-.biz-team-photo {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 22px;
-  object-fit: cover;
-  background: var(--color-accent-soft);
-}
-.biz-team-initial {
-  display: grid;
-  place-items: center;
-  font-size: 2.4rem;
-  font-weight: 900;
-  color: var(--color-accent-ink);
-}
-
 /* Which photo of how many, over the phone photo strip. */
 .photo-count {
   position: absolute;

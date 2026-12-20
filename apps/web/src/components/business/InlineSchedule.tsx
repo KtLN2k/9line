@@ -1,30 +1,17 @@
-import { addDays, formatPrice, type PublicBusiness, type PublicService } from '@9line/shared';
+import { formatPrice, type PublicBusiness, type PublicService } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { CalendarDays, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { fmtTime } from '../../lib/format';
 import { SlotsNotice, useWeekSlots } from '../booking/BookingFlow';
 import { staffForVisit } from '../booking/backend';
-import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
+import { StaffPicker } from '../booking/parts';
+import { DayStrip, monthCaption, TimeSlots } from '../calendar/SlotPicker';
 import { Button, Skeleton } from '../ui';
 import { ArrowForward } from '../ui/DirIcons';
 import { Heading } from './heading';
 
 const tb = he.booking;
-
-function monthCaption(start: { year: number; month: number; day: number }) {
-  const end = addDays(start, 6);
-  const fmt = (d: { year: number; month: number }, withYear: boolean) =>
-    new Intl.DateTimeFormat('he-IL', {
-      month: 'long',
-      ...(withYear ? { year: 'numeric' } : {}),
-      timeZone: 'UTC',
-    }).format(Date.UTC(d.year, d.month - 1, 1));
-  if (end.month === start.month) return fmt(start, true);
-  return start.year === end.year
-    ? `${fmt(start, false)}–${fmt(end, true)}`
-    : `${fmt(start, true)} – ${fmt(end, true)}`;
-}
 
 /**
  * Desktop booking card next to the services: date and time are chosen right on the page;
@@ -71,52 +58,31 @@ export function InlineSchedule({
     <section
       id={ids.section}
       aria-labelledby={ids.title}
-      className="flex flex-col gap-4 rounded-[20px] bg-paper p-6"
+      className="booking-schedule flex min-w-0 flex-col gap-3 rounded-[20px] bg-paper p-5"
     >
       <Heading level={2} id={ids.title} className="flex items-center gap-2.5 text-[1.375rem] font-extrabold">
         <CalendarDays className="size-6 text-accent-ink" aria-hidden />
         בחירת מועד
       </Heading>
 
-      {multiStaff && (
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="mb-2 text-[15px] font-bold">{tb.chooseStaff}</legend>
-          {[
-            { id: null as string | null, name: tb.anyStaff, photo: null as string | null | undefined },
-            ...staff,
-          ].map((s) => (
-            <button
-              key={s.id ?? 'any'}
-              type="button"
-              aria-pressed={s.id === staffId}
-              onClick={() => setStaffId(s.id)}
-              className={`press min-h-10 max-w-full wrap-anywhere rounded-full border px-4 text-[14px] font-bold transition-colors duration-[var(--duration-fast)] ${
-                s.id === staffId ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink/40'
-              }`}
-            >
-              {s.photo && (
-                <img
-                  src={s.photo}
-                  alt=""
-                  width={24}
-                  height={24}
-                  loading="lazy"
-                  className="-ms-2 me-2 inline-block size-6 rounded-full object-cover align-middle"
-                />
-              )}
-              {s.name}
-            </button>
-          ))}
-        </fieldset>
-      )}
+      {multiStaff && <StaffPicker staff={staff} value={staffId} onChange={setStaffId} />}
 
       <DayStrip
         caption={monthCaption(w.start)}
         days={w.dayOptions}
         selected={w.selectedDay}
-        onSelect={w.setSelectedDay}
-        onPrev={() => w.setPage((p) => Math.max(0, p - 1))}
-        onNext={() => w.setPage((p) => p + 1)}
+        onSelect={(day) => {
+          if (day !== w.selectedDay) setValue(null);
+          w.setSelectedDay(day);
+        }}
+        onPrev={() => {
+          setValue(null);
+          w.setPage((p) => Math.max(0, p - 1));
+        }}
+        onNext={() => {
+          setValue(null);
+          w.setPage((p) => p + 1);
+        }}
         canPrev={w.page > 0}
         canNext={w.page < 26}
         label={tb.chooseDate}
@@ -136,8 +102,12 @@ export function InlineSchedule({
           </div>
         )}
         {w.days && w.slots.length > 0 && (
-          <div className="-m-1 max-h-[15.5rem] overflow-y-auto p-1">
+          <div
+            key={`${staffId}:${w.selectedDay}`}
+            className="booking-times -m-1 max-h-[15.5rem] overflow-y-auto p-1"
+          >
             <TimeSlots
+              columns={4}
               label={tb.chooseTime}
               slots={w.slots.map((s) => ({
                 key: String(s.startsAt),

@@ -14,7 +14,15 @@ import {
 } from '@9line/shared';
 import { he } from '@9line/shared/i18n';
 import { Check, Clock, Copy, Hourglass, Info, Link2, User } from 'lucide-react';
-import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Link } from 'react-router';
 import { ApiFailure } from '../../lib/api';
 import { fmtLongDate, fmtMinutes, fmtTime, fmtWindow } from '../../lib/format';
@@ -22,7 +30,7 @@ import { keepBooking } from '../../lib/myBookings';
 import { siteOrigin } from '../../lib/native';
 import { AdSlot } from '../AdSlot';
 import { Heading } from '../business/heading';
-import { DayStrip, TimeSlots } from '../calendar/SlotPicker';
+import { DayStrip, monthCaption, TimeSlots } from '../calendar/SlotPicker';
 import { Button, buttonClass, Field, FormError, Input, Ltr, Skeleton, Textarea } from '../ui';
 import { ChevronBack } from '../ui/DirIcons';
 import { AddOnPicker } from './AddOnPicker';
@@ -34,13 +42,12 @@ import {
   dayLabel,
   groupByDayPart,
   NearestButton,
-  NearestSlot,
-  StaffAvatar,
+  StaffPicker,
   type TrailItem,
 } from './parts';
 
 const tb = he.booking;
-type Step = 'service' | 'staff' | 'time' | 'details' | 'confirm' | 'success';
+type Step = 'service' | 'time' | 'details' | 'confirm' | 'success';
 
 type Created = CreatedBooking;
 
@@ -62,7 +69,7 @@ function bookingCalendarEvent(b: PublicBusiness, c: Created['booking']): Calenda
   };
 }
 
-/** Booking wizard: service → staff (if more than one) → date & time → details → confirm → success. */
+/** Booking wizard: service → staff & time → details → confirm → success. */
 export function BookingFlow({
   business: b,
   initialServiceId,
@@ -87,13 +94,7 @@ export function BookingFlow({
       (s) => s.id === initialStaffId,
     );
   const [step, setStepState] = useState<Step>(
-    initialServiceId && initialStartsAt && validStaff
-      ? 'details'
-      : initialServiceId
-        ? multiStaff && (!initialStaffId || !validStaff)
-          ? 'staff'
-          : 'time'
-        : 'service',
+    initialServiceId && initialStartsAt && validStaff ? 'details' : initialServiceId ? 'time' : 'service',
   );
   const [serviceId, setServiceId] = useState<string | null>(initialServiceId ?? null);
   const [addOnIds, setAddOnIds] = useState<string[]>(() => [...initialAddOnIds]);
@@ -117,20 +118,20 @@ export function BookingFlow({
 
   const forwardRef = useRef(true);
   const setStep = (s: Step) => {
-    const all: Step[] = ['service', 'staff', 'time', 'details', 'confirm', 'success'];
+    const all: Step[] = ['service', 'time', 'details', 'confirm', 'success'];
     forwardRef.current = all.indexOf(s) >= all.indexOf(step);
     setStepState(s);
     onStepChange?.(s);
   };
   // Move focus to the step heading so screen-reader and keyboard users land on the new content.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run on step change only
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const scroller = headingRef.current?.closest('.booking-flow')?.parentElement;
+    if (scroller) scroller.scrollTop = 0;
     headingRef.current?.focus({ preventScroll: true });
   }, [step]);
 
-  const order: Step[] = multiStaff
-    ? ['service', 'staff', 'time', 'details', 'confirm']
-    : ['service', 'time', 'details', 'confirm'];
+  const order: Step[] = ['service', 'time', 'details', 'confirm'];
   const index = order.indexOf(step);
   const back = () => {
     setFormError(null);
@@ -195,7 +196,6 @@ export function BookingFlow({
     }
   }
 
-  const past = (s: Step) => order.indexOf(s) < index || step === 'success';
   const trail: TrailItem[] = [
     {
       key: 'service',
@@ -204,17 +204,6 @@ export function BookingFlow({
       current: step === 'service',
       onEdit: () => setStep('service'),
     },
-    ...(multiStaff
-      ? [
-          {
-            key: 'staff',
-            label: tb.trailStaff,
-            value: past('staff') ? (staffName ?? tb.nearestAnyStaff) : null,
-            current: step === 'staff',
-            onEdit: () => setStep('staff'),
-          },
-        ]
-      : []),
     {
       key: 'time',
       label: tb.trailTime,
@@ -227,20 +216,18 @@ export function BookingFlow({
   const heading =
     step === 'service'
       ? tb.chooseService
-      : step === 'staff'
-        ? tb.chooseStaff
-        : step === 'time'
-          ? tb.chooseDate
-          : step === 'details'
-            ? tb.details
-            : step === 'confirm'
-              ? tb.summary
-              : created?.pending
-                ? he.requests.successTitle
-                : tb.successTitle;
+      : step === 'time'
+        ? tb.chooseDate
+        : step === 'details'
+          ? tb.details
+          : step === 'confirm'
+            ? tb.summary
+            : created?.pending
+              ? he.requests.successTitle
+              : tb.successTitle;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="booking-flow flex flex-col gap-2">
       {step !== 'success' && (
         <div className="flex items-center gap-1.5">
           {index > 0 && (
@@ -261,8 +248,8 @@ export function BookingFlow({
       {/* Each step slides in from the side it comes from: forward moves leftward in RTL. */}
       <div
         key={step}
-        className="step-in flex flex-col gap-4"
-        style={{ '--step-from': forwardRef.current ? '-14px' : '14px' } as CSSProperties}
+        className="step-in flex flex-col gap-2.5"
+        style={{ '--step-from': forwardRef.current ? '-6px' : '6px' } as CSSProperties}
       >
         <Heading
           level={2}
@@ -289,11 +276,10 @@ export function BookingFlow({
                     setAddOnIds([]);
                     setStartsAt(null);
                     // A combinable service stays on this step so others can be added to the visit.
-                    if (addOnCandidates(b.services, s.id).length === 0)
-                      setStep(multiStaff ? 'staff' : 'time');
+                    if (addOnCandidates(b.services, s.id).length === 0) setStep('time');
                   }}
                   data-selected={s.id === serviceId ? '' : undefined}
-                  className="bk-option press flex items-center justify-between gap-3 p-4 text-start"
+                  className="bk-option flex items-center justify-between gap-3 py-2 text-start"
                 >
                   <span className="min-w-0">
                     <span className="block text-[16px] font-bold">{s.name}</span>
@@ -329,7 +315,7 @@ export function BookingFlow({
                   }}
                   total={service}
                 />
-                <Button size="lg" className="w-full" onClick={() => setStep(multiStaff ? 'staff' : 'time')}>
+                <Button size="lg" className="w-full" onClick={() => setStep('time')}>
                   {tb.next}
                 </Button>
               </>
@@ -337,74 +323,39 @@ export function BookingFlow({
           </div>
         )}
 
-        {(step === 'staff' || step === 'time') && !staff.length && (
+        {step === 'time' && !staff.length && (
           <div className="flex flex-col gap-4">
             <p>אין איש צוות שמציע את כל השירותים שבחרת. אפשר לשנות את הבחירה או לקבוע תורים נפרדים.</p>
             <Button onClick={() => setStep('service')}>בחירת שירותים</Button>
           </div>
         )}
-        {step === 'staff' && staff.length > 0 && (
-          <div className="flex flex-col gap-4">
-            <NearestSlot
+        {step === 'time' && staff.length > 0 && service && (
+          <>
+            {multiStaff && (
+              <StaffPicker
+                staff={staff}
+                value={staffId}
+                onChange={(id) => {
+                  setStaffId(id);
+                  setStartsAt(null);
+                  setFormError(null);
+                  idem.current = newKey();
+                }}
+              />
+            )}
+            <TimeStep
               business={b}
               serviceIds={serviceIds}
-              hint={tb.nearestAnyStaff}
-              onPick={(ms) => {
-                setStaffId(null);
+              staffId={staffId}
+              value={startsAt}
+              onChange={(ms) => {
                 setStartsAt(ms);
                 setFormError(null);
                 idem.current = newKey();
-                setStep('details');
               }}
+              onNext={() => setStep('details')}
             />
-            <fieldset className="grid grid-cols-2 gap-2.5">
-              <legend className="sr-only">{tb.chooseStaff}</legend>
-              {[
-                {
-                  id: null as string | null,
-                  name: tb.anyStaff,
-                  photo: null as string | null | undefined,
-                  title: null as string | null | undefined,
-                },
-                ...staff,
-              ].map((s) => (
-                <button
-                  key={s.id ?? 'any'}
-                  type="button"
-                  aria-pressed={s.id === staffId}
-                  data-selected={s.id === staffId ? '' : undefined}
-                  onClick={() => {
-                    setStaffId(s.id);
-                    setStartsAt(null);
-                    setStep('time');
-                  }}
-                  className="bk-option press flex min-h-32 min-w-0 wrap-anywhere flex-col items-center justify-center gap-2 p-3 text-center"
-                >
-                  <StaffAvatar name={s.name} photo={s.photo} any={!s.id} size="lg" />
-                  <span className="block text-[15px] font-bold leading-tight">{s.name}</span>
-                  {s.title && <span className="block text-[12px] leading-snug text-muted">{s.title}</span>}
-                  {!s.id && (
-                    <span className="block text-[12px] leading-snug text-muted">{tb.anyStaffHint}</span>
-                  )}
-                </button>
-              ))}
-            </fieldset>
-          </div>
-        )}
-
-        {step === 'time' && staff.length > 0 && service && (
-          <TimeStep
-            business={b}
-            serviceIds={serviceIds}
-            staffId={staffId}
-            value={startsAt}
-            onChange={(ms) => {
-              setStartsAt(ms);
-              setFormError(null);
-              idem.current = newKey();
-            }}
-            onNext={() => setStep('details')}
-          />
+          </>
         )}
 
         {step === 'details' && (
@@ -540,34 +491,47 @@ export function useWeekSlots(
   serviceIds: readonly string[],
   staffId: string | null,
   refreshKey = 0,
+  initialTime: number | null = null,
 ) {
   const today = getZonedParts(Date.now(), b.timezone);
   const todayIso = toIsoDate(today);
-  const [page, setPage] = useState(0);
-  const [days, setDays] = useState<DaySlots[] | null>(null);
+  const initialDate = initialTime ? toIsoDate(getZonedParts(initialTime, b.timezone)) : null;
+  const [page, setPage] = useState(() =>
+    initialDate
+      ? Math.max(0, Math.floor((Date.parse(initialDate) - Date.parse(todayIso)) / (7 * 86400000)))
+      : 0,
+  );
+  const [week, setWeek] = useState<DaySlots[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [preferredDay, setSelectedDay] = useState<string | null>(initialDate);
+  // The API includes eligible staff per start. Switching staff needs no second request or loading state.
+  const days =
+    staffId && week
+      ? week.map((d) => ({ ...d, slots: d.slots.filter((slot) => slot.staffIds.includes(staffId)) }))
+      : week;
+  const selectedDay =
+    days?.find((d) => d.date === preferredDay && d.slots.length)?.date ??
+    days?.find((d) => d.slots.length)?.date ??
+    null;
   const autoAdvanced = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const start = addDays(today, page * 7);
 
   // One key for the whole visit, so a new add-on refetches like a new service does.
   const serviceKey = serviceIds.join(',');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch per page / service / staff / refresh
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch per page / service / refresh
   useEffect(() => {
     if (!serviceKey) return;
     const ctrl = new AbortController();
-    setDays(null);
+    setWeek(null);
     setError(null);
     bookingBackend(b)
-      .weekSlots(b, { serviceIds: serviceKey.split(','), staffId, from: start, days: 7 }, ctrl.signal)
+      .weekSlots(b, { serviceIds: serviceKey.split(','), staffId: null, from: start, days: 7 }, ctrl.signal)
       .then(
         (rd) => {
-          setDays(rd);
+          if (ctrl.signal.aborted) return;
+          setWeek(rd);
           const first = rd.find((d) => d.slots.length > 0);
-          setSelectedDay((cur) =>
-            cur && rd.some((d) => d.date === cur && d.slots.length) ? cur : (first?.date ?? null),
-          );
           // Nothing this week on first load: jump ahead once.
           if (!first && page === 0 && !autoAdvanced.current) {
             autoAdvanced.current = true;
@@ -580,7 +544,7 @@ export function useWeekSlots(
         },
       );
     return () => ctrl.abort();
-  }, [page, serviceKey, staffId, b.slug, refreshKey, attempt]);
+  }, [page, serviceKey, b.slug, refreshKey, attempt]);
 
   const dayOptions = Array.from({ length: 7 }, (_, i) => {
     const d: LocalDate = addDays(start, i);
@@ -591,7 +555,7 @@ export function useWeekSlots(
     return {
       key: iso,
       weekday: iso === todayIso ? tb.today : wd,
-      date: `${d.day}.${d.month}`,
+      date: String(d.day),
       day: d.day,
       available,
       isToday: iso === todayIso,
@@ -655,18 +619,38 @@ function TimeStep({
   serviceIds: readonly string[];
   staffId: string | null;
   value: number | null;
-  onChange: (ms: number) => void;
+  onChange: (ms: number | null) => void;
   onNext: () => void;
 }) {
-  const w = useWeekSlots(b, serviceIds, staffId);
+  const w = useWeekSlots(b, serviceIds, staffId, 0, value);
   const { page, setPage, days, error, selectedDay, setSelectedDay, dayOptions, slots, anyThisWeek } = w;
   const sel = selectedDay ? parseIsoDate(selectedDay) : null;
 
   // The soonest free time this week is already in the loaded week: offer it as one tap.
-  const soonest = page === 0 && !value ? days?.flatMap((d) => d.slots)[0] : undefined;
+  const soonest = page === 0 ? days?.flatMap((d) => d.slots)[0] : undefined;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
+      <DayStrip
+        caption={monthCaption(w.start)}
+        days={dayOptions}
+        selected={selectedDay}
+        onSelect={(day) => {
+          if (day !== selectedDay) onChange(null);
+          setSelectedDay(day);
+        }}
+        onPrev={() => {
+          onChange(null);
+          setPage((p) => Math.max(0, p - 1));
+        }}
+        onNext={() => {
+          onChange(null);
+          setPage((p) => p + 1);
+        }}
+        canPrev={page > 0}
+        canNext={page < MAX_WEEK_PAGE}
+        label={tb.chooseDate}
+      />
       {soonest && (
         <NearestButton
           business={b}
@@ -677,20 +661,10 @@ function TimeStep({
           }}
         />
       )}
-      <DayStrip
-        days={dayOptions}
-        selected={selectedDay}
-        onSelect={setSelectedDay}
-        onPrev={() => setPage((p) => Math.max(0, p - 1))}
-        onNext={() => setPage((p) => p + 1)}
-        canPrev={page > 0}
-        canNext={page < MAX_WEEK_PAGE}
-        label={tb.chooseDate}
-      />
       <SlotsNotice w={w} />
       {!days && !error && (
-        <div className="grid grid-cols-3 gap-2" role="status" aria-label={tb.loadingSlots}>
-          {Array.from({ length: 9 }, (_, i) => (
+        <div className="grid grid-cols-4 gap-2" role="status" aria-label={tb.loadingSlots}>
+          {Array.from({ length: 12 }, (_, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders
             <Skeleton key={i} className="h-11 rounded-[var(--radius-control)]" />
           ))}
@@ -711,7 +685,7 @@ function TimeStep({
             <span className="text-[12px] font-medium text-muted">{tb.slotsCount(slots.length)}</span>
           </Heading>
           {groupByDayPart(slots, b.timezone).map((g) => (
-            <div key={g.part} className="flex flex-col gap-2">
+            <div key={`${staffId}:${selectedDay}:${g.part}`} className="booking-times flex flex-col gap-1">
               <p className="text-[12px] font-bold tracking-wide text-muted">{tb.dayParts[g.part]}</p>
               <TimeSlots
                 label={`${tb.chooseTime} · ${tb.dayParts[g.part]}`}
@@ -728,7 +702,13 @@ function TimeStep({
         </>
       )}
       <StickyCta>
-        <Button size="lg" className="w-full" disabled={!value} onClick={onNext} data-demo="time-next">
+        <Button
+          size="lg"
+          className="w-full"
+          disabled={!slots.some((slot) => slot.startsAt === value)}
+          onClick={onNext}
+          data-demo="time-next"
+        >
           {value
             ? `${tb.next} · ${dayLabel(value, b.timezone)} ${fmtTime(value, b.timezone)}`
             : tb.chooseTime}
