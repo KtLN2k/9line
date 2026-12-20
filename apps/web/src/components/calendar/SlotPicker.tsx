@@ -140,7 +140,7 @@ function DayChip({
       type="button"
       aria-pressed={selected}
       disabled={!d.available}
-      aria-label={d.ariaLabel}
+      aria-description={d.ariaLabel}
       data-demo="day"
       onClick={() => onSelect(d.key)}
       className={`press flex min-h-14 flex-col items-center justify-center rounded-[var(--radius-control)] border text-[13px] leading-tight transition-colors duration-[var(--duration-fast)] ${
